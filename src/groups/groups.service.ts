@@ -26,7 +26,7 @@ export class GroupsService {
 
   async get(id: string) {
     const group = await this.prisma.group.findFirst({
-      where: { id, archivedAt: null },
+      where: { OR: [{ id }, { slug: id }], archivedAt: null },
     });
     if (!group) throw new NotFoundException('Group not found');
     return group;
@@ -132,6 +132,8 @@ export class GroupsService {
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
+        if (!group.access)
+          throw new ConflictException('Contact the church to join this group');
         if (group.access === 'information-only')
           throw new ConflictException('This group does not accept members');
         const member = await tx.member.findUnique({

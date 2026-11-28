@@ -397,6 +397,7 @@ model NotificationFellowshipMute {
 
 model Group {
   id          String             @id @default(uuid())
+  slug        String?            @unique
   name        String
   tagline     String
   description String
@@ -446,6 +447,8 @@ model Department {
   leaderMemberId String?
   activities     String[]
   image          String?
+  hue            String?
+  isPublic       Boolean                @default(false)
   archived       Boolean                @default(false)
   memberships    DepartmentMembership[] @relation("DepartmentMemberships")
   leader         DepartmentMembership?  @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)

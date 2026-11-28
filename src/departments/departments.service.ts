@@ -26,10 +26,24 @@ const departmentFields = {
   leaderMemberId: true,
   activities: true,
   image: true,
+  hue: true,
+  isPublic: true,
   archived: true,
   leader: {
     select: { member: { select: { firstName: true, lastName: true } } },
   },
+} as const;
+
+const publicDepartmentFields = {
+  id: true,
+  slug: true,
+  name: true,
+  tagline: true,
+  description: true,
+  leaderName: true,
+  activities: true,
+  image: true,
+  hue: true,
 } as const;
 
 function presentDepartment<
@@ -50,6 +64,23 @@ function presentDepartment<
 @Injectable()
 export class DepartmentsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  listPublic() {
+    return this.prisma.department.findMany({
+      where: { isPublic: true, archived: false },
+      select: publicDepartmentFields,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async getPublic(slug: string) {
+    const department = await this.prisma.department.findFirst({
+      where: { slug, isPublic: true, archived: false },
+      select: publicDepartmentFields,
+    });
+    if (!department) throw new NotFoundException('Department not found');
+    return department;
+  }
 
   private canViewAll(user: AuthenticatedUser) {
     return hasScope(user, 'departments:view');

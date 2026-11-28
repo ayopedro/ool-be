@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBooleanString,
+  IsBoolean,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -10,6 +11,7 @@ import {
   IsUUID,
   Matches,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class CreateDepartmentDto {
@@ -58,6 +60,17 @@ export class CreateDepartmentDto {
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)
   image?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  hue?: string | null;
+
+  @ApiPropertyOptional({ default: false })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsBoolean()
+  isPublic?: boolean;
 }
 
 export class UpdateDepartmentDto extends PartialType(CreateDepartmentDto, {
