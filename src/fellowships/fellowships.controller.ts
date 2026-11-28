@@ -110,6 +110,16 @@ export class FellowshipsController {
     return this.fellowships.createPost(id, dto, request.user.id);
   }
 
+  @Get(':id/posts/:postId/replies')
+  @OptionalAuth()
+  replies(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Query() query: FellowshipDirectoryQueryDto,
+  ) {
+    return this.fellowships.replies(id, postId, query.cursor, query.limit);
+  }
+
   @Post(':id/posts/:postId/replies')
   reply(
     @Param('id', ParseUUIDPipe) id: string,

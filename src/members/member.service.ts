@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -242,13 +243,30 @@ export class MemberService {
   async setSuspension(id: string, isSuspended: boolean) {
     const member = await this.prisma.member.findUnique({
       where: { id },
-      select: { userId: true },
+      select: {
+        userId: true,
+        user: { select: { role: { select: { name: true } } } },
+      },
     });
     if (!member) throw new NotFoundException('Member profile not found');
-    await this.prisma.user.updateMany({
-      where: { id: member.userId, isSuspended: !isSuspended },
+    if (isSuspended && member.user.role.name === 'admin')
+      throw new ForbiddenException('Admin accounts cannot be suspended here');
+    const changed = await this.prisma.user.updateMany({
+      where: {
+        id: member.userId,
+        isSuspended: !isSuspended,
+        ...(isSuspended ? { role: { name: { not: 'admin' } } } : {}),
+      },
       data: { isSuspended, tokenVersion: { increment: 1 } },
     });
+    if (isSuspended && !changed.count) {
+      const current = await this.prisma.user.findUnique({
+        where: { id: member.userId },
+        select: { role: { select: { name: true } } },
+      });
+      if (current?.role.name === 'admin')
+        throw new ForbiddenException('Admin accounts cannot be suspended here');
+    }
     const updated = await this.prisma.member.findUniqueOrThrow({
       where: { id },
       select: memberSelect,

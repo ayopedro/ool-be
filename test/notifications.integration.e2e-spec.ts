@@ -224,6 +224,81 @@ describe.skipIf(!databaseUrl)('in-app notifications with PostgreSQL', () => {
     });
   });
 
+  it('refreshes reminders when an event start changes, but not for other edits', async () => {
+    const first = new Date(Date.now() + 60 * 60 * 1000);
+    const next = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const event = await prisma.event.create({
+      data: {
+        title: `Event ${suffix} rescheduled`,
+        date: first.toISOString().slice(0, 10),
+        times: 'TBA',
+        startsAt: first,
+        startTimezone: 'UTC',
+      },
+    });
+    try {
+      await notifications.sendEventReminder(event.id);
+      const original = await prisma.notification.findFirstOrThrow({
+        where: { userId: users[0].id, targetId: event.id },
+      });
+      await notifications.markRead(users[0].id, original.id);
+      await content.updateEvent(event.id, { title: event.title });
+      await notifications.sendEventReminder(event.id);
+      expect(
+        (
+          await prisma.notification.findUniqueOrThrow({
+            where: { id: original.id },
+          })
+        ).readAt,
+      ).not.toBeNull();
+      await content.updateEvent(event.id, {
+        date: next.toISOString().slice(0, 10),
+        startsAt: next.toISOString(),
+        startTimezone: 'UTC',
+      });
+      await Promise.all([
+        notifications.sendEventReminder(event.id),
+        notifications.sendEventReminder(event.id),
+      ]);
+      const refreshed = await prisma.notification.findUniqueOrThrow({
+        where: { id: original.id },
+      });
+      expect(refreshed.readAt).toBeNull();
+      expect(refreshed.createdAt.getTime()).toBeGreaterThanOrEqual(
+        original.createdAt.getTime(),
+      );
+      expect(
+        await prisma.notification.count({
+          where: { userId: users[0].id, targetId: event.id },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.eventReminder.count({ where: { eventId: event.id } }),
+      ).toBe(1);
+      await content.updateEvent(event.id, {
+        startsAt: null,
+        startTimezone: null,
+      });
+      expect(
+        await prisma.eventReminder.count({ where: { eventId: event.id } }),
+      ).toBe(0);
+      await notifications.sendEventReminder(event.id);
+      const later = new Date(Date.now() + 48 * 60 * 60 * 1000);
+      await content.updateEvent(event.id, {
+        date: later.toISOString().slice(0, 10),
+        startsAt: later.toISOString(),
+        startTimezone: 'UTC',
+      });
+      await notifications.sendEventReminder(event.id);
+      expect(
+        await prisma.eventReminder.count({ where: { eventId: event.id } }),
+      ).toBe(0);
+    } finally {
+      await prisma.notification.deleteMany({ where: { targetId: event.id } });
+      await prisma.event.delete({ where: { id: event.id } });
+    }
+  });
+
   it('delivers only to approved members, validates and applies mutes, and enforces ownership', async () => {
     await request(app.getHttpServer()).get('/notifications').expect(401);
     await request(app.getHttpServer())

@@ -5,6 +5,7 @@ import type { AppConfig } from '../config/configuration';
 import { REFRESH_TTL_SECONDS, type AuthPurpose } from './auth.constants';
 
 const CODE_TTL_MS = 600_000;
+const PENDING_CHALLENGE_TTL_MS = 24 * 60 * 60 * 1000;
 const COOLDOWN_MS = 60_000;
 const MAX_ATTEMPTS = 5;
 
@@ -66,7 +67,7 @@ export class AuthTokenStore implements OnModuleDestroy {
       id,
       COOLDOWN_MS,
       JSON.stringify({ userId, purpose }),
-      CODE_TTL_MS,
+      PENDING_CHALLENGE_TTL_MS,
       version,
     );
     return result === 1;
@@ -96,11 +97,15 @@ export class AuthTokenStore implements OnModuleDestroy {
     const result = await this.redis.eval(
       `if redis.call('HGET', KEYS[1], 'id') ~= ARGV[1] then return 0 end
        redis.call('HSET', KEYS[1], 'codeHash', ARGV[2], 'attempts', '0')
+       redis.call('PEXPIRE', KEYS[1], ARGV[3])
+       redis.call('PEXPIRE', KEYS[2], ARGV[3])
        return 1`,
-      1,
+      2,
       this.challengeKey(challenge.userId, challenge.purpose),
+      `auth:challenge-id:${challenge.id}`,
       challenge.id,
       hash,
+      CODE_TTL_MS,
     );
     return result === 1;
   }

@@ -70,6 +70,7 @@ export class ContentService {
     }
     return this.prisma.$transaction(
       async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${id} FOR UPDATE`;
         const current = await tx.event.findUnique({ where: { id } });
         if (!current) throw new NotFoundException('Event not found');
         const start =
@@ -81,6 +82,9 @@ export class ContentService {
         const timezone =
           startTimezone === undefined ? current.startTimezone : startTimezone;
         validateEventStart(dto.date ?? current.date, start, timezone, startsAt);
+        if (start?.getTime() !== current.startsAt?.getTime()) {
+          await tx.eventReminder.deleteMany({ where: { eventId: id } });
+        }
         return tx.event.update({
           where: { id },
           data: { ...fields, startsAt: start, startTimezone: timezone },

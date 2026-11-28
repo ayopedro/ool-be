@@ -29,6 +29,7 @@ type FellowshipRecord = Prisma.FellowshipGetPayload<{
 type DirectoryCursor = { name: string; id: string };
 type PostCursor = { createdAt: string; id: string };
 type MembershipState = 'NONE' | 'PENDING' | 'MEMBER' | 'LEADER';
+const REPLY_PREVIEW_LIMIT = 20;
 
 @Injectable()
 export class FellowshipsService {
@@ -269,38 +270,17 @@ export class FellowshipsService {
     });
     const hasMore = roots.length > limit;
     const page = roots.slice(0, limit);
-    const replies = page.length
-      ? await this.prisma.fellowshipPost.findMany({
-          where: {
-            fellowshipId,
-            parentId: { in: page.map((post) => post.id) },
-          },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          include: {
-            author: {
-              select: {
-                id: true,
-                userId: true,
-                firstName: true,
-                lastName: true,
-              },
-            },
-          },
-        })
-      : [];
-    const repliesByParent = new Map<string, typeof replies>();
-    for (const reply of replies) {
-      const list = repliesByParent.get(reply.parentId!) ?? [];
-      list.push(reply);
-      repliesByParent.set(reply.parentId!, list);
-    }
+    const replyPages = await Promise.all(
+      page.map((post) =>
+        this.replyPage(fellowshipId, post.id, undefined, REPLY_PREVIEW_LIMIT),
+      ),
+    );
 
     return {
-      items: page.map((post) => ({
+      items: page.map((post, index) => ({
         ...this.presentPost(post),
-        replies: (repliesByParent.get(post.id) ?? []).map((reply) =>
-          this.presentPost(reply),
-        ),
+        replies: replyPages[index].items,
+        repliesNextCursor: replyPages[index].nextCursor,
       })),
       nextCursor: hasMore
         ? this.encodeCursor({
@@ -308,6 +288,71 @@ export class FellowshipsService {
             id: page[page.length - 1].id,
           })
         : null,
+    };
+  }
+
+  async replies(
+    fellowshipId: string,
+    postId: string,
+    cursorToken?: string,
+    requestedLimit?: number,
+  ) {
+    const parent = await this.prisma.fellowshipPost.findFirst({
+      where: { id: postId, fellowshipId, parentId: null },
+      select: { id: true },
+    });
+    if (!parent) throw new NotFoundException('Wall post not found');
+    return this.replyPage(
+      fellowshipId,
+      postId,
+      cursorToken,
+      requestedLimit ?? 20,
+    );
+  }
+
+  private async replyPage(
+    fellowshipId: string,
+    postId: string,
+    cursorToken: string | undefined,
+    limit: number,
+  ) {
+    const cursor = cursorToken
+      ? this.decodeCursor<PostCursor>(cursorToken, 'createdAt')
+      : undefined;
+    const where: Prisma.FellowshipPostWhereInput = {
+      fellowshipId,
+      parentId: postId,
+    };
+    if (cursor) {
+      const createdAt = new Date(cursor.createdAt);
+      if (Number.isNaN(createdAt.getTime()))
+        throw new BadRequestException('Invalid cursor');
+      where.OR = [
+        { createdAt: { gt: createdAt } },
+        { createdAt, id: { gt: cursor.id } },
+      ];
+    }
+    const records = await this.prisma.fellowshipPost.findMany({
+      where,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+      include: {
+        author: {
+          select: { id: true, userId: true, firstName: true, lastName: true },
+        },
+      },
+    });
+    const page = records.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((reply) => this.presentPost(reply)),
+      nextCursor:
+        records.length > limit
+          ? this.encodeCursor({
+              createdAt: last.createdAt.toISOString(),
+              id: last.id,
+            })
+          : null,
     };
   }
 
