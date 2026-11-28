@@ -1,0 +1,10 @@
+<h1 style='margin:0 0 20px;color:#17324d;font-size:24px;line-height:32px;'>{{#if
+    isVerification
+  }}Verify your email{{else}}Reset your password{{/if}}</h1>
+<p style='margin:0 0 20px;'>Your
+  {{#if isVerification}}verification{{else}}password reset{{/if}}
+  code is:</p>
+<p
+  style='margin:0 0 20px;padding:16px;text-align:center;background-color:#f3f6f8;border:1px solid #e3e9ee;border-radius:8px;color:#17324d;font-size:30px;font-weight:bold;letter-spacing:8px;line-height:36px;'
+>{{code}}</p>
+<p style='margin:0;'>It expires 10 minutes after it was generated.</p>
