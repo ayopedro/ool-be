@@ -24,10 +24,12 @@ export interface RefreshRequest extends RequestWithUser {
   refreshSession: { id: string; tokenHash: string };
 }
 
+export const COUNSELLING_READ_SCOPE = 'counselling:read';
+
 export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
   return user.role.name === 'admin' && user.permissionProfile
     ? user.permissionProfile.scopes
-    : user.role.scopes;
+    : user.role.scopes.filter((scope) => scope.name !== COUNSELLING_READ_SCOPE);
 }
 
 export function presentUser(user: AuthenticatedUser) {

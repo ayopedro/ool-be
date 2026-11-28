@@ -55,6 +55,8 @@ import { ContentController } from './content/content.controller';
 import { ContentService } from './content/content.service';
 import { UploadController } from './uploads/upload.controller';
 import { UploadService } from './uploads/upload.service';
+import { CounsellingController } from './counselling/counselling.controller';
+import { CounsellingService } from './counselling/counselling.service';
 import { TestimoniesController } from './testimonies/testimonies.controller';
 import { TestimoniesService } from './testimonies/testimonies.service';
 
@@ -91,6 +93,7 @@ import { TestimoniesService } from './testimonies/testimonies.service';
     DepartmentsController,
     ContentController,
     UploadController,
+    CounsellingController,
     TestimoniesController,
   ],
   providers: [
@@ -100,6 +103,7 @@ import { TestimoniesService } from './testimonies/testimonies.service';
     DepartmentsService,
     ContentService,
     UploadService,
+    CounsellingService,
     TestimoniesService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {

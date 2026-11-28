@@ -145,6 +145,35 @@ edit their own profile; the last admin and last active, verified admin cannot be
 demoted. Writes use serializable transactions and may return a conflict on
 concurrent changes; retry such requests.
 
+## Counselling requests
+
+Anyone may submit `POST /counselling/requests` with a valid `email` (maximum
+320 characters) and optional nonblank `name` (maximum 120) and `message`
+(maximum 2000). Avoid including unnecessary sensitive details. The response is
+202 with `data: null`; the church follows up using the email provided. This is
+not an emergency service. Submissions are limited to five per IP per minute per
+process; configure shared rate limiting and trusted proxies in production.
+
+`GET /counselling/requests?offset=0&limit=20` lists requests newest first in
+`data.items`, with `data.nextOffset` set to the next offset or null. The limit
+is 1–100. Each item contains `id`, `email`, `name`, `message`, and `createdAt`.
+Reads require an active, verified, unsuspended admin with an explicitly assigned
+permission profile containing `counselling:read`. A role grant alone never
+grants or advertises this capability; ordinary admins do not have access.
+Responses are marked `Cache-Control: no-store`.
+
+Run the seed to create the `counselling:read` scope without granting it. An
+authorized database operator must initially add it to a designated staff
+member's assigned permission profile using the `_PermissionProfileToScope`
+table (`A` is the profile ID, `B` is the scope ID). Give it only to profiles
+whose every assignee is authorized to see requests. Subsequently, an admin
+with both `access:manage` and `counselling:read` in their own assigned profile
+can delegate it through access management, subject to its existing checks.
+Access managers with the capability can change assignments, so restrict those
+managers accordingly. Database operators and infrastructure administrators may
+also have access; configure appropriate storage, backup, retention, and
+operational controls.
+
 Token issuance and refresh-token sessions use the following endpoints.
 
 - `POST /auth/signup` accepts `{ "email", "firstName", "lastName" }` and queues
