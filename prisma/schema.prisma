@@ -72,3 +72,13 @@ enum AgeBand {
   AGE_45_54
   AGE_55_PLUS
 }
+
+model AuditEvent {
+  id        String   @id @default(uuid())
+  action    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@map("audit_events")
+}

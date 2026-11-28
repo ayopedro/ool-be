@@ -30,6 +30,7 @@ describe('env', () => {
 
 describe('configuration', () => {
   beforeEach(() => {
+    vi.stubEnv('APP_ENV', 'production');
     vi.stubEnv('JWT_ACCESS_SECRET', 'test-access-secret');
     vi.stubEnv('JWT_REFRESH_SECRET', 'test-refresh-secret');
     vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
@@ -86,4 +87,49 @@ describe('configuration', () => {
       expect(configuration).toThrow(name);
     },
   );
+
+  it.each([undefined, '', 'development', 'Production'])(
+    'rejects invalid APP_ENV %s',
+    (value) => {
+      vi.stubEnv('APP_ENV', value);
+      expect(configuration).toThrow('APP_ENV');
+    },
+  );
+
+  it.each(['local', 'staging'])(
+    'requires Mailtrap credentials and sandbox in %s',
+    (appEnv) => {
+      vi.stubEnv('APP_ENV', appEnv);
+      vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
+      vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
+      vi.stubEnv('MAILTRAP_API_TOKEN', 'sandbox-token');
+      vi.stubEnv('MAILTRAP_SANDBOX_ID', '12345');
+      expect(configuration().messaging).toEqual({
+        provider: 'mailtrap',
+        from: 'sender@example.test',
+        apiKey: 'sandbox-token',
+        sandboxId: '12345',
+      });
+      vi.stubEnv('MAILTRAP_API_TOKEN', '');
+      expect(configuration).toThrow('MAILTRAP_API_TOKEN');
+      vi.stubEnv('MAILTRAP_API_TOKEN', 'sandbox-token');
+      vi.stubEnv('MAILTRAP_SANDBOX_ID', undefined);
+      expect(configuration).toThrow('MAILTRAP_SANDBOX_ID');
+      vi.stubEnv('MAILTRAP_SANDBOX_ID', '../send');
+      expect(configuration).toThrow('MAILTRAP_SANDBOX_ID must be numeric');
+    },
+  );
+
+  it.each([
+    ['local', 'sendgrid'],
+    ['local', 'resend'],
+    ['staging', 'sendgrid'],
+    ['staging', 'resend'],
+    ['production', 'mailtrap'],
+    ['production', 'other'],
+  ])('rejects %s with provider %s', (appEnv, provider) => {
+    vi.stubEnv('APP_ENV', appEnv);
+    vi.stubEnv('MESSAGE_PROVIDER', provider);
+    expect(configuration).toThrow('MESSAGE_PROVIDER');
+  });
 });

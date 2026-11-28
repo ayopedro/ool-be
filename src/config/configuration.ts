@@ -1,10 +1,8 @@
 import { env } from './env';
+import { messagingConfiguration } from './validation/messaging';
 
 export function configuration() {
-  const provider = env.require('MESSAGE_PROVIDER');
-  if (provider !== 'sendgrid' && provider !== 'resend') {
-    throw new Error('MESSAGE_PROVIDER must be sendgrid or resend');
-  }
+  const messaging = messagingConfiguration();
 
   return {
     app: { port: Number(env.require('PORT', '3000')) },
@@ -18,13 +16,7 @@ export function configuration() {
       codeSecret: env.require('AUTH_CODE_SECRET'),
       googleClientId: env.require('GOOGLE_CLIENT_ID'),
     },
-    messaging: {
-      provider,
-      from: env.require('MESSAGE_FROM'),
-      apiKey: env.require(
-        provider === 'sendgrid' ? 'SENDGRID_API_KEY' : 'RESEND_API_KEY',
-      ),
-    },
+    messaging,
   };
 }
 

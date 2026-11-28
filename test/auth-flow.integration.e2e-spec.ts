@@ -33,6 +33,7 @@ import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { MessageQueueService } from '../src/messaging/message-queue.service';
 import { MessagingService } from '../src/messaging/messaging.service';
+import { AuditService } from '../src/audit/audit.service';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
@@ -117,6 +118,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       vi.stubEnv('JWT_REFRESH_SECRET', refreshSecret);
       vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
       vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+      vi.stubEnv('APP_ENV', 'production');
       vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
       vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
       vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
@@ -171,6 +173,13 @@ describe.skipIf(!databaseUrl || !redisUrl)(
 
     afterEach(async () => {
       if (prisma) {
+        const newUser = await prisma.user.findUnique({
+          where: { email: newEmail },
+          select: { id: true },
+        });
+        await prisma.auditEvent.deleteMany({
+          where: { userId: { in: [userId, ...(newUser ? [newUser.id] : [])] } },
+        });
         await prisma.user.deleteMany({ where: { email } });
         await prisma.user.deleteMany({ where: { email: newEmail } });
         await prisma.role.deleteMany({ where: { name: roleName } });
@@ -181,6 +190,66 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       if (redis) await redis.quit();
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
+    });
+
+    it('persists successful authentication audit events without sensitive data', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password: 'wrong-password' })
+        .expect(401);
+      const login = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post('/auth/logout')
+        .set('Authorization', `Bearer ${login.body.data.refreshToken}`)
+        .expect(200);
+      const secondLogin = await request(app.getHttpServer())
+        .post('/auth/login')
+        .send({ email, password })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post('/auth/password/change')
+        .set('Authorization', `Bearer ${secondLogin.body.data.accessToken}`)
+        .send({ currentPassword: password, newPassword: 'a-new-password-123' })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post('/auth/password/forgot')
+        .send({ email })
+        .expect(202);
+      const code = await deliverLatestCode();
+      const verified = await request(app.getHttpServer())
+        .post('/auth/password/verify')
+        .send({ email, code })
+        .expect(200);
+      await request(app.getHttpServer())
+        .post('/auth/password/reset')
+        .send({
+          token: verified.body.data.token,
+          password: 'another-password-123',
+        })
+        .expect(200);
+
+      const records = await prisma.auditEvent.findMany({ where: { userId } });
+      expect(records.map((record) => record.action).sort()).toEqual([
+        'login',
+        'login',
+        'logout',
+        'password_change',
+        'password_reset',
+      ]);
+      for (const record of records) {
+        expect(Object.keys(record).sort()).toEqual([
+          'action',
+          'createdAt',
+          'id',
+          'userId',
+        ]);
+        expect(record.createdAt).toBeInstanceOf(Date);
+      }
+      const page = await app.get(AuditService).list(100, 0);
+      expect(page.filter((record) => record.userId === userId)).toHaveLength(5);
     });
 
     it('completes signup with one-time verification and returns the member profile', async () => {

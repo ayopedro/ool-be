@@ -83,6 +83,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     beforeAll(async () => {
       vi.stubEnv('DATABASE_URL', databaseUrl);
       vi.stubEnv('REDIS_URL', redisUrl);
+      vi.stubEnv('APP_ENV', 'production');
       vi.stubEnv('JWT_ACCESS_SECRET', secret);
       vi.stubEnv('JWT_REFRESH_SECRET', 'member-test-refresh-secret');
       vi.stubEnv('AUTH_CODE_SECRET', 'member-test-code-secret');
@@ -191,6 +192,13 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     afterAll(async () => {
       if (app) await app.close();
       if (prisma) {
+        await prisma.auditEvent.deleteMany({
+          where: {
+            userId: {
+              in: [memberUserId, adminUserId, guestUserId].filter(Boolean),
+            },
+          },
+        });
         await prisma.user.deleteMany({
           where: {
             id: {

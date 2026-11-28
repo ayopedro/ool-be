@@ -91,6 +91,7 @@ describe('authentication and scopes (e2e)', () => {
   let app: INestApplication;
   const findUnique = vi.fn();
   const findSession = vi.fn();
+  const findAuditEvents = vi.fn();
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -98,11 +99,13 @@ describe('authentication and scopes (e2e)', () => {
     vi.stubEnv('JWT_REFRESH_SECRET', refreshSecret);
     vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
     vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+    vi.stubEnv('APP_ENV', 'production');
     vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
     vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
     vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
     findUnique.mockReset().mockResolvedValue(activeUser);
     findSession.mockReset().mockResolvedValue({ id: 'session-1' });
+    findAuditEvents.mockReset().mockResolvedValue([]);
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -116,6 +119,7 @@ describe('authentication and scopes (e2e)', () => {
       .useValue({
         user: { findUnique },
         refreshSession: { findFirst: findSession },
+        auditEvent: { findMany: findAuditEvents },
       })
       .overrideProvider(AuthEmailProcessor)
       .useValue({})
@@ -143,6 +147,39 @@ describe('authentication and scopes (e2e)', () => {
       .get('/auth-public/private')
       .set('Authorization', `Bearer ${token()}`)
       .expect(200);
+  });
+
+  it('restricts audit records to audit:read and validates pagination', async () => {
+    await request(app.getHttpServer()).get('/audit').expect(401);
+    await request(app.getHttpServer())
+      .get('/audit')
+      .set('Authorization', `Bearer ${token()}`)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'auditor', scopes: [{ name: 'audit:read' }] },
+    });
+    await request(app.getHttpServer())
+      .get('/audit?limit=2&offset=1')
+      .set('Authorization', `Bearer ${token()}`)
+      .expect(200);
+    expect(findAuditEvents).toHaveBeenCalledWith({
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 2,
+      skip: 1,
+    });
+    for (const query of [
+      'limit=0',
+      'limit=101',
+      'offset=-1',
+      'offset=2147483648',
+      'limit=no',
+    ]) {
+      const response = await request(app.getHttpServer())
+        .get(`/audit?${query}`)
+        .set('Authorization', `Bearer ${token()}`);
+      expect(response.status, query).toBe(400);
+    }
   });
 
   it('rejects invalid signatures, missing claims, wrong algorithms and expired tokens', async () => {
