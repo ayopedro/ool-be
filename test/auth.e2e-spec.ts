@@ -92,6 +92,8 @@ describe('authentication and scopes (e2e)', () => {
   const findUnique = vi.fn();
   const findSession = vi.fn();
   const findAuditEvents = vi.fn();
+  const findProfiles = vi.fn();
+  const transaction = vi.fn();
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -106,6 +108,8 @@ describe('authentication and scopes (e2e)', () => {
     findUnique.mockReset().mockResolvedValue(activeUser);
     findSession.mockReset().mockResolvedValue({ id: 'session-1' });
     findAuditEvents.mockReset().mockResolvedValue([]);
+    findProfiles.mockReset().mockResolvedValue([]);
+    transaction.mockReset();
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -120,6 +124,8 @@ describe('authentication and scopes (e2e)', () => {
         user: { findUnique },
         refreshSession: { findFirst: findSession },
         auditEvent: { findMany: findAuditEvents },
+        permissionProfile: { findMany: findProfiles },
+        $transaction: transaction,
       })
       .overrideProvider(AuthEmailProcessor)
       .useValue({})
@@ -147,6 +153,87 @@ describe('authentication and scopes (e2e)', () => {
       .get('/auth-public/private')
       .set('Authorization', `Bearer ${token()}`)
       .expect(200);
+  });
+
+  it('uses admin profile scopes instead of shared role scopes and requires admin for access management', async () => {
+    const bearer = `Bearer ${token()}`;
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'member', scopes: [{ name: 'access:read' }] },
+    });
+
+    await request(app.getHttpServer())
+      .get('/access/profiles')
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: {
+        name: 'admin',
+        scopes: [{ name: 'access:read' }, { name: 'events:edit' }],
+      },
+      permissionProfile: { scopes: [] },
+    });
+    await request(app.getHttpServer())
+      .get('/access/profiles')
+      .set('Authorization', bearer)
+      .expect(403);
+    await request(app.getHttpServer())
+      .get('/auth-test/identity')
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: {
+        scopes: [{ name: 'access:read' }, { name: 'events:edit' }],
+      },
+    });
+    await request(app.getHttpServer())
+      .get('/access/profiles')
+      .set('Authorization', bearer)
+      .expect(200);
+    await request(app.getHttpServer())
+      .get('/auth-test/identity')
+      .set('Authorization', bearer)
+      .expect(200);
+    const me = await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', bearer)
+      .expect(200);
+    expect(me.body.data.scopes).toEqual(['access:read', 'events:edit']);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'access:read' }] },
+      permissionProfile: null,
+    });
+    await request(app.getHttpServer())
+      .get('/access/profiles')
+      .set('Authorization', bearer)
+      .expect(200);
+  });
+
+  it('requires an admin and validates access-management write bodies', async () => {
+    const bearer = `Bearer ${token()}`;
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'member', scopes: [{ name: 'access:manage' }] },
+    });
+    await request(app.getHttpServer())
+      .post('/access/profiles')
+      .set('Authorization', bearer)
+      .send({ name: 'Events', scopeIds: [] })
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'access:manage' }] },
+    });
+    await request(app.getHttpServer())
+      .post('/access/profiles')
+      .set('Authorization', bearer)
+      .send({ name: 'Events', scopeIds: ['not-a-uuid'] })
+      .expect(400);
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('restricts audit records to audit:read and validates pagination', async () => {
