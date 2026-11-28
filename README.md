@@ -51,6 +51,38 @@ Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
 stored temporarily in Redis rather than PostgreSQL.
 
+## Deployment and operations
+
+Expose `GET /health/live` as the process liveness probe and `GET /health/ready`
+as the traffic readiness probe. Both routes are public. Readiness performs a
+read-only PostgreSQL `SELECT 1` and a Redis cache lookup; it returns HTTP 503
+with the failing dependency names if either check fails. The probes do not
+contact Sanity or email providers: Sanity is needed only for newsletter
+operations, and checking email delivery would send a message.
+
+Run committed migrations once as a release step, before routing traffic to the
+new application version:
+
+```sh
+npm run db:migrate:deploy
+```
+
+Do not run `npm run db:migrate` in production or run migrations independently
+from every application instance. Store environment-specific values in the
+deployment platform's secret manager, not in source control or image layers.
+Set the required database, Redis, JWT, auth-code, Google OAuth, and messaging
+configuration described above for each environment. Configure `SANITY_*` and
+newsletter settings when enabling newsletter content and campaigns; configure
+image storage variables only when using an image provider.
+
+Monitor the readiness endpoint and application logs. Request logs contain
+method and route pattern, while unexpected errors and background-job failures
+are logged by the application. The readiness response intentionally excludes
+provider credentials and error details. Verify Sanity access with a read-only
+request against the intended dataset. Verify email delivery only against an
+approved non-production sandbox and a designated test recipient; never use a
+production recipient as a deployment smoke test.
+
 ## Redis and background work
 
 Queues and the shared cache use `REDIS_URL`, defaulting to
