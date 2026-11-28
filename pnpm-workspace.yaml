@@ -1,0 +1,12 @@
+overrides:
+  '@prisma/config>effect': 3.22.5
+
+onlyBuiltDependencies:
+  - '@prisma/engines'
+  - '@scarf/scarf'
+  - argon2
+  - esbuild
+  - fsevents
+  - msgpackr-extract
+  - prisma
+  - sharp

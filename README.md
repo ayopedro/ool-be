@@ -4,15 +4,16 @@ NestJS backend for ool-fe.
 
 ## Development
 
-Requires Node.js 24.15.0 or later in the 24.x series, or 26+.
+Requires Node.js 24.15.0 or later in the 24.x series, or 26+, and pnpm
+10.33.0 (as specified by `packageManager`).
 
 ```sh
-npm install
+pnpm install --frozen-lockfile
 cp .env.example .env
 # Configure PostgreSQL, Redis, authentication secrets, Google and email in .env.
-npm run db:migrate:deploy
-npm run db:seed
-npm run start:dev
+pnpm run db:migrate:deploy
+pnpm run db:seed
+pnpm run start:dev
 ```
 
 The server listens on port 3000 by default. Set `PORT` to use another port.
@@ -27,7 +28,7 @@ class-transformer. Unknown properties are rejected.
 Interactive Swagger documentation is available at `/docs` and the OpenAPI
 document at `/docs-json`.
 Access and refresh tokens use separate bearer schemes. Run
-`npm run test:swagger` to check the compiled OpenAPI document.
+`pnpm run test:swagger` to check the compiled OpenAPI document.
 
 Successful responses use `{ "message": "Success", "data": ... }`. Errors use
 `{ "error": { "statusCode": ..., "message": ... } }` with the original HTTP
@@ -41,12 +42,12 @@ headers, query parameters, and path parameter values are not logged.
 and arrays, but does not recognize every possible secret.
 
 Prisma is configured for PostgreSQL. The client is generated on install; run
-`npx prisma generate` after changing the schema. The app requires `DATABASE_URL`
+`pnpm exec prisma generate` after changing the schema. The app requires `DATABASE_URL`
 at startup and connects when the first query is made.
 
-Run `npm run db:migrate` to create and apply migrations during development, or
-`npm run db:migrate:deploy` to apply committed migrations. Run
-`npm run db:seed` to idempotently create the `member` and `admin` roles, the
+Run `pnpm run db:migrate` to create and apply migrations during development, or
+`pnpm run db:migrate:deploy` to apply committed migrations. Run
+`pnpm run db:seed` to idempotently create the `member` and `admin` roles, the
 department scopes listed below, `manuals:manage`, `newsletter:send`, and `testimonies:moderate`. The seed
 creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
@@ -66,10 +67,10 @@ Run committed migrations once as a release step, before routing traffic to the
 new application version:
 
 ```sh
-npm run db:migrate:deploy
+pnpm run db:migrate:deploy
 ```
 
-Do not run `npm run db:migrate` in production or run migrations independently
+Do not run `pnpm run db:migrate` in production or run migrations independently
 from every application instance. Store environment-specific values in the
 deployment platform's secret manager, not in source control or image layers.
 Set the required database, Redis, JWT, auth-code, Google OAuth, and messaging
@@ -474,7 +475,7 @@ tokens must only be sent over HTTPS in production.
 To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
 `BOOTSTRAP_ADMIN_PASSWORD` (subject to the new-password requirements), and
 `BOOTSTRAP_ADMIN_SCOPES` (comma-separated), then run
-`npm run db:bootstrap-admin`. It creates missing scopes and grants exactly the
+`pnpm run db:bootstrap-admin`. It creates missing scopes and grants exactly the
 listed scopes to the admin role. It creates the sole super admin and refuses to
 run if an admin user exists. Super-admin privileges do not depend on that list.
 Supply the password securely and remove it from the environment afterward.
@@ -484,7 +485,7 @@ does not select a super admin. The database does not record which account was
 originally bootstrapped; an operator must independently verify that identity.
 After applying migrations, set `BOOTSTRAP_ADMIN_EMAIL` to that account and
 `CONFIRM_ORIGINAL_BOOTSTRAP_ADMIN` to the same email, then run
-`npm run db:confirm-bootstrap-admin` once. The account must already be an active,
+`pnpm run db:confirm-bootstrap-admin` once. The account must already be an active,
 verified, unsuspended admin. This records an audit event and does not change
 its profile. The command refuses to replace an existing super admin; the
 database enforces that at most one exists, including concurrent attempts.
@@ -681,8 +682,8 @@ Pagination controls (`skip`, `take`, `cursor`, and `distinct`) are not allowed i
 the query itself.
 
 ```sh
-npm run build
-npm test
-npm run test:types
-npm run test:e2e
+pnpm run build
+pnpm test
+pnpm run test:types
+pnpm run test:e2e
 ```

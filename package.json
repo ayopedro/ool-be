@@ -5,14 +5,10 @@
   "author": "",
   "private": true,
   "license": "UNLICENSED",
+  "packageManager": "pnpm@10.33.0",
   "type": "commonjs",
   "engines": {
     "node": "^24.15.0 || >=26.0.0"
-  },
-  "overrides": {
-    "@prisma/config": {
-      "effect": "3.22.5"
-    }
   },
   "scripts": {
     "postinstall": "prisma generate",
@@ -29,7 +25,7 @@
     "db:confirm-bootstrap-admin": "tsx prisma/confirm-bootstrap-admin.ts",
     "lint": "oxlint src/ test/",
     "test": "vitest run",
-    "test:swagger": "npm run build && node test/swagger-document.cjs",
+    "test:swagger": "pnpm run build && node test/swagger-document.cjs",
     "test:watch": "vitest",
     "test:types": "prisma generate --schema test/fixtures/schema.prisma && tsc -p test/tsconfig.types.json",
     "test:cov": "vitest run --coverage",
