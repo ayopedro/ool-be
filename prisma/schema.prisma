@@ -44,15 +44,16 @@ model User {
 }
 
 model Member {
-  id         String       @id @default(uuid())
-  userId     String       @unique
-  firstName  String
-  lastName   String
-  phone      String?
-  gender     MemberGender @default(UNSPECIFIED)
-  ageBand    AgeBand?
-  ageVisible Boolean      @default(false)
-  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id          String       @id @default(uuid())
+  userId      String       @unique
+  firstName   String
+  lastName    String
+  phone       String?
+  gender      MemberGender @default(UNSPECIFIED)
+  ageBand     AgeBand?
+  dateOfBirth DateTime?    @db.Date
+  ageVisible  Boolean      @default(false)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("members")
 }

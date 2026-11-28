@@ -78,6 +78,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     let createdScopes: string[] = [];
     const memberEmail = `member-${suffix}@example.test`;
     const adminEmail = `admin-${suffix}@example.test`;
+    const dob = `${new Date().getUTCFullYear() - 30}-01-01`;
 
     beforeAll(async () => {
       vi.stubEnv('DATABASE_URL', databaseUrl);
@@ -143,7 +144,8 @@ describe.skipIf(!databaseUrl || !redisUrl)(
               firstName: 'Alex',
               lastName: 'Example',
               gender: 'FEMALE',
-              ageBand: 'AGE_25_34',
+              ageBand: 'AGE_55_PLUS',
+              dateOfBirth: new Date(`${dob}T00:00:00Z`),
             },
           },
         },
@@ -241,6 +243,30 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         gender: 'FEMALE',
       });
       expect(list.body.data.data[0]).not.toHaveProperty('lastLogin');
+      expect(list.body.data.data[0]).not.toHaveProperty('dateOfBirth');
+      const own = await request(server)
+        .get('/members/me')
+        .set('Authorization', auth(memberToken))
+        .expect(200);
+      expect(own.body.data).toMatchObject({
+        dateOfBirth: dob,
+        ageBand: 'AGE_25_34',
+        ageVisible: false,
+      });
+      const cleared = await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ dateOfBirth: null })
+        .expect(200);
+      expect(cleared.body.data).toMatchObject({
+        dateOfBirth: null,
+        ageBand: null,
+      });
+      await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ dateOfBirth: dob })
+        .expect(200);
       const hiddenSummary = await request(server)
         .get('/members/admin/overview')
         .set('Authorization', auth(adminToken))
@@ -266,6 +292,21 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       await request(server)
         .patch('/members/me')
         .set('Authorization', auth(memberToken))
+        .send({ dateOfBirth: '2023-02-29' })
+        .expect(400);
+      await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ dateOfBirth: '9999-01-01' })
+        .expect(400);
+      await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ ageBand: 'AGE_55_PLUS' })
+        .expect(400);
+      await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
         .send({ ageVisible: true, phone: '123' })
         .expect(200);
       const adminList = await request(server)
@@ -279,6 +320,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         lastLogin: null,
         phone: '123',
       });
+      expect(adminList.body.data.data[0]).not.toHaveProperty('dateOfBirth');
       const visibleSummary = await request(server)
         .get('/members/admin/overview')
         .set('Authorization', auth(adminToken))
@@ -292,6 +334,11 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .patch(`/members/admin/${memberId}`)
         .set('Authorization', auth(adminToken))
         .send({ ageVisible: false })
+        .expect(400);
+      await request(server)
+        .patch(`/members/admin/${memberId}`)
+        .set('Authorization', auth(adminToken))
+        .send({ dateOfBirth: '1990-01-01' })
         .expect(400);
       await request(server)
         .patch(`/members/admin/${memberId}/suspension`)

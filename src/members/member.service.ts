@@ -4,7 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
+import { AgeBand } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
+import { ageBandFor, parseDateOfBirth } from './member-age';
 import {
   MemberQueryDto,
   MemberStatus,
@@ -18,7 +20,7 @@ const memberSelect = {
   lastName: true,
   phone: true,
   gender: true,
-  ageBand: true,
+  dateOfBirth: true,
   ageVisible: true,
   user: {
     select: {
@@ -40,7 +42,7 @@ function status(user: MemberRecord['user']): MemberStatus {
     : MemberStatus.INACTIVE;
 }
 
-function presentMember(member: MemberRecord, admin: boolean) {
+function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
   return {
     id: member.id,
     firstName: member.firstName,
@@ -49,7 +51,7 @@ function presentMember(member: MemberRecord, admin: boolean) {
     email: member.user.email,
     phone: member.phone,
     gender: member.gender,
-    ageBand: member.ageVisible ? member.ageBand : null,
+    ageBand: member.ageVisible ? ageBandFor(member.dateOfBirth, now) : null,
     ...(admin
       ? { status: status(member.user), lastLogin: member.user.lastLogin }
       : {}),
@@ -122,8 +124,9 @@ export class MemberService {
       }),
       this.prisma.member.count({ where }),
     ]);
+    const now = new Date();
     return {
-      data: members.map((member) => presentMember(member, admin)),
+      data: members.map((member) => presentMember(member, admin, now)),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -132,23 +135,32 @@ export class MemberService {
   }
 
   async overview() {
-    const [active, inactive, suspended, gender, ageBands] = await Promise.all([
-      this.prisma.member.count({
-        where: { user: statusWhere(MemberStatus.ACTIVE) },
-      }),
-      this.prisma.member.count({
-        where: { user: statusWhere(MemberStatus.INACTIVE) },
-      }),
-      this.prisma.member.count({
-        where: { user: statusWhere(MemberStatus.SUSPENDED) },
-      }),
-      this.prisma.member.groupBy({ by: ['gender'], _count: { _all: true } }),
-      this.prisma.member.groupBy({
-        by: ['ageBand'],
-        where: { ageVisible: true, ageBand: { not: null } },
-        _count: { _all: true },
-      }),
-    ]);
+    const [active, inactive, suspended, gender, visibleBirthDates] =
+      await Promise.all([
+        this.prisma.member.count({
+          where: { user: statusWhere(MemberStatus.ACTIVE) },
+        }),
+        this.prisma.member.count({
+          where: { user: statusWhere(MemberStatus.INACTIVE) },
+        }),
+        this.prisma.member.count({
+          where: { user: statusWhere(MemberStatus.SUSPENDED) },
+        }),
+        this.prisma.member.groupBy({ by: ['gender'], _count: { _all: true } }),
+        this.prisma.member.findMany({
+          where: { ageVisible: true, dateOfBirth: { not: null } },
+          select: { dateOfBirth: true },
+        }),
+      ]);
+    const now = new Date();
+    const counts = new Map<AgeBand, number>();
+    for (const { dateOfBirth } of visibleBirthDates) {
+      const band = ageBandFor(dateOfBirth, now);
+      if (band) counts.set(band, (counts.get(band) ?? 0) + 1);
+    }
+    const ageBands = Object.values(AgeBand)
+      .filter((band) => counts.has(band))
+      .map((ageBand) => ({ ageBand, _count: { _all: counts.get(ageBand)! } }));
     return {
       total: active + inactive + suspended,
       active,
@@ -167,12 +179,14 @@ export class MemberService {
     if (!member) throw new NotFoundException('Member profile not found');
     return {
       ...presentMember(member, false),
-      ageBand: member.ageBand,
+      ageBand: ageBandFor(member.dateOfBirth, new Date()),
       ageVisible: member.ageVisible,
+      dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
     };
   }
 
   async updateOwn(userId: string, dto: UpdateOwnMemberDto) {
+    const data = this.updateData(dto);
     const member = await this.prisma.member.findUnique({
       where: { userId },
       select: { id: true },
@@ -186,8 +200,8 @@ export class MemberService {
         );
       await this.prisma.member.upsert({
         where: { userId },
-        create: { ...dto, userId, firstName, lastName },
-        update: { ...dto, firstName, lastName },
+        create: { ...data, userId, firstName, lastName },
+        update: { ...data, firstName, lastName },
       });
       return this.own(userId);
     }
@@ -195,17 +209,27 @@ export class MemberService {
     return this.own(userId);
   }
 
-  async update(id: string, dto: UpdateMemberDto | UpdateOwnMemberDto) {
-    const data = { ...dto };
+  private updateData(dto: UpdateOwnMemberDto) {
+    const { dateOfBirth, ...fields } = dto;
+    const data = {
+      ...fields,
+      ...(dateOfBirth !== undefined
+        ? { dateOfBirth: parseDateOfBirth(dateOfBirth) }
+        : {}),
+    };
     for (const field of ['firstName', 'lastName'] as const) {
       if (data[field] !== undefined) {
         data[field] = data[field].trim();
         if (!data[field]) throw new BadRequestException('Name is required');
       }
     }
+    return data;
+  }
+
+  async update(id: string, dto: UpdateMemberDto | UpdateOwnMemberDto) {
     const updated = await this.prisma.member.updateMany({
       where: { id },
-      data,
+      data: this.updateData(dto),
     });
     if (!updated.count) throw new NotFoundException('Member profile not found');
     const member = await this.prisma.member.findUniqueOrThrow({

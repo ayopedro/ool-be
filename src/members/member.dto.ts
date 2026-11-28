@@ -7,11 +7,12 @@ import {
   IsString,
   Max,
   MaxLength,
+  Matches,
   Min,
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { AgeBand, MemberGender } from '../generated/prisma/enums';
+import { MemberGender } from '../generated/prisma/enums';
 
 export enum MemberStatus {
   ACTIVE = 'ACTIVE',
@@ -66,13 +67,13 @@ export class UpdateMemberDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsEnum(MemberGender)
   gender?: MemberGender;
-
-  @IsOptional()
-  @IsEnum(AgeBand)
-  ageBand?: AgeBand | null;
 }
 
 export class UpdateOwnMemberDto extends UpdateMemberDto {
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateOfBirth?: string | null;
+
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   ageVisible?: boolean;
