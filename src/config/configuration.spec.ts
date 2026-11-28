@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configuration } from './configuration';
+import { env } from './env';
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('env', () => {
+  it('returns undefined for missing values and preserves configured strings', () => {
+    vi.stubEnv('TEST_ENV', undefined);
+    expect(env('TEST_ENV')).toBeUndefined();
+    expect(env('TEST_ENV', 'default')).toBe('default');
+    expect(env.require('TEST_ENV', 'default')).toBe('default');
+    vi.stubEnv('TEST_ENV', '');
+    expect(env('TEST_ENV')).toBe('');
+    expect(env('TEST_ENV', 'default')).toBe('');
+    expect(() => env.require('TEST_ENV', 'default')).toThrow(
+      'TEST_ENV is required',
+    );
+    vi.stubEnv('TEST_ENV', 'value');
+    expect(env.require('TEST_ENV')).toBe('value');
+    expect(env.require('TEST_ENV', 'default')).toBe('value');
+  });
+
+  it.each([undefined, ''])('rejects missing required values', (value) => {
+    vi.stubEnv('TEST_ENV', value);
+    expect(() => env.require('TEST_ENV')).toThrow('TEST_ENV is required');
+    expect(() => env.require('TEST_ENV', '')).toThrow('TEST_ENV is required');
+  });
+});
+
+describe('configuration', () => {
+  beforeEach(() => {
+    vi.stubEnv('JWT_ACCESS_SECRET', 'test-access-secret');
+    vi.stubEnv('JWT_REFRESH_SECRET', 'test-refresh-secret');
+    vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+    vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
+    vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
+    vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
+  });
+
+  it('uses the default port and reads the database URL', () => {
+    vi.stubEnv('PORT', undefined);
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost:5432/ool');
+    vi.stubEnv('REDIS_URL', undefined);
+
+    expect(configuration()).toEqual({
+      app: { port: 3000 },
+      database: { url: 'postgresql://localhost:5432/ool' },
+      redis: { url: 'redis://localhost:6379' },
+      jwt: {
+        accessSecret: 'test-access-secret',
+        refreshSecret: 'test-refresh-secret',
+      },
+      auth: {
+        codeSecret: 'test-code-secret',
+        googleClientId: 'test-google-client',
+      },
+      messaging: {
+        provider: 'sendgrid',
+        from: 'sender@example.test',
+        apiKey: 'test-provider-key',
+      },
+    });
+  });
+
+  it('parses a configured port', () => {
+    vi.stubEnv('PORT', '8080');
+    vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
+    vi.stubEnv('REDIS_URL', 'redis://localhost:6380/1');
+    expect(configuration().app.port).toBe(8080);
+    expect(configuration().redis.url).toBe('redis://localhost:6380/1');
+  });
+
+  it.each([undefined, ''])('rejects missing DATABASE_URL', (url) => {
+    vi.stubEnv('PORT', undefined);
+    vi.stubEnv('DATABASE_URL', url);
+    expect(configuration).toThrow('DATABASE_URL');
+  });
+
+  it.each(['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'])(
+    'rejects missing %s',
+    (name) => {
+      vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
+      vi.stubEnv(name, undefined);
+      expect(configuration).toThrow(name);
+    },
+  );
+});

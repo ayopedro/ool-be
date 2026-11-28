@@ -1,0 +1,276 @@
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import * as argon2 from 'argon2';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { AppUtilities } from '../common/app.utilities';
+import type { AppConfig } from '../config/configuration';
+import { PrismaService } from '../database/prisma.service';
+import { Prisma } from '../generated/prisma/client';
+import { MessageQueueService } from '../messaging/message-queue.service';
+import {
+  AUTH_PURPOSE,
+  PASSWORD_HASH_OPTIONS,
+  type AuthPurpose,
+} from './auth.constants';
+import { AuthTokenStore } from './auth-token.store';
+import type {
+  ChangePasswordDto,
+  CompletePasswordDto,
+  EmailDto,
+  SignupDto,
+  VerifyCodeDto,
+} from './auth.dto';
+
+@Injectable()
+export class AuthFlowService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly messages: MessageQueueService,
+    private readonly config: ConfigService<AppConfig, true>,
+    private readonly tokens: AuthTokenStore,
+  ) {}
+
+  async signup(dto: SignupDto): Promise<void> {
+    const email = dto.email.trim().toLowerCase();
+    const firstName = dto.firstName.trim();
+    const lastName = dto.lastName.trim();
+    if (!firstName || !lastName)
+      throw new BadRequestException('Name is required');
+
+    let user = await this.prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        isActive: true,
+        emailVerified: true,
+        passwordHash: true,
+        googleSubject: true,
+        tokenVersion: true,
+      },
+    });
+    if (!user) {
+      try {
+        user = await this.prisma.user.create({
+          data: {
+            email,
+            isActive: false,
+            role: { connect: { name: 'member' } },
+            member: { create: { firstName, lastName } },
+          },
+          select: {
+            id: true,
+            isActive: true,
+            emailVerified: true,
+            passwordHash: true,
+            googleSubject: true,
+            tokenVersion: true,
+          },
+        });
+      } catch (error) {
+        if (
+          !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+          error.code !== 'P2002'
+        ) {
+          throw error;
+        }
+        user = await this.prisma.user.findUnique({
+          where: { email },
+          select: {
+            id: true,
+            isActive: true,
+            emailVerified: true,
+            passwordHash: true,
+            googleSubject: true,
+            tokenVersion: true,
+          },
+        });
+      }
+    }
+
+    const eligible =
+      user && !user.isActive && !user.passwordHash && !user.googleSubject;
+    await this.queueChallenge(
+      eligible && user ? user : undefined,
+      AUTH_PURPOSE.VERIFY_EMAIL,
+    );
+  }
+
+  async requestVerification(dto: EmailDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.trim().toLowerCase() },
+      select: {
+        id: true,
+        emailVerified: true,
+        isActive: true,
+        passwordHash: true,
+        googleSubject: true,
+        tokenVersion: true,
+      },
+    });
+    await this.queueChallenge(
+      user &&
+        (!user.emailVerified ||
+          (!user.isActive && !user.passwordHash && !user.googleSubject))
+        ? user
+        : undefined,
+      AUTH_PURPOSE.VERIFY_EMAIL,
+    );
+  }
+
+  async requestPasswordReset(dto: EmailDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.trim().toLowerCase() },
+      select: {
+        id: true,
+        isActive: true,
+        emailVerified: true,
+        passwordHash: true,
+        tokenVersion: true,
+      },
+    });
+    await this.queueChallenge(
+      user?.isActive && user.emailVerified && user.passwordHash
+        ? user
+        : undefined,
+      AUTH_PURPOSE.PASSWORD_RESET,
+    );
+  }
+
+  async verifyCode(dto: VerifyCodeDto, purpose: AuthPurpose) {
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email.trim().toLowerCase() },
+      select: {
+        id: true,
+        isActive: true,
+        passwordHash: true,
+        googleSubject: true,
+        tokenVersion: true,
+      },
+    });
+    const id = user
+      ? await this.tokens.currentChallengeId(user.id, purpose)
+      : null;
+    if (!user || !id)
+      throw new UnauthorizedException('Invalid or expired code');
+
+    const expectedHash = AppUtilities.hashVerificationCode(
+      id,
+      dto.code,
+      this.config.get('auth.codeSecret', { infer: true }),
+    );
+    const continuation = randomBytes(32).toString('base64url');
+    const claimed = await this.tokens.claimCode(
+      user.id,
+      purpose,
+      id,
+      expectedHash,
+      user.tokenVersion,
+      AppUtilities.hashOpaqueToken(continuation),
+    );
+    if (!claimed) throw new UnauthorizedException('Invalid or expired code');
+    if (purpose === AUTH_PURPOSE.VERIFY_EMAIL) {
+      const updated = await this.prisma.user.updateMany({
+        where: { id: user.id, tokenVersion: user.tokenVersion },
+        data: { emailVerified: true },
+      });
+      if (updated.count !== 1)
+        throw new UnauthorizedException('Invalid or expired code');
+    }
+    const needsContinuation =
+      purpose === AUTH_PURPOSE.PASSWORD_RESET ||
+      (!user.isActive && !user.passwordHash && !user.googleSubject);
+    return needsContinuation ? { token: continuation } : null;
+  }
+
+  async completePassword(
+    dto: CompletePasswordDto,
+    purpose: AuthPurpose,
+  ): Promise<void> {
+    const passwordHash = await argon2.hash(dto.password, PASSWORD_HASH_OPTIONS);
+    const tokenHash = AppUtilities.hashOpaqueToken(dto.token);
+    const continuation = await this.tokens.consumeContinuation(
+      tokenHash,
+      purpose,
+    );
+    if (!continuation)
+      throw new UnauthorizedException('Invalid or expired token');
+    const where =
+      purpose === AUTH_PURPOSE.VERIFY_EMAIL
+        ? {
+            id: continuation.userId,
+            tokenVersion: continuation.version,
+            emailVerified: true,
+            isActive: false,
+            passwordHash: null,
+            googleSubject: null,
+          }
+        : {
+            id: continuation.userId,
+            tokenVersion: continuation.version,
+            emailVerified: true,
+            isActive: true,
+          };
+    const updated = await this.prisma.user.updateMany({
+      where,
+      data: { passwordHash, isActive: true, tokenVersion: { increment: 1 } },
+    });
+    if (updated.count !== 1)
+      throw new UnauthorizedException('Invalid or expired token');
+  }
+
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { passwordHash: true },
+    });
+    if (
+      !user?.passwordHash ||
+      !(await argon2.verify(user.passwordHash, dto.currentPassword))
+    ) {
+      throw new UnauthorizedException('Invalid current password');
+    }
+    const passwordHash = await argon2.hash(
+      dto.newPassword,
+      PASSWORD_HASH_OPTIONS,
+    );
+    const updated = await this.prisma.user.updateMany({
+      where: {
+        id: userId,
+        passwordHash: user.passwordHash,
+        isActive: true,
+        emailVerified: true,
+      },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    });
+    if (updated.count !== 1) throw new UnauthorizedException();
+  }
+
+  private async queueChallenge(
+    user: { id: string; tokenVersion: number } | undefined,
+    purpose: AuthPurpose,
+  ): Promise<void> {
+    let challengeId: string = randomUUID();
+    let created = false;
+    if (user) {
+      created = await this.tokens.createChallenge(
+        user.id,
+        purpose,
+        challengeId,
+        user.tokenVersion,
+      );
+      if (!created) challengeId = randomUUID();
+    }
+    try {
+      await this.messages.queueCode(challengeId);
+    } catch (error) {
+      if (created && user) {
+        await this.tokens.discardChallenge(user.id, purpose, challengeId);
+      }
+      throw error;
+    }
+  }
+}

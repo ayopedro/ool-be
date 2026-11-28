@@ -1,0 +1,52 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Role {
+  id     String  @id @default(uuid())
+  name   String  @unique
+  scopes Scope[]
+  users  User[]
+
+  @@map("roles")
+}
+
+model Scope {
+  id    String @id @default(uuid())
+  name  String @unique
+  roles Role[]
+
+  @@map("scopes")
+}
+
+model User {
+  id            String  @id @default(uuid())
+  email         String  @unique
+  passwordHash  String?
+  isActive      Boolean @default(true)
+  emailVerified Boolean @default(false)
+  googleSubject String? @unique
+  tokenVersion  Int     @default(0)
+  roleId        String
+  role          Role    @relation(fields: [roleId], references: [id])
+  member        Member?
+
+  @@map("users")
+}
+
+model Member {
+  id        String @id @default(uuid())
+  userId    String @unique
+  firstName String
+  lastName  String
+  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("members")
+}
