@@ -22,6 +22,7 @@ import {
   department,
   departmentDetail,
   departmentMembership,
+  departmentEligibleLeader,
   publicDepartment,
 } from '../common/swagger-models';
 import {
@@ -51,6 +52,15 @@ export class DepartmentsController {
   @ApiOperation({ summary: 'Get a public department by slug' })
   getPublic(@Param('slug') slug: string) {
     return this.departments.getPublic(slug);
+  }
+
+  @Get('eligible-leaders')
+  @Scopes('departments:create')
+  @ApiEnvelope(200, array(departmentEligibleLeader))
+  @ApiErrors(403)
+  @ApiOperation({ summary: 'List eligible department leaders' })
+  listEligibleLeaders() {
+    return this.departments.listEligibleLeaders();
   }
 
   @Get()

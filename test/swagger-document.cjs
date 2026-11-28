@@ -103,6 +103,7 @@ async function checkServiceResponses(paths) {
         description: 'Description',
         leaderName: 'Leader',
         leaderMemberId: null,
+        leaderUserId: null,
         activities: [],
         image: null,
         hue: null,

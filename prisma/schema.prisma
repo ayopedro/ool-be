@@ -186,6 +186,7 @@ model User {
   notifications               Notification[]
   notificationTypeMutes       NotificationTypeMute[]
   notificationFellowshipMutes NotificationFellowshipMute[]
+  ledDepartments              Department[]                 @relation("DepartmentLeaderUser")
 
   @@index([permissionProfileId])
   @@map("users")
@@ -458,6 +459,7 @@ model Department {
   description    String
   leaderName     String
   leaderMemberId String?
+  leaderUserId   String?
   activities     String[]
   image          String?
   hue            String?
@@ -465,6 +467,7 @@ model Department {
   archived       Boolean                @default(false)
   memberships    DepartmentMembership[] @relation("DepartmentMemberships")
   leader         DepartmentMembership?  @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
+  leaderUser     User?                  @relation("DepartmentLeaderUser", fields: [leaderUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
 
   @@map("departments")
 }

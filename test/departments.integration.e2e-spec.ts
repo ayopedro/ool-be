@@ -32,6 +32,12 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
   let departmentId: string;
   let profileUserId: string;
   let profileId: string;
+  let leaderId: string;
+  let namedLeaderId: string;
+  let inactiveLeaderId: string;
+  let suspendedLeaderId: string;
+  let namedDepartmentId: string;
+  let legacyDepartmentId: string;
   let roleIds: string[];
   const token = (id: string) =>
     `Bearer ${sign({ sub: id, type: 'access', ver: 0 }, secret, { expiresIn: '5m' })}`;
@@ -66,6 +72,39 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       data: { name: `department-member-${suffix}` },
     });
     roleIds = [managerRole.id, memberRole.id];
+    const adminRole = await prisma.role.upsert({
+      where: { name: 'admin' },
+      create: { name: 'admin' },
+      update: {},
+    });
+    const leaders = await Promise.all([
+      prisma.user.create({
+        data: { email: `leader-${suffix}@example.test`, roleId: adminRole.id },
+      }),
+      prisma.user.create({
+        data: {
+          email: `named-leader-${suffix}@example.test`,
+          roleId: adminRole.id,
+          member: { create: { firstName: 'Sam', lastName: 'Leader' } },
+        },
+      }),
+      prisma.user.create({
+        data: {
+          email: `inactive-leader-${suffix}@example.test`,
+          roleId: adminRole.id,
+          isActive: false,
+        },
+      }),
+      prisma.user.create({
+        data: {
+          email: `suspended-leader-${suffix}@example.test`,
+          roleId: adminRole.id,
+          isSuspended: true,
+        },
+      }),
+    ]);
+    [leaderId, namedLeaderId, inactiveLeaderId, suspendedLeaderId] =
+      leaders.map((leader) => leader.id);
     const manager = await prisma.user.create({
       data: {
         email: `manager-${suffix}@example.test`,
@@ -114,12 +153,23 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
         });
         await prisma.department.delete({ where: { id: departmentId } });
       }
+      if (namedDepartmentId)
+        await prisma.department.delete({ where: { id: namedDepartmentId } });
+      if (legacyDepartmentId)
+        await prisma.department.delete({ where: { id: legacyDepartmentId } });
       await prisma.user.deleteMany({
         where: {
           id: {
-            in: [managerId, memberUserId, outsiderId, profileUserId].filter(
-              Boolean,
-            ),
+            in: [
+              managerId,
+              memberUserId,
+              outsiderId,
+              profileUserId,
+              leaderId,
+              namedLeaderId,
+              inactiveLeaderId,
+              suspendedLeaderId,
+            ].filter(Boolean),
           },
         },
       });
@@ -138,15 +188,60 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       name: 'Choir',
       tagline: 'Sing together',
       description: 'A serving team',
-      leaderName: 'To be announced',
+      leaderUserId: leaderId,
       activities: ['Singing'],
     };
     await request(app.getHttpServer()).get('/departments').expect(401);
+    await request(app.getHttpServer())
+      .get('/departments/eligible-leaders')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/departments/eligible-leaders')
+      .set('Authorization', token(outsiderId))
+      .expect(403);
+    const eligible = await request(app.getHttpServer())
+      .get('/departments/eligible-leaders')
+      .set('Authorization', token(managerId))
+      .expect(200);
+    expect(eligible.body.data).toContainEqual({
+      id: leaderId,
+      name: `leader-${suffix}@example.test`,
+    });
+    expect(eligible.body.data).toContainEqual({
+      id: namedLeaderId,
+      name: 'Sam Leader',
+    });
+    expect(
+      eligible.body.data.map((user: { id: string }) => user.id),
+    ).not.toContain(inactiveLeaderId);
+    expect(
+      eligible.body.data.map((user: { id: string }) => user.id),
+    ).not.toContain(suspendedLeaderId);
+    expect(
+      eligible.body.data.map((user: { id: string }) => user.id),
+    ).not.toContain(outsiderId);
     await request(app.getHttpServer())
       .post('/departments')
       .set('Authorization', token(outsiderId))
       .send(body)
       .expect(403);
+    for (const id of [
+      outsiderId,
+      inactiveLeaderId,
+      suspendedLeaderId,
+      randomUUID(),
+    ]) {
+      await request(app.getHttpServer())
+        .post('/departments')
+        .set('Authorization', token(managerId))
+        .send({ ...body, leaderUserId: id })
+        .expect(400);
+    }
+    await request(app.getHttpServer())
+      .post('/departments')
+      .set('Authorization', token(managerId))
+      .send({ ...body, leaderUserId: undefined, leaderName: 'Free text' })
+      .expect(400);
     const created = await request(app.getHttpServer())
       .post('/departments')
       .set('Authorization', token(managerId))
@@ -154,6 +249,40 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       .expect(201);
     departmentId = created.body.data.id;
     expect(created.body.data.isPublic).toBe(false);
+    expect(created.body.data.leaderUserId).toBe(leaderId);
+    expect(created.body.data.leaderName).toBe('Department leader');
+    const named = await request(app.getHttpServer())
+      .post('/departments')
+      .set('Authorization', token(managerId))
+      .send({ ...body, slug: `named-${suffix}`, leaderUserId: namedLeaderId })
+      .expect(201);
+    namedDepartmentId = named.body.data.id;
+    expect(named.body.data.leader).toBe('Sam Leader');
+    expect(named.body.data.leaderMemberId).toBeNull();
+    await prisma.user.delete({ where: { id: namedLeaderId } });
+    const afterLeaderDeletion = await request(app.getHttpServer())
+      .get(`/departments/${namedDepartmentId}`)
+      .set('Authorization', token(managerId))
+      .expect(200);
+    expect(afterLeaderDeletion.body.data.leaderUserId).toBeNull();
+    expect(afterLeaderDeletion.body.data.leaderName).toBe('Sam Leader');
+    const legacy = await prisma.department.create({
+      data: {
+        id: randomUUID(),
+        slug: `legacy-${suffix}`,
+        name: 'Legacy',
+        tagline: 'Legacy team',
+        description: 'Existing department',
+        leaderName: 'Existing Leader',
+        activities: [],
+        isPublic: true,
+      },
+    });
+    legacyDepartmentId = legacy.id;
+    const legacyPublic = await request(app.getHttpServer())
+      .get(`/departments/public/${legacy.slug}`)
+      .expect(200);
+    expect(legacyPublic.body.data.leaderName).toBe('Existing Leader');
     await request(app.getHttpServer())
       .get(`/departments/public/${body.slug}`)
       .expect(404);
@@ -240,6 +369,10 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       .set('Authorization', token(managerId))
       .send({ leaderMemberId: memberId })
       .expect(200);
+    const reassigned = await prisma.department.findUniqueOrThrow({
+      where: { id: departmentId },
+    });
+    expect(reassigned.leaderUserId).toBeNull();
     const visible = await request(app.getHttpServer())
       .get(`/departments/${departmentId}`)
       .set('Authorization', token(memberUserId))
@@ -258,7 +391,12 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       .expect(200);
     expect(publicDepartment.body.data).toEqual({
       id: departmentId,
-      ...body,
+      slug: body.slug,
+      name: body.name,
+      tagline: body.tagline,
+      description: body.description,
+      activities: body.activities,
+      leaderName: 'Department leader',
       hue: '15',
       image: null,
     });

@@ -62,6 +62,11 @@ and update APIs. Public directory routes are `GET /groups`, `GET /groups/:id`
 (UUID or slug), `GET /departments/public`, and
 `GET /departments/public/:slug`. Archived records are excluded. Public
 departments expose their configured `leaderName`, not member details.
+Creating a department requires `leaderUserId` instead of `leaderName`. Call
+`GET /departments/eligible-leaders` with the `departments:create` scope to list
+active, unsuspended admin users as `{ id, name }`. Accounts without a member
+profile are identified by email in this restricted list; their public leader
+name is `Department leader`. Existing leader names and member links are retained.
 Seeded groups with unspecified access require users to contact the church rather
 than creating a membership or request.
 
