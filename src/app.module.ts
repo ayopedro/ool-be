@@ -64,6 +64,7 @@ import {
   FeedbackController,
 } from './recognition-feedback/recognition-feedback.controller';
 import { RecognitionFeedbackService } from './recognition-feedback/recognition-feedback.service';
+import { FeedModule } from './feed/feed.module';
 
 @Module({
   imports: [
@@ -88,6 +89,7 @@ import { RecognitionFeedbackService } from './recognition-feedback/recognition-f
     FellowshipsModule,
     NewsletterModule,
     NotificationsModule,
+    FeedModule,
     HealthModule,
   ],
   controllers: [
