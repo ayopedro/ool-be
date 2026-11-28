@@ -50,6 +50,7 @@ import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
 import { NewsletterModule } from './newsletter/newsletter.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { HealthModule } from './health/health.module';
 import { ContentController } from './content/content.controller';
 import { ContentService } from './content/content.service';
 import { UploadController } from './uploads/upload.controller';
@@ -78,6 +79,7 @@ import { UploadService } from './uploads/upload.service';
     FellowshipsModule,
     NewsletterModule,
     NotificationsModule,
+    HealthModule,
   ],
   controllers: [
     AppController,
