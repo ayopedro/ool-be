@@ -50,6 +50,7 @@ export class AuthService implements OnModuleInit {
         email: true,
         isActive: true,
         emailVerified: true,
+        isSuspended: true,
         tokenVersion: true,
         passwordHash: true,
         role: { select: { name: true, scopes: { select: { name: true } } } },
@@ -63,6 +64,7 @@ export class AuthService implements OnModuleInit {
     if (
       !user?.isActive ||
       !user.emailVerified ||
+      user.isSuspended ||
       !user.passwordHash ||
       !valid
     ) {
@@ -94,6 +96,7 @@ export class AuthService implements OnModuleInit {
       email: true,
       isActive: true,
       emailVerified: true,
+      isSuspended: true,
       tokenVersion: true,
       role: { select: { name: true, scopes: { select: { name: true } } } },
       member: { select: { firstName: true, lastName: true } },
@@ -139,7 +142,7 @@ export class AuthService implements OnModuleInit {
         throw new UnauthorizedException('Unable to sign in with Google');
       }
     }
-    if (!user.isActive || !user.emailVerified)
+    if (!user.isActive || !user.emailVerified || user.isSuspended)
       throw new UnauthorizedException();
     return this.createSession(user);
   }
@@ -156,6 +159,24 @@ export class AuthService implements OnModuleInit {
       sessionId,
       AppUtilities.hashRefreshToken(tokens.refreshToken),
     );
+    const updated = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        tokenVersion: user.tokenVersion,
+        isActive: true,
+        emailVerified: true,
+        isSuspended: false,
+      },
+      data: { lastLogin: new Date() },
+    });
+    if (updated.count !== 1) {
+      await this.tokens.deleteSession(
+        user.id,
+        sessionId,
+        AppUtilities.hashRefreshToken(tokens.refreshToken),
+      );
+      throw new UnauthorizedException();
+    }
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,

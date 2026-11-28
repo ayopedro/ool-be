@@ -1,0 +1,234 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import {
+  MemberQueryDto,
+  MemberStatus,
+  UpdateMemberDto,
+  UpdateOwnMemberDto,
+} from './member.dto';
+
+const memberSelect = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  phone: true,
+  gender: true,
+  ageBand: true,
+  ageVisible: true,
+  user: {
+    select: {
+      email: true,
+      isActive: true,
+      emailVerified: true,
+      isSuspended: true,
+      lastLogin: true,
+    },
+  },
+} satisfies Prisma.MemberSelect;
+
+type MemberRecord = Prisma.MemberGetPayload<{ select: typeof memberSelect }>;
+
+function status(user: MemberRecord['user']): MemberStatus {
+  if (user.isSuspended) return MemberStatus.SUSPENDED;
+  return user.isActive && user.emailVerified
+    ? MemberStatus.ACTIVE
+    : MemberStatus.INACTIVE;
+}
+
+function presentMember(member: MemberRecord, admin: boolean) {
+  return {
+    id: member.id,
+    firstName: member.firstName,
+    lastName: member.lastName,
+    name: `${member.firstName} ${member.lastName}`,
+    email: member.user.email,
+    phone: member.phone,
+    gender: member.gender,
+    ageBand: member.ageVisible ? member.ageBand : null,
+    ...(admin
+      ? { status: status(member.user), lastLogin: member.user.lastLogin }
+      : {}),
+  };
+}
+
+function searchWhere(
+  search: string | undefined,
+  admin: boolean,
+): Prisma.MemberWhereInput {
+  const term = search?.trim();
+  if (!term) return {};
+  return {
+    OR: [
+      {
+        AND: term.split(/\s+/).map((part) => ({
+          OR: [
+            { firstName: { contains: part, mode: 'insensitive' } },
+            { lastName: { contains: part, mode: 'insensitive' } },
+          ],
+        })),
+      },
+      ...(admin
+        ? [
+            {
+              user: { email: { contains: term, mode: 'insensitive' as const } },
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+function statusWhere(value?: MemberStatus): Prisma.UserWhereInput {
+  switch (value) {
+    case MemberStatus.ACTIVE:
+      return { isActive: true, emailVerified: true, isSuspended: false };
+    case MemberStatus.INACTIVE:
+      return {
+        isSuspended: false,
+        OR: [{ isActive: false }, { emailVerified: false }],
+      };
+    case MemberStatus.SUSPENDED:
+      return { isSuspended: true };
+    default:
+      return {};
+  }
+}
+
+@Injectable()
+export class MemberService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(
+    query: MemberQueryDto,
+    admin: boolean,
+    requestedStatus?: MemberStatus,
+  ) {
+    const where: Prisma.MemberWhereInput = {
+      ...searchWhere(query.search, admin),
+      user: statusWhere(admin ? requestedStatus : MemberStatus.ACTIVE),
+    };
+    const [members, total] = await Promise.all([
+      this.prisma.member.findMany({
+        where,
+        select: memberSelect,
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.member.count({ where }),
+    ]);
+    return {
+      data: members.map((member) => presentMember(member, admin)),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
+    };
+  }
+
+  async overview() {
+    const [active, inactive, suspended, gender, ageBands] = await Promise.all([
+      this.prisma.member.count({
+        where: { user: statusWhere(MemberStatus.ACTIVE) },
+      }),
+      this.prisma.member.count({
+        where: { user: statusWhere(MemberStatus.INACTIVE) },
+      }),
+      this.prisma.member.count({
+        where: { user: statusWhere(MemberStatus.SUSPENDED) },
+      }),
+      this.prisma.member.groupBy({ by: ['gender'], _count: { _all: true } }),
+      this.prisma.member.groupBy({
+        by: ['ageBand'],
+        where: { ageVisible: true, ageBand: { not: null } },
+        _count: { _all: true },
+      }),
+    ]);
+    return {
+      total: active + inactive + suspended,
+      active,
+      inactive,
+      suspended,
+      gender,
+      ageBands,
+    };
+  }
+
+  async own(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: memberSelect,
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    return {
+      ...presentMember(member, false),
+      ageBand: member.ageBand,
+      ageVisible: member.ageVisible,
+    };
+  }
+
+  async updateOwn(userId: string, dto: UpdateOwnMemberDto) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member) {
+      const firstName = dto.firstName?.trim();
+      const lastName = dto.lastName?.trim();
+      if (!firstName || !lastName)
+        throw new BadRequestException(
+          'First and last names are required to create a profile',
+        );
+      await this.prisma.member.upsert({
+        where: { userId },
+        create: { ...dto, userId, firstName, lastName },
+        update: { ...dto, firstName, lastName },
+      });
+      return this.own(userId);
+    }
+    await this.update(member.id, dto);
+    return this.own(userId);
+  }
+
+  async update(id: string, dto: UpdateMemberDto | UpdateOwnMemberDto) {
+    const data = { ...dto };
+    for (const field of ['firstName', 'lastName'] as const) {
+      if (data[field] !== undefined) {
+        data[field] = data[field].trim();
+        if (!data[field]) throw new BadRequestException('Name is required');
+      }
+    }
+    const updated = await this.prisma.member.updateMany({
+      where: { id },
+      data,
+    });
+    if (!updated.count) throw new NotFoundException('Member profile not found');
+    const member = await this.prisma.member.findUniqueOrThrow({
+      where: { id },
+      select: memberSelect,
+    });
+    return presentMember(member, true);
+  }
+
+  async setSuspension(id: string, isSuspended: boolean) {
+    const member = await this.prisma.member.findUnique({
+      where: { id },
+      select: { userId: true },
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    await this.prisma.user.updateMany({
+      where: { id: member.userId, isSuspended: !isSuspended },
+      data: { isSuspended, tokenVersion: { increment: 1 } },
+    });
+    const updated = await this.prisma.member.findUniqueOrThrow({
+      where: { id },
+      select: memberSelect,
+    });
+    return presentMember(updated, true);
+  }
+}

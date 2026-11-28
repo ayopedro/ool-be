@@ -85,6 +85,7 @@ export class AuthGuard implements CanActivate {
         email: true,
         isActive: true,
         emailVerified: true,
+        isSuspended: true,
         tokenVersion: true,
         role: { select: { name: true, scopes: { select: { name: true } } } },
         member: { select: { firstName: true, lastName: true } },
@@ -93,6 +94,7 @@ export class AuthGuard implements CanActivate {
     if (
       !user?.isActive ||
       !user.emailVerified ||
+      user.isSuspended ||
       payload.ver !== user.tokenVersion
     ) {
       throw new UnauthorizedException();

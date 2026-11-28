@@ -420,9 +420,21 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .send({ idToken: 'token' })
         .expect(200);
       expect(result.body.data.user.email).toBe(newEmail);
+      expect(
+        (await prisma.user.findUniqueOrThrow({ where: { email: newEmail } }))
+          .lastLogin,
+      ).toBeInstanceOf(Date);
       await prisma.user.update({
         where: { email: newEmail },
-        data: { isActive: false },
+        data: { isSuspended: true },
+      });
+      await request(app.getHttpServer())
+        .post('/auth/google')
+        .send({ idToken: 'token' })
+        .expect(401);
+      await prisma.user.update({
+        where: { email: newEmail },
+        data: { isActive: false, isSuspended: false },
       });
       await request(app.getHttpServer())
         .post('/auth/signup')

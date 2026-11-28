@@ -38,6 +38,8 @@ import { OAuth2Client } from 'google-auth-library';
 import { MessageQueueService } from './messaging/message-queue.service';
 import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
 import { MessagingModule } from './messaging/messaging.module';
+import { MemberController } from './members/member.controller';
+import { MemberService } from './members/member.service';
 
 @Module({
   imports: [
@@ -58,9 +60,10 @@ import { MessagingModule } from './messaging/messaging.module';
     LoggingModule,
     DatabaseModule,
   ],
-  controllers: [AppController, AuthController],
+  controllers: [AppController, AuthController, MemberController],
   providers: [
     AppService,
+    MemberService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,

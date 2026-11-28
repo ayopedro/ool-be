@@ -137,6 +137,39 @@ To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
 listed scopes to the admin role. It refuses to run if an admin user exists.
 Supply the password securely and remove it from the environment afterward.
 
+## Member directory
+
+All routes require an active, verified, unsuspended account. `GET /members`
+lists active members, with optional `search` (name), `page` and `pageSize`
+(maximum 100). It returns `data`, `total`, `page`, `pageSize` and `totalPages`
+inside the standard response envelope. Members can see names, email, phone and
+gender; last login is restricted to authorized admins. Age bands are only
+visible when the profile owner opts in. Directory IDs are member profile IDs.
+
+`GET /members/me` returns the caller's profile, including their own age band and
+visibility setting. `PATCH /members/me` accepts any of `firstName`, `lastName`,
+`phone`, `gender`, `ageBand`, and `ageVisible`; supply both names when creating
+a previously absent profile. Phone and age band may be set to null. Email changes
+are not supported here. Gender values are `MALE`, `FEMALE`, and `UNSPECIFIED`;
+age bands are `UNDER_18`, `AGE_18_24`, `AGE_25_34`, `AGE_35_44`, `AGE_45_54`,
+and `AGE_55_PLUS`. `ageVisible` defaults to false.
+
+Admins with `member:read` or `member:manage` can use `GET /members/admin`,
+which also searches email and accepts a `status` filter (`ACTIVE`, `INACTIVE`,
+or `SUSPENDED`), and `GET /members/admin/overview` for status and demographic
+counts. Age-band counts include only profiles whose owners opted in. Admins with
+`member:edit` or `member:manage` can `PATCH /members/admin/:id` with the same
+profile fields except `ageVisible`, or `PATCH /members/admin/:id/suspension`
+with `{ "isSuspended": true }` to suspend and `false` to reinstate. Only the
+profile owner can change age visibility. These routes also require the `admin`
+role; scopes are not granted automatically by the seed.
+
+Suspension takes precedence over active/inactive status, prevents sign-in and
+protected requests, and invalidates existing tokens even after reinstatement.
+Otherwise a member is active when their account is active and email-verified,
+and inactive when either condition is false. Last login records successful
+password or Google sign-ins, not refreshes. Groups are not part of this API.
+
 `@ApiResponseMetadata({ message: 'Created' })` sets the success envelope's
 message on a controller or route. Route metadata takes precedence, and the
 default message remains `Success`. This does not change Swagger documentation.
