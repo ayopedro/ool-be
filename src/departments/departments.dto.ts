@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
@@ -38,11 +43,12 @@ export class CreateDepartmentDto {
   @MaxLength(5000)
   description: string;
 
-  @ApiProperty({ minLength: 1 })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(200)
-  leaderName: string;
+  @ApiProperty({
+    format: 'uuid',
+    description: 'An active, unsuspended admin user.',
+  })
+  @IsUUID()
+  leaderUserId: string;
 
   @ApiProperty({
     type: 'array',
@@ -73,9 +79,17 @@ export class CreateDepartmentDto {
   isPublic?: boolean;
 }
 
-export class UpdateDepartmentDto extends PartialType(CreateDepartmentDto, {
-  skipNullProperties: false,
-}) {
+export class UpdateDepartmentDto extends PartialType(
+  OmitType(CreateDepartmentDto, ['leaderUserId'] as const),
+  { skipNullProperties: false },
+) {
+  @ApiPropertyOptional({ minLength: 1 })
+  @ValidateIf((_object, value: unknown) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  leaderName?: string;
+
   @IsOptional()
   @IsUUID()
   leaderMemberId?: string | null;

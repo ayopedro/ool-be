@@ -121,6 +121,7 @@ const departmentFields = {
   description: text,
   leaderName: text,
   leaderMemberId: nullableId,
+  leaderUserId: nullableId,
   activities: array(text),
   image: nullableText,
   hue: nullableText,
@@ -129,6 +130,7 @@ const departmentFields = {
   leader: text,
 };
 export const department = object(departmentFields);
+export const departmentEligibleLeader = object({ id, name: text });
 export const publicDepartment = object({
   id,
   slug: text,

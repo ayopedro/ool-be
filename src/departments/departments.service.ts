@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -24,6 +25,7 @@ const departmentFields = {
   description: true,
   leaderName: true,
   leaderMemberId: true,
+  leaderUserId: true,
   activities: true,
   image: true,
   hue: true,
@@ -64,6 +66,22 @@ function presentDepartment<
 @Injectable()
 export class DepartmentsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async listEligibleLeaders() {
+    const users = await this.prisma.user.findMany({
+      where: { role: { name: 'admin' }, isActive: true, isSuspended: false },
+      select: {
+        id: true,
+        email: true,
+        member: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: [{ email: 'asc' }, { id: 'asc' }],
+    });
+    return users.map(({ id, email, member }) => ({
+      id,
+      name: member ? `${member.firstName} ${member.lastName}` : email,
+    }));
+  }
 
   listPublic() {
     return this.prisma.department.findMany({
@@ -135,11 +153,29 @@ export class DepartmentsService {
 
   async create(dto: CreateDepartmentDto) {
     try {
-      const department = await this.prisma.department.create({
-        data: { ...dto, id: randomUUID() },
-        select: departmentFields,
+      return await this.prisma.$transaction(async (tx) => {
+        const { leaderUserId, ...details } = dto;
+        await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leaderUserId} FOR UPDATE`;
+        const user = await tx.user.findFirst({
+          where: {
+            id: leaderUserId,
+            role: { name: 'admin' },
+            isActive: true,
+            isSuspended: false,
+          },
+          select: { member: { select: { firstName: true, lastName: true } } },
+        });
+        if (!user)
+          throw new BadRequestException('Leader must be an active admin user');
+        const leaderName = user.member
+          ? `${user.member.firstName} ${user.member.lastName}`
+          : 'Department leader';
+        const department = await tx.department.create({
+          data: { ...details, leaderUserId, leaderName, id: randomUUID() },
+          select: departmentFields,
+        });
+        return presentDepartment(department);
       });
-      return presentDepartment(department);
     } catch (error) {
       this.throwKnownError(error);
     }
@@ -151,7 +187,10 @@ export class DepartmentsService {
         await this.lockDepartment(tx, id, true);
         const department = await tx.department.update({
           where: { id },
-          data: dto,
+          data: {
+            ...dto,
+            ...(dto.leaderMemberId !== undefined && { leaderUserId: null }),
+          },
           select: departmentFields,
         });
         return presentDepartment(department);
