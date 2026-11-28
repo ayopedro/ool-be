@@ -10,7 +10,10 @@ import { createMongoAbility, subject } from '@casl/ability';
 import type { ForcedSubject, MongoAbility } from '@casl/ability';
 import { IS_PUBLIC_KEY } from '../common/decorators/is-public.decorator';
 import { SCOPES_KEY } from '../common/decorators/scopes.decorator';
-import type { AuthenticatedRequest } from './authenticated-request';
+import {
+  effectiveScopes,
+  type AuthenticatedRequest,
+} from './authenticated-request';
 
 type Scope = { name: string } & ForcedSubject<'Scope'>;
 type ScopeAbility = MongoAbility<['access', 'Scope' | Scope]>;
@@ -39,7 +42,7 @@ export class ScopesGuard implements CanActivate {
         action: 'access',
         subject: 'Scope',
         conditions: {
-          name: { $in: user.role.scopes.map((scope) => scope.name) },
+          name: { $in: effectiveScopes(user).map((scope) => scope.name) },
         },
       },
     ]);

@@ -42,6 +42,8 @@ import { MemberController } from './members/member.controller';
 import { MemberService } from './members/member.service';
 import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
+import { AccessController } from './access/access.controller';
+import { AccessService } from './access/access.service';
 import { GroupsModule } from './groups/groups.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
@@ -71,11 +73,13 @@ import { DepartmentsService } from './departments/departments.service';
     AppController,
     AuthController,
     MemberController,
+    AccessController,
     DepartmentsController,
   ],
   providers: [
     AppService,
     MemberService,
+    AccessService,
     DepartmentsService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {

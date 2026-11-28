@@ -401,5 +401,41 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       });
       expect(after.lastLogin).toEqual(before.lastLogin);
     });
+
+    it('uses an admin permission profile rather than inherited role scopes', async () => {
+      const profile = await prisma.permissionProfile.create({
+        data: { name: `directory-test-${suffix}` },
+      });
+      try {
+        await prisma.user.update({
+          where: { id: adminUserId },
+          data: { permissionProfileId: profile.id },
+        });
+        const server = app.getHttpServer();
+        await request(server)
+          .get('/members/admin')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .expect(403);
+        await prisma.permissionProfile.update({
+          where: { id: profile.id },
+          data: { scopes: { connect: { name: 'member:read' } } },
+        });
+        await request(server)
+          .get('/members/admin')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .expect(200);
+        await request(server)
+          .patch(`/members/admin/${memberId}/suspension`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ isSuspended: true })
+          .expect(403);
+      } finally {
+        await prisma.user.update({
+          where: { id: adminUserId },
+          data: { permissionProfileId: null },
+        });
+        await prisma.permissionProfile.delete({ where: { id: profile.id } });
+      }
+    });
   },
 );

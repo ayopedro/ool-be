@@ -70,15 +70,43 @@ or `refresh`), `ver` (token version) and `exp`. Configure distinct `JWT_ACCESS_S
 `JWT_REFRESH_SECRET` values; both are required at startup. Access tokens are
 required by default; `@AuthStrategy('refresh')` selects refresh tokens instead.
 Each request checks that the user is active, email-verified and has the current
-token version, and loads current role scopes. Tokens issued before the token
+token version, and loads current permissions. Tokens issued before the token
 version claim was introduced are invalid.
 On protected routes, `RequestWithUser` provides a typed `request.user` with the
-database user and role scopes; it does not contain the password hash.
+database user, role and permission profile; it does not contain the password
+hash. Use `effectiveScopes(user)` for programmatic permission checks.
 
 `@Scopes('scope:one', 'scope:two')` declares alternative required scopes: a
 caller needs at least one. Route metadata overrides controller metadata. Scope
-checks use CASL. No scopes are granted by the seed. Token issuance and
-refresh-token sessions use the following endpoints. All request bodies are JSON.
+checks use CASL. No scopes are granted by the seed. All request bodies are JSON.
+
+Admins can have a named permission profile. Its scopes replace the shared admin
+role scopes; an existing admin without a profile retains the shared role scopes.
+Member permissions continue to come from the member role. Profiles do not
+automatically protect product features: those features must enforce their scopes.
+
+Access management endpoints require the `admin` role plus `access:read` for
+reads or `access:manage` for changes. Provision these and product scopes
+explicitly; this API neither creates scopes nor grants them automatically.
+Responses use the standard `{ message, data }` envelope.
+
+- `GET /access/scopes` lists existing `{ id, name }` scopes.
+- `GET /access/profiles` lists `{ id, name, description, scopes }` profiles.
+- `POST /access/profiles` and `PATCH /access/profiles/:id` accept
+  `{ "name", "description": "optional", "scopeIds": ["uuid"] }`.
+- `DELETE /access/profiles/:id` deletes an unassigned profile.
+- `GET /access/users/:id` returns the user's system role and profile.
+- `PATCH /access/users/:id/role` accepts
+  `{ "role": "admin", "permissionProfileId": "uuid" }` or
+  `{ "role": "member" }`. Demotion clears the profile.
+
+Managers may only grant scopes they hold and must also hold all existing scopes
+on a profile or user they change. They cannot change their own assignment or
+edit their own profile; the last admin and last active, verified admin cannot be
+demoted. Writes use serializable transactions and may return a conflict on
+concurrent changes; retry such requests.
+
+Token issuance and refresh-token sessions use the following endpoints.
 
 - `POST /auth/signup` accepts `{ "email", "firstName", "lastName" }` and queues
   an email verification code.

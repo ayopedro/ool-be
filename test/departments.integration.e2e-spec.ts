@@ -30,6 +30,8 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
   let memberUserId: string;
   let outsiderId: string;
   let departmentId: string;
+  let profileUserId: string;
+  let profileId: string;
   let roleIds: string[];
   const token = (id: string) =>
     `Bearer ${sign({ sub: id, type: 'access', ver: 0 }, secret, { expiresIn: '5m' })}`;
@@ -114,9 +116,15 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       }
       await prisma.user.deleteMany({
         where: {
-          id: { in: [managerId, memberUserId, outsiderId].filter(Boolean) },
+          id: {
+            in: [managerId, memberUserId, outsiderId, profileUserId].filter(
+              Boolean,
+            ),
+          },
         },
       });
+      if (profileId)
+        await prisma.permissionProfile.delete({ where: { id: profileId } });
       await prisma.role.deleteMany({ where: { id: { in: roleIds ?? [] } } });
       await prisma.$disconnect();
     }
@@ -145,6 +153,39 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       .send(body)
       .expect(201);
     departmentId = created.body.data.id;
+    const adminRole = await prisma.role.upsert({
+      where: { name: 'admin' },
+      create: { name: 'admin' },
+      update: {},
+    });
+    const profile = await prisma.permissionProfile.create({
+      data: {
+        name: `department-viewer-${suffix}`,
+        scopes: { connect: { name: 'departments:view' } },
+      },
+    });
+    profileId = profile.id;
+    const profileUser = await prisma.user.create({
+      data: {
+        email: `profile-${suffix}@example.test`,
+        roleId: adminRole.id,
+        permissionProfileId: profile.id,
+        emailVerified: true,
+      },
+    });
+    profileUserId = profileUser.id;
+    await request(app.getHttpServer())
+      .get(`/departments/${departmentId}`)
+      .set('Authorization', token(profileUserId))
+      .expect(200);
+    await prisma.permissionProfile.update({
+      where: { id: profileId },
+      data: { scopes: { set: [] } },
+    });
+    await request(app.getHttpServer())
+      .get(`/departments/${departmentId}`)
+      .set('Authorization', token(profileUserId))
+      .expect(404);
     await request(app.getHttpServer())
       .post('/departments')
       .set('Authorization', token(managerId))

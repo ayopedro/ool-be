@@ -4,7 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { AuthenticatedUser } from '../auth/authenticated-request';
+import {
+  effectiveScopes,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -49,7 +52,9 @@ export class DepartmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private canViewAll(user: AuthenticatedUser) {
-    return user.role.scopes.some((scope) => scope.name === 'departments:view');
+    return effectiveScopes(user).some(
+      (scope) => scope.name === 'departments:view',
+    );
   }
 
   async list(user: AuthenticatedUser, archived: boolean) {
