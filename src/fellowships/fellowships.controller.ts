@@ -9,7 +9,9 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
+import { AdminGuard } from '../auth/admin.guard';
 import type {
   AuthenticatedRequest,
   RequestWithUser,
@@ -21,6 +23,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
+import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   approvedFellowshipMembership,
@@ -142,8 +145,13 @@ export class FellowshipsController {
 
   @Post()
   @ApiEnvelope(201, fellowshipSchema)
-  @ApiErrors(400, 403)
-  @ApiOperation({ summary: 'Create a fellowship' })
+  @ApiErrors(400, 401, 403)
+  @ApiOperation({
+    summary: 'Create a fellowship',
+    description: 'Requires the admin role and fellowships:create scope.',
+  })
+  @Scopes('fellowships:create')
+  @UseGuards(AdminGuard)
   create(@Body() dto: CreateFellowshipDto, @Req() request: RequestWithUser) {
     return this.fellowships.create(dto, request.user.id);
   }

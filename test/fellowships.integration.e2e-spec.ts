@@ -78,13 +78,32 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     prisma = new PrismaService(
       new ConfigService<AppConfig, true>(configuration()),
     );
-    const role = await prisma.role.create({ data: { name: roleName } });
+    const [role, adminRole, scope] = await Promise.all([
+      prisma.role.create({ data: { name: roleName } }),
+      prisma.role.upsert({
+        where: { name: 'admin' },
+        create: { name: 'admin' },
+        update: {},
+      }),
+      prisma.scope.upsert({
+        where: { name: 'fellowships:create' },
+        create: { name: 'fellowships:create' },
+        update: {},
+      }),
+    ]);
+    const profile = await prisma.permissionProfile.create({
+      data: {
+        name: `fellowship-creator-${suffix}`,
+        scopes: { connect: { id: scope.id } },
+      },
+    });
     const users = await Promise.all(
       emails.map((email, index) =>
         prisma.user.create({
           data: {
             email,
-            roleId: role.id,
+            roleId: index === 1 ? role.id : adminRole.id,
+            permissionProfileId: index === 1 ? null : profile.id,
             emailVerified: true,
             member: { create: { firstName: `User${index}`, lastName: 'Test' } },
           },
@@ -110,6 +129,9 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
         where: { id: { in: [fellowshipId, secondId].filter(Boolean) } },
       });
       await prisma.user.deleteMany({ where: { email: { in: emails } } });
+      await prisma.permissionProfile.deleteMany({
+        where: { name: `fellowship-creator-${suffix}` },
+      });
       await prisma.role.deleteMany({ where: { name: roleName } });
       await prisma.$disconnect();
     }
