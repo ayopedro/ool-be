@@ -336,8 +336,16 @@ model Event {
   registrationUrl String?
   createdAt       DateTime       @default(now())
   announcements   Announcement[]
+  reminder        EventReminder?
 
   @@map("events")
+}
+
+model EventReminder {
+  eventId String @id
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("event_reminders")
 }
 
 enum AnnouncementStatus {

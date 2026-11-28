@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { configuration, type AppConfig } from '../src/config/configuration';
+import { ContentService } from '../src/content/content.service';
 import { PrismaService } from '../src/database/prisma.service';
 import { FellowshipsService } from '../src/fellowships/fellowships.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
@@ -15,6 +16,7 @@ import {
   NotificationMuteDto,
   NotificationsQueryDto,
 } from '../src/notifications/notifications.dto';
+import { NotificationsService } from '../src/notifications/notifications.service';
 
 for (const [method, types] of Object.entries({
   list: [Object, NotificationsQueryDto],
@@ -37,6 +39,8 @@ describe.skipIf(!databaseUrl)('in-app notifications with PostgreSQL', () => {
   let prisma: PrismaService;
   let app: INestApplication;
   let fellowships: FellowshipsService;
+  let content: ContentService;
+  let notifications: NotificationsService;
   let users: { id: string; member: { id: string } | null }[];
   let fellowshipId: string;
   let roleId: string;
@@ -85,6 +89,8 @@ describe.skipIf(!databaseUrl)('in-app notifications with PostgreSQL', () => {
     app = module.createNestApplication();
     await app.init();
     fellowships = app.get(FellowshipsService);
+    content = app.get(ContentService);
+    notifications = app.get(NotificationsService);
     const fellowship = await fellowships.create(
       {
         name: `Group ${suffix}`,
@@ -106,12 +112,116 @@ describe.skipIf(!databaseUrl)('in-app notifications with PostgreSQL', () => {
   afterAll(async () => {
     if (prisma) {
       await prisma.fellowship.deleteMany({ where: { id: fellowshipId } });
+      await prisma.announcement.deleteMany({
+        where: { title: `Announcement ${suffix}` },
+      });
+      await prisma.event.deleteMany({
+        where: { title: { startsWith: `Event ${suffix}` } },
+      });
       await prisma.user.deleteMany({ where: { email: { in: emails } } });
       await prisma.role.deleteMany({ where: { id: roleId } });
       await prisma.$disconnect();
     }
     if (app) await app.close();
     vi.unstubAllEnvs();
+  });
+
+  it('notifies once on publication and once per due event despite concurrent workers', async () => {
+    const announcement = await content.createAnnouncement({
+      title: `Announcement ${suffix}`,
+      body: 'Announcement body',
+    });
+    expect(
+      await prisma.notification.count({ where: { targetId: announcement.id } }),
+    ).toBe(0);
+    await notifications.setTypeMute(users[1].id, 'ANNOUNCEMENT', true);
+    vi.spyOn(notifications, 'announcementPublished').mockRejectedValueOnce(
+      new Error('Delivery failed'),
+    );
+    await expect(content.publish(announcement.id)).rejects.toThrow(
+      'Delivery failed',
+    );
+    expect(
+      (
+        await prisma.announcement.findUniqueOrThrow({
+          where: { id: announcement.id },
+        })
+      ).status,
+    ).toBe('DRAFT');
+    await content.publish(announcement.id);
+    expect(
+      await prisma.notification.count({ where: { targetId: announcement.id } }),
+    ).toBe(2);
+    expect(
+      await prisma.notification.count({
+        where: { targetId: announcement.id, userId: users[1].id },
+      }),
+    ).toBe(0);
+    await expect(content.publish(announcement.id)).rejects.toThrow();
+    expect(
+      await prisma.notification.count({ where: { targetId: announcement.id } }),
+    ).toBe(2);
+
+    await notifications.setTypeMute(users[1].id, 'EVENT_REMINDER', true);
+    const event = await prisma.event.create({
+      data: {
+        title: `Event ${suffix}`,
+        date: '2030-01-01',
+        times: '18:00',
+        startsAt: new Date(Date.now() + 60 * 60 * 1000),
+        startTimezone: 'UTC',
+      },
+    });
+    const noStart = await prisma.event.create({
+      data: {
+        title: `Event ${suffix} no start`,
+        date: '2030-01-01',
+        times: 'TBA',
+      },
+    });
+    const later = await prisma.event.create({
+      data: {
+        title: `Event ${suffix} later`,
+        date: '2030-01-01',
+        times: '18:00',
+        startsAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+        startTimezone: 'UTC',
+      },
+    });
+    await notifications.sendEventReminder(noStart.id);
+    await notifications.sendEventReminder(later.id);
+    expect(
+      await prisma.eventReminder.count({
+        where: { eventId: { in: [noStart.id, later.id] } },
+      }),
+    ).toBe(0);
+    await Promise.all([
+      notifications.sendDueEventReminders(),
+      notifications.sendDueEventReminders(),
+    ]);
+    expect(
+      await prisma.eventReminder.count({ where: { eventId: event.id } }),
+    ).toBe(1);
+    expect(
+      await prisma.notification.count({
+        where: { targetId: event.id, type: 'EVENT_REMINDER' },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.notification.count({
+        where: { targetId: event.id, userId: users[1].id },
+      }),
+    ).toBe(0);
+    await notifications.setTypeMute(users[1].id, 'EVENT_REMINDER', false);
+    await notifications.sendEventReminder(event.id);
+    expect(
+      await prisma.notification.count({
+        where: { targetId: event.id, type: 'EVENT_REMINDER' },
+      }),
+    ).toBe(2);
+    await prisma.notification.deleteMany({
+      where: { targetId: { in: [announcement.id, event.id] } },
+    });
   });
 
   it('delivers only to approved members, validates and applies mutes, and enforces ownership', async () => {

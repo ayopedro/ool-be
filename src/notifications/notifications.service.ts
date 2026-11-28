@@ -3,8 +3,10 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
 import {
   NotificationType,
@@ -15,6 +17,8 @@ import type { NotificationsQueryDto } from './notifications.dto';
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
   private visibleTo(userId: string): Prisma.NotificationWhereInput {
@@ -213,6 +217,7 @@ export class NotificationsService {
           user: {
             isActive: true,
             isSuspended: false,
+            emailVerified: true,
             notificationTypeMutes: { none: { type } },
             notificationFellowshipMutes: {
               none: { fellowshipId: post.fellowshipId },
@@ -233,6 +238,102 @@ export class NotificationsService {
         fellowshipId: post.fellowshipId,
       })),
       skipDuplicates: true,
+    });
+  }
+
+  async announcementPublished(
+    tx: Prisma.TransactionClient,
+    announcement: { id: string; title: string },
+  ) {
+    await this.broadcast(tx, NotificationType.ANNOUNCEMENT, {
+      id: announcement.id,
+      title: 'New announcement',
+      body: announcement.title,
+      targetKind: 'ANNOUNCEMENT',
+    });
+  }
+
+  private async broadcast(
+    tx: Prisma.TransactionClient,
+    type: 'ANNOUNCEMENT' | 'EVENT_REMINDER',
+    target: {
+      id: string;
+      title: string;
+      body: string;
+      targetKind: 'ANNOUNCEMENT' | 'EVENT';
+    },
+  ) {
+    const members = await tx.member.findMany({
+      where: {
+        user: {
+          isActive: true,
+          isSuspended: false,
+          emailVerified: true,
+          notificationTypeMutes: { none: { type } },
+        },
+      },
+      select: { userId: true },
+    });
+    await tx.notification.createMany({
+      data: members.map(({ userId }) => ({
+        userId,
+        type,
+        title: target.title,
+        body: target.body,
+        targetKind: target.targetKind,
+        targetId: target.id,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async sendDueEventReminders() {
+    const now = new Date();
+    const events = await this.prisma.event.findMany({
+      where: {
+        startsAt: {
+          gt: now,
+          lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+        },
+        reminder: null,
+      },
+      select: { id: true },
+    });
+    for (const event of events) {
+      try {
+        await this.sendEventReminder(event.id);
+      } catch (error) {
+        this.logger.error(
+          `Failed to deliver event reminder for ${event.id}`,
+          error,
+        );
+      }
+    }
+  }
+
+  async sendEventReminder(eventId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${eventId} FOR UPDATE`;
+      const event = await tx.event.findUnique({ where: { id: eventId } });
+      const now = Date.now();
+      if (
+        !event?.startsAt ||
+        event.startsAt.getTime() <= now ||
+        event.startsAt.getTime() > now + 24 * 60 * 60 * 1000
+      )
+        return;
+      const claimed = await tx.eventReminder.createMany({
+        data: [{ eventId }],
+        skipDuplicates: true,
+      });
+      if (!claimed.count) return;
+      await this.broadcast(tx, NotificationType.EVENT_REMINDER, {
+        id: event.id,
+        title: 'Upcoming event',
+        body: event.title,
+        targetKind: 'EVENT',
+      });
     });
   }
 }
