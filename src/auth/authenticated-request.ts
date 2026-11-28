@@ -1,0 +1,34 @@
+import type { Request } from 'express';
+
+export interface AuthenticatedUser {
+  id: string;
+  email: string;
+  isActive: boolean;
+  emailVerified: boolean;
+  tokenVersion: number;
+  role: { name: string; scopes: { name: string }[] };
+  member: { firstName: string; lastName: string } | null;
+}
+
+export interface AuthenticatedRequest extends Request {
+  user?: AuthenticatedUser;
+  refreshSession?: { id: string; tokenHash: string };
+}
+
+export interface RequestWithUser extends AuthenticatedRequest {
+  user: AuthenticatedUser;
+}
+
+export interface RefreshRequest extends RequestWithUser {
+  refreshSession: { id: string; tokenHash: string };
+}
+
+export function presentUser(user: AuthenticatedUser) {
+  return {
+    id: user.id,
+    email: user.email,
+    role: user.role.name,
+    scopes: user.role.scopes.map((scope) => scope.name),
+    profile: user.member,
+  };
+}

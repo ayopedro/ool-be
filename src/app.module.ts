@@ -1,0 +1,152 @@
+import {
+  BadRequestException,
+  Logger,
+  Module,
+  ValidationPipe,
+} from '@nestjs/common';
+import {
+  APP_FILTER,
+  APP_GUARD,
+  APP_INTERCEPTOR,
+  APP_PIPE,
+  Reflector,
+} from '@nestjs/core';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { JwtModule, JwtService } from '@nestjs/jwt';
+import { BullModule } from '@nestjs/bullmq';
+import { ScheduleModule } from '@nestjs/schedule';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { HttpExceptionFilter } from './common/http-exception.filter';
+import { ResponseInterceptor } from './common/response.interceptor';
+import { RequestInterceptor } from './common/request.interceptor';
+import { LoggingModule } from './logging/logging.module';
+import { DatabaseModule } from './database/database.module';
+import { configuration, type AppConfig } from './config/configuration';
+import { AppUtilities } from './common/app.utilities';
+import { DocumentUploadInterceptor } from './common/document-upload.interceptor';
+import { AppCacheModule } from './cache/app-cache.module';
+import { PrismaService } from './database/prisma.service';
+import { AuthGuard } from './auth/auth.guard';
+import { ScopesGuard } from './auth/scopes.guard';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { AuthFlowService } from './auth/auth-flow.service';
+import { AuthTokenStore } from './auth/auth-token.store';
+import { OAuth2Client } from 'google-auth-library';
+import { MessageQueueService } from './messaging/message-queue.service';
+import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
+import { MessagingModule } from './messaging/messaging.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true, load: [configuration] }),
+    JwtModule.register({}),
+    ThrottlerModule.forRoot([
+      { ttl: LOGIN_RATE_TTL_MS, limit: LOGIN_RATE_LIMIT },
+    ]),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<AppConfig, true>) => ({
+        connection: { url: config.get('redis.url', { infer: true }) },
+      }),
+    }),
+    ScheduleModule.forRoot(),
+    AppCacheModule,
+    MessagingModule,
+    LoggingModule,
+    DatabaseModule,
+  ],
+  controllers: [AppController, AuthController],
+  providers: [
+    AppService,
+    { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
+    {
+      provide: AuthFlowService,
+      useFactory: (
+        prisma: PrismaService,
+        messages: MessageQueueService,
+        config: ConfigService<AppConfig, true>,
+        tokens: AuthTokenStore,
+      ) => new AuthFlowService(prisma, messages, config, tokens),
+      inject: [
+        PrismaService,
+        MessageQueueService,
+        ConfigService,
+        AuthTokenStore,
+      ],
+    },
+    {
+      provide: AuthService,
+      useFactory: (
+        prisma: PrismaService,
+        jwt: JwtService,
+        config: ConfigService<AppConfig, true>,
+        google: OAuth2Client,
+        tokens: AuthTokenStore,
+      ) => new AuthService(prisma, jwt, config, google, tokens),
+      inject: [
+        PrismaService,
+        JwtService,
+        ConfigService,
+        OAuth2Client,
+        AuthTokenStore,
+      ],
+    },
+    DocumentUploadInterceptor,
+    {
+      provide: APP_GUARD,
+      useFactory: (
+        reflector: Reflector,
+        jwt: JwtService,
+        config: ConfigService<AppConfig, true>,
+        prisma: PrismaService,
+        tokens: AuthTokenStore,
+      ) => new AuthGuard(reflector, jwt, config, prisma, tokens),
+      inject: [
+        Reflector,
+        JwtService,
+        ConfigService,
+        PrismaService,
+        AuthTokenStore,
+      ],
+    },
+    {
+      provide: APP_GUARD,
+      useFactory: (reflector: Reflector) => new ScopesGuard(reflector),
+      inject: [Reflector],
+    },
+    {
+      provide: APP_FILTER,
+      useFactory: (logger: Logger) => new HttpExceptionFilter(logger),
+      inject: [Logger],
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useFactory: (logger: Logger) => new RequestInterceptor(logger),
+      inject: [Logger],
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useFactory: (reflector: Reflector) => new ResponseInterceptor(reflector),
+      inject: [Reflector],
+    },
+    {
+      provide: APP_PIPE,
+      useFactory: () =>
+        new ValidationPipe({
+          transform: true,
+          whitelist: true,
+          forbidNonWhitelisted: true,
+          validationError: { target: false, value: false },
+          exceptionFactory: (errors = []) =>
+            new BadRequestException({
+              message: 'Validation failed',
+              errors: AppUtilities.formatValidationErrors(errors),
+            }),
+        }),
+    },
+  ],
+})
+export class AppModule {}
