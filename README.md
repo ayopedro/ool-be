@@ -44,8 +44,9 @@ at startup and connects when the first query is made.
 
 Run `npm run db:migrate` to create and apply migrations during development, or
 `npm run db:migrate:deploy` to apply committed migrations. Run
-`npm run db:seed` to idempotently create the `member` and `admin` roles and the
-department scopes listed below. The seed creates no users or role grants.
+`npm run db:seed` to idempotently create the `member` and `admin` roles, the
+department scopes listed below, and `manuals:manage`. The seed
+creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
 stored temporarily in Redis rather than PostgreSQL.
@@ -75,6 +76,8 @@ version claim was introduced are invalid.
 On protected routes, `RequestWithUser` provides a typed `request.user` with the
 database user, role and permission profile; it does not contain the password
 hash. Use `effectiveScopes(user)` for programmatic permission checks.
+`@OptionalAuth()` permits anonymous access but validates an access token if an
+Authorization header is supplied.
 
 `@Scopes('scope:one', 'scope:two')` declares alternative required scopes: a
 caller needs at least one. Route metadata overrides controller metadata. Scope
@@ -164,6 +167,61 @@ The list is not exhaustive and may produce false positives; update the
 dependency regularly. No email addresses are sent to a checking service.
 Existing sessions remain valid and can be refreshed until they expire or are
 otherwise revoked; the restriction is enforced at the next sign-in.
+
+## House fellowships
+
+House fellowships are separate from groups and departments. Any signed-in user
+with a member profile may create a fellowship; the creator is its sole leader
+and first approved member. New members request to join and only the leader can
+approve or reject requests. Posts and one-level replies are publicly readable,
+but only approved members and the leader can write them.
+
+- `GET /fellowships?area=&cursor=&limit=` searches the public area
+  case-insensitively and returns `{ items, nextCursor }`; `limit` defaults to 20
+  and is capped at 50. `GET /fellowships/:slugOrId` returns a fellowship.
+  Authenticated callers see `currentUserMembershipState` as `NONE`, `PENDING`,
+  `MEMBER`, or `LEADER`; anonymous callers see `null`.
+- `POST /fellowships` accepts `{ name, description, area, meetingDayOfWeek,
+meetingStartTime, timezone, meetingMode, onlineMeetingUrl?, venueName?,
+address? }`. Day is 0–6 (Sunday is 0), time is `HH:mm`, timezone is an IANA
+  timezone, and mode is `ONLINE`, `IN_PERSON`, or `HYBRID`. An online meeting
+  URL is required for online and hybrid meetings. Street addresses are never
+  included in the directory or detail; `GET /fellowships/:id/meeting-location`
+  returns `{ venueName, address }` only to signed-in users.
+- `POST /fellowships/:id/membership-requests` returns the current `status`,
+  including for existing pending requests or members. The leader can list
+  requests with `GET /fellowships/:id/membership-requests`, approve with
+  `POST /fellowships/:id/membership-requests/:memberId/approve`, or reject with
+  `DELETE /fellowships/:id/membership-requests/:memberId`. The member ID is
+  the member profile ID. `GET /fellowships/mine` and `/fellowships/my-requests`
+  list the signed-in user's memberships and requests.
+- `GET /fellowships/:id/posts?cursor=&limit=` returns `{ items, nextCursor }`
+  with each root post's `replies`. `POST /fellowships/:id/posts` and
+  `POST /fellowships/:id/posts/:postId/replies` accept `{ content }`. Replies
+  can only target root posts in the same fellowship. Cursor pagination applies
+  to root posts.
+
+All fellowship subroutes use the fellowship ID, not its slug. The standard
+response envelope applies to every route.
+
+### Shared manuals
+
+The house fellowship manual is shared by all fellowships; Sunday school has a
+separate manual. Both are publicly readable and use the same API under
+`/fellowship-manual` and `/sunday-school-manual`. `GET /years` lists years with
+lessons, newest first, as `{ startYear, endYear, label }`. A year runs from
+September of `startYear` through August of the following year. `GET
+/lessons?startYear=2025` filters lessons by year; without the filter it returns
+all years, newest first. Within a year, lessons are ordered by `position`,
+creation time, then ID. Each lesson has `id`, `title`, plain-text `content`,
+`startYear`, `position`, `createdAt`, and `updatedAt`.
+
+Administrators with the `manuals:manage` scope may create lessons with
+`POST /lessons` and `{ title, content, startYear, position }`, edit them with
+`PATCH /lessons/:id`, or delete them with `DELETE /lessons/:id`. Titles and
+content must be nonblank and at most 200 and 50,000 characters, respectively;
+`startYear` is an integer from 1 to 9998 and `position` is a nonnegative
+integer. The scope must be granted explicitly; seeding does not grant permissions.
 
 ## Departments
 
@@ -321,8 +379,7 @@ class UsersService extends CrudService<PrismaService['user']> {
 ```
 
 `paginate(query, { type: 'page', page, pageSize })` returns `data`, `total`,
-`page`, `pageSize`, and `totalPages`. Pages start at 1; the default page size is
-20. The count and data are separate queries and may differ during concurrent
+`page`, `pageSize`, and `totalPages`. Pages start at 1; the default page size is 20. The count and data are separate queries and may differ during concurrent
 writes.
 
 For cursor pagination, pass `{ type: 'cursor', pageSize, cursor, getCursor }`.

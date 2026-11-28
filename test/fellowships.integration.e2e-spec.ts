@@ -1,0 +1,342 @@
+import { INestApplication } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { sign } from 'jsonwebtoken';
+import { randomUUID } from 'node:crypto';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../src/app.module';
+import { configuration, type AppConfig } from '../src/config/configuration';
+import { PrismaService } from '../src/database/prisma.service';
+import { FellowshipsController } from '../src/fellowships/fellowships.controller';
+import {
+  CreateFellowshipDto,
+  CreateFellowshipPostDto,
+  FellowshipDirectoryQueryDto,
+} from '../src/fellowships/fellowships.dto';
+import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
+
+for (const [method, types] of Object.entries({
+  list: [FellowshipDirectoryQueryDto, Object],
+  create: [CreateFellowshipDto, Object],
+  posts: [String, FellowshipDirectoryQueryDto],
+  createPost: [String, CreateFellowshipPostDto, Object],
+  reply: [String, String, CreateFellowshipPostDto, Object],
+})) {
+  Reflect.defineMetadata(
+    'design:paramtypes',
+    types,
+    FellowshipsController.prototype,
+    method,
+  );
+}
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const secret = 'fellowship-test-access-secret';
+const suffix = randomUUID();
+
+describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
+  let prisma: PrismaService;
+  let app: INestApplication;
+  let leaderId: string;
+  let applicantId: string;
+  let outsiderId: string;
+  let applicantMemberId: string;
+  let fellowshipId: string;
+  let secondId: string;
+  let slug: string;
+  const emails = ['leader', 'applicant', 'outsider'].map(
+    (name) => `${name}-${suffix}@example.test`,
+  );
+  const roleName = `fellowship-test-${suffix}`;
+  const bearer = (id: string) =>
+    `Bearer ${sign({ sub: id, type: 'access', ver: 0 }, secret, { expiresIn: '5m' })}`;
+  const body = {
+    name: `Fellowship ${suffix}`,
+    description: 'Our weekly gathering',
+    area: 'North Shore',
+    meetingDayOfWeek: 2,
+    meetingStartTime: '18:30',
+    timezone: 'Europe/London',
+    meetingMode: 'HYBRID',
+    onlineMeetingUrl: 'https://meet.example.com/room',
+    venueName: 'Community centre',
+    address: '12 Private Street',
+  };
+
+  beforeAll(async () => {
+    vi.stubEnv('DATABASE_URL', databaseUrl);
+    vi.stubEnv('JWT_ACCESS_SECRET', secret);
+    vi.stubEnv('JWT_REFRESH_SECRET', 'test-refresh-secret');
+    vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
+    vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
+    vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
+    prisma = new PrismaService(
+      new ConfigService<AppConfig, true>(configuration()),
+    );
+    const role = await prisma.role.create({ data: { name: roleName } });
+    const users = await Promise.all(
+      emails.map((email, index) =>
+        prisma.user.create({
+          data: {
+            email,
+            roleId: role.id,
+            emailVerified: true,
+            member: { create: { firstName: `User${index}`, lastName: 'Test' } },
+          },
+          include: { member: true },
+        }),
+      ),
+    );
+    [leaderId, applicantId, outsiderId] = users.map((user) => user.id);
+    applicantMemberId = users[1].member!.id;
+    const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue(prisma)
+      .overrideProvider(AuthEmailProcessor)
+      .useValue({})
+      .compile();
+    app = module.createNestApplication();
+    await app.init();
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      await prisma.fellowship.deleteMany({
+        where: { id: { in: [fellowshipId, secondId].filter(Boolean) } },
+      });
+      await prisma.user.deleteMany({ where: { email: { in: emails } } });
+      await prisma.role.deleteMany({ where: { name: roleName } });
+      await prisma.$disconnect();
+    }
+    if (app) await app.close();
+    vi.unstubAllEnvs();
+  });
+
+  it('enforces membership approval, isolation, public wall reads and address privacy', async () => {
+    await request(app.getHttpServer())
+      .post('/fellowships')
+      .send(body)
+      .expect(401);
+    await request(app.getHttpServer())
+      .post('/fellowships')
+      .set('Authorization', bearer(leaderId))
+      .send({ ...body, meetingStartTime: '25:00' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/fellowships')
+      .set('Authorization', bearer(leaderId))
+      .send({ ...body, onlineMeetingUrl: null })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/fellowships')
+      .set('Authorization', bearer(leaderId))
+      .send({ ...body, meetingMode: 'IN_PERSON', onlineMeetingUrl: 'invalid' })
+      .expect(400);
+    const created = await request(app.getHttpServer())
+      .post('/fellowships')
+      .set('Authorization', bearer(leaderId))
+      .send(body)
+      .expect(201);
+    fellowshipId = created.body.data.id;
+    slug = created.body.data.slug;
+    expect(created.body.data.currentUserMembershipState).toBe('LEADER');
+    expect(created.body.data.memberCount).toBe(1);
+    expect(created.body.data.leader.id).toBe(leaderId);
+    expect(created.body.data).not.toHaveProperty('address');
+
+    const other = await request(app.getHttpServer())
+      .post('/fellowships')
+      .set('Authorization', bearer(outsiderId))
+      .send({
+        ...body,
+        name: `Other ${suffix}`,
+        area: 'South',
+        meetingMode: 'IN_PERSON',
+        onlineMeetingUrl: undefined,
+        address: undefined,
+        venueName: undefined,
+      })
+      .expect(201);
+    secondId = other.body.data.id;
+    const emptyLocation = await request(app.getHttpServer())
+      .get(`/fellowships/${secondId}/meeting-location`)
+      .set('Authorization', bearer(leaderId))
+      .expect(200);
+    expect(emptyLocation.body.data).toEqual({ venueName: null, address: null });
+
+    const directory = await request(app.getHttpServer())
+      .get('/fellowships')
+      .query({ area: 'north shore', limit: 1 })
+      .expect(200);
+    expect(directory.body.data.items).toHaveLength(1);
+    expect(directory.body.data.items[0].id).toBe(fellowshipId);
+    expect(JSON.stringify(directory.body)).not.toContain(body.address);
+    const anonymous = await request(app.getHttpServer())
+      .get(`/fellowships/${slug}`)
+      .expect(200);
+    expect(anonymous.body.data.currentUserMembershipState).toBeNull();
+    expect(JSON.stringify(anonymous.body)).not.toContain(body.address);
+    const firstPage = await request(app.getHttpServer())
+      .get('/fellowships')
+      .query({ limit: 1 })
+      .expect(200);
+    expect(firstPage.body.data.nextCursor).toBeTruthy();
+    const secondPage = await request(app.getHttpServer())
+      .get('/fellowships')
+      .query({ limit: 1, cursor: firstPage.body.data.nextCursor })
+      .expect(200);
+    expect(secondPage.body.data.items[0].id).not.toBe(
+      firstPage.body.data.items[0].id,
+    );
+    expect(secondPage.body.data.nextCursor).toBeNull();
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}`)
+      .set('Authorization', 'Bearer invalid')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/meeting-location`)
+      .expect(401);
+    const location = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/meeting-location`)
+      .set('Authorization', bearer(outsiderId))
+      .expect(200);
+    expect(location.body.data).toEqual({
+      venueName: body.venueName,
+      address: body.address,
+    });
+
+    await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(applicantId))
+      .send({ content: 'Not yet' })
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/membership-requests`)
+      .expect(401);
+    for (let i = 0; i < 2; i++) {
+      const pending = await request(app.getHttpServer())
+        .post(`/fellowships/${fellowshipId}/membership-requests`)
+        .set('Authorization', bearer(applicantId))
+        .expect(201);
+      expect(pending.body.data.status).toBe('PENDING');
+    }
+    const pendingDetail = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}`)
+      .set('Authorization', bearer(applicantId))
+      .expect(200);
+    expect(pendingDetail.body.data.currentUserMembershipState).toBe('PENDING');
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/membership-requests`)
+      .set('Authorization', bearer(outsiderId))
+      .expect(403);
+    await request(app.getHttpServer())
+      .post(
+        `/fellowships/${fellowshipId}/membership-requests/${applicantMemberId}/approve`,
+      )
+      .set('Authorization', bearer(outsiderId))
+      .expect(403);
+    const requests = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/membership-requests`)
+      .set('Authorization', bearer(leaderId))
+      .expect(200);
+    expect(requests.body.data).toHaveLength(1);
+    expect(requests.body.data[0].member.id).toBe(applicantMemberId);
+    await request(app.getHttpServer())
+      .delete(
+        `/fellowships/${fellowshipId}/membership-requests/${applicantMemberId}`,
+      )
+      .set('Authorization', bearer(outsiderId))
+      .expect(403);
+    const rejected = await request(app.getHttpServer())
+      .delete(
+        `/fellowships/${fellowshipId}/membership-requests/${applicantMemberId}`,
+      )
+      .set('Authorization', bearer(leaderId))
+      .expect(200);
+    expect(rejected.body.data).toBeNull();
+    await request(app.getHttpServer())
+      .post(
+        `/fellowships/${fellowshipId}/membership-requests/${applicantMemberId}/approve`,
+      )
+      .set('Authorization', bearer(leaderId))
+      .expect(404);
+    await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/membership-requests`)
+      .set('Authorization', bearer(applicantId))
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(
+        `/fellowships/${fellowshipId}/membership-requests/${applicantMemberId}/approve`,
+      )
+      .set('Authorization', bearer(leaderId))
+      .expect(201);
+    const member = await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/membership-requests`)
+      .set('Authorization', bearer(applicantId))
+      .expect(201);
+    expect(member.body.data.status).toBe('MEMBER');
+    const memberDetail = await request(app.getHttpServer())
+      .get(`/fellowships/${slug}`)
+      .set('Authorization', bearer(applicantId))
+      .expect(200);
+    expect(memberDetail.body.data.currentUserMembershipState).toBe('MEMBER');
+    expect(memberDetail.body.data.memberCount).toBe(2);
+    await request(app.getHttpServer())
+      .post(`/fellowships/${secondId}/posts`)
+      .set('Authorization', bearer(applicantId))
+      .send({ content: 'Not a member here' })
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(applicantId))
+      .send({ content: '   ' })
+      .expect(400);
+    const post = await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(applicantId))
+      .send({ content: 'Hello' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/fellowships/${secondId}/posts/${post.body.data.id}/replies`)
+      .set('Authorization', bearer(outsiderId))
+      .send({ content: 'Wrong fellowship' })
+      .expect(404);
+    const reply = await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/posts/${post.body.data.id}/replies`)
+      .set('Authorization', bearer(leaderId))
+      .send({ content: 'Welcome' })
+      .expect(201);
+    await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/posts/${reply.body.data.id}/replies`)
+      .set('Authorization', bearer(leaderId))
+      .send({ content: 'Nested replies are not supported' })
+      .expect(404);
+    await request(app.getHttpServer())
+      .post(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(leaderId))
+      .send({ content: 'Another post' })
+      .expect(201);
+    const wall = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts`)
+      .query({ limit: 1 })
+      .expect(200);
+    expect(wall.body.data.items[0].content).toBe('Hello');
+    expect(wall.body.data.items[0].replies[0].content).toBe('Welcome');
+    expect(wall.body.data.nextCursor).toBeTruthy();
+    const pageTwo = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts`)
+      .query({ limit: 1, cursor: wall.body.data.nextCursor })
+      .expect(200);
+    expect(pageTwo.body.data.items[0].content).toBe('Another post');
+    expect(pageTwo.body.data.nextCursor).toBeNull();
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts`)
+      .query({ cursor: 'invalid' })
+      .expect(400);
+  });
+});
