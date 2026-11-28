@@ -1,0 +1,244 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  effectiveScopes,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
+import { PrismaService } from '../database/prisma.service';
+import { Prisma } from '../generated/prisma/client';
+import type { CreateGroupDto, UpdateGroupDto } from './groups.dto';
+
+@Injectable()
+export class GroupsService {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  list() {
+    return this.prisma.group.findMany({
+      where: { archivedAt: null },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async get(id: string) {
+    const group = await this.prisma.group.findFirst({
+      where: { id, archivedAt: null },
+    });
+    if (!group) throw new NotFoundException('Group not found');
+    return group;
+  }
+
+  create(data: CreateGroupDto) {
+    return this.prisma.group.create({ data });
+  }
+
+  async update(id: string, data: UpdateGroupDto) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const group = await tx.group.findFirst({
+          where: { id, archivedAt: null },
+        });
+        if (!group) throw new NotFoundException('Group not found');
+        if (
+          data.access === 'information-only' &&
+          group.access !== data.access
+        ) {
+          const [members, requests] = await Promise.all([
+            tx.groupMember.count({ where: { groupId: id } }),
+            tx.groupJoinRequest.count({ where: { groupId: id } }),
+          ]);
+          if (members || requests) {
+            throw new ConflictException(
+              'Remove members and requests before changing to information-only',
+            );
+          }
+        }
+        if (data.access === 'open' && group.access === 'closed') {
+          const requests = await tx.groupJoinRequest.count({
+            where: { groupId: id },
+          });
+          if (requests)
+            throw new ConflictException(
+              'Resolve join requests before changing access',
+            );
+        }
+        return tx.group.update({ where: { id }, data });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async archive(id: string) {
+    const result = await this.prisma.group.updateMany({
+      where: { id, archivedAt: null },
+      data: { archivedAt: new Date() },
+    });
+    if (!result.count) throw new NotFoundException('Group not found');
+  }
+
+  async mine(userId: string) {
+    return this.prisma.group.findMany({
+      where: { archivedAt: null, members: { some: { member: { userId } } } },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  async mineRequests(userId: string) {
+    return this.prisma.groupJoinRequest.findMany({
+      where: { group: { archivedAt: null }, member: { userId } },
+      select: { createdAt: true, group: true },
+      orderBy: [{ createdAt: 'asc' }, { groupId: 'asc' }],
+    });
+  }
+
+  async members(id: string, user: AuthenticatedUser) {
+    await this.get(id);
+    const privileged = effectiveScopes(user).some(
+      (scope) => scope.name === 'groups:members:read',
+    );
+    if (!privileged) {
+      const membership = await this.prisma.groupMember.findFirst({
+        where: { groupId: id, member: { userId: user.id } },
+      });
+      if (!membership) throw new ForbiddenException();
+    }
+    return this.prisma.groupMember.findMany({
+      where: { groupId: id },
+      select: {
+        member: { select: { id: true, firstName: true, lastName: true } },
+      },
+      orderBy: { memberId: 'asc' },
+    });
+  }
+
+  async requests(id: string) {
+    await this.get(id);
+    return this.prisma.groupJoinRequest.findMany({
+      where: { groupId: id },
+      select: {
+        createdAt: true,
+        member: { select: { id: true, firstName: true, lastName: true } },
+      },
+      orderBy: [{ createdAt: 'asc' }, { memberId: 'asc' }],
+    });
+  }
+
+  async join(id: string, userId: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const group = await tx.group.findFirst({
+          where: { id, archivedAt: null },
+        });
+        if (!group) throw new NotFoundException('Group not found');
+        if (group.access === 'information-only')
+          throw new ConflictException('This group does not accept members');
+        const member = await tx.member.findUnique({
+          where: { userId },
+          select: { id: true },
+        });
+        if (!member)
+          throw new ForbiddenException('A member profile is required');
+        const key = { groupId: id, memberId: member.id };
+        if (
+          await tx.groupMember.findUnique({ where: { groupId_memberId: key } })
+        ) {
+          throw new ConflictException('Already a group member');
+        }
+        if (group.access === 'open') {
+          await tx.groupMember.create({ data: key });
+          return { status: 'member' };
+        }
+        await tx.groupJoinRequest.upsert({
+          where: { groupId_memberId: key },
+          create: key,
+          update: {},
+        });
+        return { status: 'pending' };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async leave(id: string, userId: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const group = await tx.group.findFirst({
+          where: { id, archivedAt: null },
+        });
+        if (!group) throw new NotFoundException('Group not found');
+        const member = await tx.member.findUnique({
+          where: { userId },
+          select: { id: true },
+        });
+        if (!member)
+          throw new ForbiddenException('A member profile is required');
+        const where = { groupId: id, memberId: member.id };
+        const [membership, request] = await Promise.all([
+          tx.groupMember.deleteMany({ where }),
+          tx.groupJoinRequest.deleteMany({ where }),
+        ]);
+        if (!membership.count && !request.count)
+          throw new NotFoundException('Membership or request not found');
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async addMember(id: string, memberId: string, approval = false) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const group = await tx.group.findFirst({
+          where: { id, archivedAt: null },
+        });
+        if (!group) throw new NotFoundException('Group not found');
+        if (group.access === 'information-only')
+          throw new ConflictException('This group does not accept members');
+        const member = await tx.member.findUnique({
+          where: { id: memberId },
+          select: { id: true },
+        });
+        if (!member) throw new NotFoundException('Member not found');
+        const key = { groupId: id, memberId };
+        if (
+          approval &&
+          !(await tx.groupJoinRequest.findUnique({
+            where: { groupId_memberId: key },
+          }))
+        ) {
+          throw new NotFoundException('Join request not found');
+        }
+        await tx.groupMember.upsert({
+          where: { groupId_memberId: key },
+          create: key,
+          update: {},
+        });
+        await tx.groupJoinRequest.deleteMany({ where: key });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async removeMember(id: string, memberId: string, requestOnly = false) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const group = await tx.group.findFirst({
+          where: { id, archivedAt: null },
+        });
+        if (!group) throw new NotFoundException('Group not found');
+        const where = { groupId: id, memberId };
+        const result = requestOnly
+          ? await tx.groupJoinRequest.deleteMany({ where })
+          : await tx.groupMember.deleteMany({ where });
+        if (!result.count)
+          throw new NotFoundException(
+            requestOnly ? 'Join request not found' : 'Membership not found',
+          );
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+}

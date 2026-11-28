@@ -44,17 +44,19 @@ model User {
 }
 
 model Member {
-  id          String                 @id @default(uuid())
-  userId      String                 @unique
-  firstName   String
-  lastName    String
-  phone       String?
-  gender      MemberGender           @default(UNSPECIFIED)
-  ageBand     AgeBand?
-  dateOfBirth DateTime?              @db.Date
-  ageVisible  Boolean                @default(false)
-  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  departments DepartmentMembership[]
+  id            String                 @id @default(uuid())
+  userId        String                 @unique
+  firstName     String
+  lastName      String
+  phone         String?
+  gender        MemberGender           @default(UNSPECIFIED)
+  ageBand       AgeBand?
+  dateOfBirth   DateTime?              @db.Date
+  ageVisible    Boolean                @default(false)
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments   DepartmentMembership[]
+  groups        GroupMember[]
+  groupRequests GroupJoinRequest[]
 
   @@map("members")
 }
@@ -72,6 +74,47 @@ enum AgeBand {
   AGE_35_44
   AGE_45_54
   AGE_55_PLUS
+}
+
+model Group {
+  id          String             @id @default(uuid())
+  name        String
+  tagline     String
+  description String
+  leader      String
+  activities  String
+  image       String?
+  audience    String?
+  hue         String?
+  access      String
+  archivedAt  DateTime?
+  members     GroupMember[]
+  requests    GroupJoinRequest[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  groupId  String
+  memberId String
+  group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, memberId])
+  @@index([memberId])
+  @@map("group_members")
+}
+
+model GroupJoinRequest {
+  groupId   String
+  memberId  String
+  createdAt DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, memberId])
+  @@index([memberId])
+  @@map("group_join_requests")
 }
 
 model Department {

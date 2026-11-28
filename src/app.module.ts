@@ -42,6 +42,7 @@ import { MemberController } from './members/member.controller';
 import { MemberService } from './members/member.service';
 import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
+import { GroupsModule } from './groups/groups.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
 
@@ -64,6 +65,7 @@ import { DepartmentsService } from './departments/departments.service';
     LoggingModule,
     DatabaseModule,
     AuditModule,
+    GroupsModule,
   ],
   controllers: [
     AppController,

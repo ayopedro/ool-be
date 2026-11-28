@@ -1,0 +1,57 @@
+import { PartialType } from '@nestjs/swagger';
+import {
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+
+export class CreateGroupDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  name: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  tagline: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(10000)
+  description: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  leader: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(10000)
+  activities: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  image?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  audience?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  hue?: string;
+
+  @IsIn(['open', 'closed', 'information-only'])
+  access: string;
+}
+
+export class UpdateGroupDto extends PartialType(CreateGroupDto, {
+  skipNullProperties: false,
+}) {}
