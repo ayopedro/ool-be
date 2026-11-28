@@ -9,6 +9,17 @@ datasource db {
   provider = "postgresql"
 }
 
+model CounsellingRequest {
+  id        String   @id @default(uuid())
+  email     String
+  name      String?
+  message   String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@map("counselling_requests")
+}
+
 model NewsletterSubscriber {
   id                    String    @id @default(uuid())
   email                 String    @unique
