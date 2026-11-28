@@ -44,8 +44,8 @@ at startup and connects when the first query is made.
 
 Run `npm run db:migrate` to create and apply migrations during development, or
 `npm run db:migrate:deploy` to apply committed migrations. Run
-`npm run db:seed` to idempotently create the `member` and `admin` roles. The
-seed creates no users, scopes or role grants.
+`npm run db:seed` to idempotently create the `member` and `admin` roles and the
+department scopes listed below. The seed creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
 stored temporarily in Redis rather than PostgreSQL.
@@ -154,6 +154,38 @@ per minute per account and purpose. Signup and code-request endpoints return
 the same accepted response for eligible and ineligible accounts. Existing
 accounts, including bootstrapped admins, must verify their email before login.
 Redis must be available to queue and deliver authentication emails.
+
+## Departments
+
+Departments are serving teams separate from fellowship groups. All endpoints
+require an access token. Department members can view their own active
+departments and rosters; `departments:view` allows viewing all departments and
+rosters, including archived departments. Other callers cannot discover a
+department by ID or slug. The seed creates the scopes below but does not grant
+them; provision grants explicitly for authorized users.
+
+- `GET /departments` lists visible active departments. `?archived=true` lists
+  archived departments and requires `departments:view`.
+- `GET /departments/:id` and `GET /departments/by-slug/:slug` return the
+  department and its roster, containing member profile IDs and names.
+- `POST /departments` requires `departments:create` and accepts `slug`, `name`,
+  `tagline`, `description`, `leaderName`, `activities` (an array of strings),
+  and optional `image` (an HTTP(S) URL). Slugs are unique lowercase
+  hyphen-separated identifiers.
+- `PATCH /departments/:id` requires `departments:edit`; it accepts the same
+  fields and optional `leaderMemberId`, a member profile ID or null. A linked
+  leader must be a member of that department. `leaderName` is the fallback
+  display name when no member is linked; `leader` in responses is the
+  effective display name.
+- `PUT /departments/:id/members/:memberId` and
+  `DELETE /departments/:id/members/:memberId` require
+  `departments:manage-members`. A linked leader cannot be removed until the
+  leader link is changed or cleared. This also applies when deleting the
+  linked member profile or its account.
+- `PUT /departments/:id/archive` and `PUT /departments/:id/restore` require
+  `departments:archive`. Archived departments cannot be edited or have
+  memberships changed until restored; members cannot view them. Departments
+  are not deleted.
 
 ## Audit
 

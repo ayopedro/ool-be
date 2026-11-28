@@ -42,6 +42,8 @@ import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
 import { AccessController } from './access/access.controller';
 import { AccessService } from './access/access.service';
+import { DepartmentsController } from './departments/departments.controller';
+import { DepartmentsService } from './departments/departments.service';
 
 @Module({
   imports: [
@@ -63,10 +65,16 @@ import { AccessService } from './access/access.service';
     DatabaseModule,
     AuditModule,
   ],
-  controllers: [AppController, AuthController, AccessController],
+  controllers: [
+    AppController,
+    AuthController,
+    AccessController,
+    DepartmentsController,
+  ],
   providers: [
     AppService,
     AccessService,
+    DepartmentsService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,
