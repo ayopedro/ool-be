@@ -79,6 +79,7 @@ export const idResult = object({ id });
 
 export const group = object({
   id,
+  slug: nullableText,
   name: text,
   tagline: text,
   description: text,
@@ -122,10 +123,23 @@ const departmentFields = {
   leaderMemberId: nullableId,
   activities: array(text),
   image: nullableText,
+  hue: nullableText,
+  isPublic: boolean,
   archived: boolean,
   leader: text,
 };
 export const department = object(departmentFields);
+export const publicDepartment = object({
+  id,
+  slug: text,
+  name: text,
+  tagline: text,
+  description: text,
+  leaderName: text,
+  activities: array(text),
+  image: nullableText,
+  hue: nullableText,
+});
 export const departmentDetail = object({
   ...departmentFields,
   members: array(simpleMember),

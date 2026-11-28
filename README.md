@@ -36,7 +36,7 @@ and the selected provider's API key. Both providers send real email, including
 locally. Other variables (Google,
 newsletter, Sanity, image storage) are only needed for those features.
 
-Then apply migrations, seed the base roles and scopes, and start the server:
+Then apply migrations, seed the base roles, scopes and public directory, and start the server:
 
 ```sh
 pnpm run db:migrate:deploy
@@ -46,6 +46,33 @@ pnpm run start:dev
 
 Use `pnpm run db:migrate` instead of `db:migrate:deploy` when you are changing
 the Prisma schema, and run `pnpm exec prisma generate` afterwards.
+
+The directory seed inserts the original five groups and three public departments
+by slug. Re-running it does not overwrite existing records, unarchive them, or
+change their visibility. Existing departments are private by default; only the
+new seed records are marked public. Departments with matching slugs are left
+unchanged. Stop group writes while running the seed: if an existing group without
+a slug has the exact name of a seed group, seeding stops before making changes.
+Review each reported UUID, including archived records. If it is the intended
+group, assign its legacy slug to it after checking that slug is unused; otherwise
+rename the unrelated group. Resolve every conflict and rerun the seed. No
+existing group is automatically matched, modified, or unarchived. Public department
+visibility can be managed using `isPublic` on the authorized department create
+and update APIs. Public directory routes are `GET /groups`, `GET /groups/:id`
+(UUID or slug), `GET /departments/public`, and
+`GET /departments/public/:slug`. Archived records are excluded. Public
+departments expose their configured `leaderName`, not member details.
+Seeded groups with unspecified access require users to contact the church rather
+than creating a membership or request.
+
+The legacy group slugs are `mens-fellowship` (Priest of the Lord),
+`womens-ministry` (Kingdom Builder), `youth` (Real & Righteous), `children`
+(Blessed Generation), and `sports` (Sports). After reviewing a reported match,
+an operator can assign the appropriate unused slug in PostgreSQL:
+
+```sql
+UPDATE groups SET slug = '<legacy-slug>' WHERE id = '<reviewed-uuid>' AND slug IS NULL;
+```
 
 For a rolling upgrade to these newsletter settings, pause newsletter workers,
 apply the migration, and update every backend instance before resuming workers

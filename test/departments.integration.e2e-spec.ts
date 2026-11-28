@@ -153,6 +153,15 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       .send(body)
       .expect(201);
     departmentId = created.body.data.id;
+    expect(created.body.data.isPublic).toBe(false);
+    await request(app.getHttpServer())
+      .get(`/departments/public/${body.slug}`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .patch(`/departments/${departmentId}`)
+      .set('Authorization', token(outsiderId))
+      .send({ isPublic: true })
+      .expect(403);
     const adminRole = await prisma.role.upsert({
       where: { name: 'admin' },
       create: { name: 'admin' },
@@ -240,6 +249,24 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
     ]);
     expect(visible.body.data.leader).toBe('Alex Example');
     await request(app.getHttpServer())
+      .patch(`/departments/${departmentId}`)
+      .set('Authorization', token(managerId))
+      .send({ isPublic: true, hue: '15' })
+      .expect(200);
+    const publicDepartment = await request(app.getHttpServer())
+      .get(`/departments/public/${body.slug}`)
+      .expect(200);
+    expect(publicDepartment.body.data).toEqual({
+      id: departmentId,
+      ...body,
+      hue: '15',
+      image: null,
+    });
+    const publicList = await request(app.getHttpServer())
+      .get('/departments/public')
+      .expect(200);
+    expect(publicList.body.data).toContainEqual(publicDepartment.body.data);
+    await request(app.getHttpServer())
       .get(`/departments/by-slug/${body.slug}`)
       .set('Authorization', token(memberUserId))
       .expect(200);
@@ -255,6 +282,15 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
       .put(`/departments/${departmentId}/archive`)
       .set('Authorization', token(managerId))
       .expect(200);
+    await request(app.getHttpServer())
+      .get(`/departments/public/${body.slug}`)
+      .expect(404);
+    const publicAfterArchive = await request(app.getHttpServer())
+      .get('/departments/public')
+      .expect(200);
+    expect(publicAfterArchive.body.data).not.toContainEqual(
+      publicDepartment.body.data,
+    );
     await request(app.getHttpServer())
       .get(`/departments/${departmentId}`)
       .set('Authorization', token(memberUserId))

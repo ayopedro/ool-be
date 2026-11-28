@@ -58,6 +58,7 @@ async function checkServiceResponses(paths) {
   const date = new Date('2026-01-01T00:00:00.000Z');
   const group = {
     id,
+    slug: null,
     name: 'Group',
     tagline: 'Tagline',
     description: 'Description',
@@ -104,6 +105,8 @@ async function checkServiceResponses(paths) {
         leaderMemberId: null,
         activities: [],
         image: null,
+        hue: null,
+        isPublic: false,
         archived: false,
         leader: null,
         memberships: [{ member: { id, firstName: 'A', lastName: 'B' } }],

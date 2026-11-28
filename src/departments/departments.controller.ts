@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { RequestWithUser } from '../auth/authenticated-request';
+import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
@@ -21,6 +22,7 @@ import {
   department,
   departmentDetail,
   departmentMembership,
+  publicDepartment,
 } from '../common/swagger-models';
 import {
   CreateDepartmentDto,
@@ -33,6 +35,23 @@ import { DepartmentsService } from './departments.service';
 @Controller('departments')
 export class DepartmentsController {
   constructor(private readonly departments: DepartmentsService) {}
+
+  @Get('public')
+  @IsPublic()
+  @ApiEnvelope(200, array(publicDepartment))
+  @ApiOperation({ summary: 'List public departments' })
+  listPublic() {
+    return this.departments.listPublic();
+  }
+
+  @Get('public/:slug')
+  @IsPublic()
+  @ApiEnvelope(200, publicDepartment)
+  @ApiErrors(404)
+  @ApiOperation({ summary: 'Get a public department by slug' })
+  getPublic(@Param('slug') slug: string) {
+    return this.departments.getPublic(slug);
+  }
 
   @Get()
   @ApiEnvelope(200, array(department))

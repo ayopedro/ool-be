@@ -129,6 +129,12 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
       .send(group)
       .expect(201);
     groupId = created.body.data.id;
+    const slug = `group-${suffix}`;
+    await prisma.group.update({ where: { id: groupId }, data: { slug } });
+    const bySlug = await request(app.getHttpServer())
+      .get(`/groups/${slug}`)
+      .expect(200);
+    expect(bySlug.body.data.id).toBe(groupId);
     const systemAdmin = await prisma.role.upsert({
       where: { name: 'admin' },
       create: { name: 'admin' },
@@ -290,9 +296,35 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
       .set('Authorization', bearer(admin))
       .expect(200);
     await request(app.getHttpServer()).get(`/groups/${groupId}`).expect(404);
+    await request(app.getHttpServer()).get(`/groups/${slug}`).expect(404);
     await request(app.getHttpServer())
       .post(`/groups/${groupId}/join`)
       .set('Authorization', bearer(bob))
       .expect(404);
+  });
+
+  it('does not infer a join policy when access is unspecified', async () => {
+    const group = await prisma.group.create({
+      data: {
+        slug: `unspecified-${suffix}`,
+        name: 'Unspecified',
+        tagline: 'Together',
+        description: 'Community',
+        leader: '',
+        activities: '',
+        access: '',
+      },
+    });
+    try {
+      await request(app.getHttpServer())
+        .post(`/groups/${group.id}/join`)
+        .set('Authorization', bearer(alice))
+        .expect(409);
+      expect(
+        await prisma.groupJoinRequest.count({ where: { groupId: group.id } }),
+      ).toBe(0);
+    } finally {
+      await prisma.group.delete({ where: { id: group.id } });
+    }
   });
 });
