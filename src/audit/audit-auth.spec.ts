@@ -199,6 +199,23 @@ describe('authentication audit events', () => {
     expect(createSession).not.toHaveBeenCalled();
   });
 
+  it('rejects overlong names when creating a Google account', async () => {
+    findUnique.mockResolvedValue(null);
+    verifyIdToken.mockResolvedValue({
+      getPayload: () => ({
+        sub: 'google-sub',
+        email: 'person@gmail.com',
+        email_verified: true,
+        given_name: 'a'.repeat(31),
+        family_name: 'Valid',
+      }),
+    });
+    await expect(auth.googleLogin('google-token')).rejects.toThrow(
+      'Google account names must be at most 30 characters',
+    );
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('records successful password and Google login and logout, but not failures', async () => {
     appEnvironment = 'production';
     const user = {

@@ -109,19 +109,21 @@ concurrent changes; retry such requests.
 Token issuance and refresh-token sessions use the following endpoints.
 
 - `POST /auth/signup` accepts `{ "email", "firstName", "lastName" }` and queues
-  an email verification code.
+  an email verification code. Names must be nonblank and at most 30 characters.
 - `POST /auth/email-verification/request` accepts `{ "email" }` to request or
   resend a code. `POST /auth/email-verification/confirm` accepts
   `{ "email", "code" }`. For a pending signup it returns a short-lived
   `data.token`; for an existing account it returns `data: null`.
 - `POST /auth/signup/complete` accepts `{ "token", "password" }` using the
-  token returned by verification. Passwords must be 12–1024 characters.
+  token returned by verification. New passwords must be 12–1024 characters
+  and contain an uppercase letter, lowercase letter, number and symbol.
 - `POST /auth/password/forgot` accepts `{ "email" }`.
   `POST /auth/password/verify` accepts `{ "email", "code" }` and returns
   `data.token`. `POST /auth/password/reset` accepts `{ "token", "password" }`.
 - `POST /auth/google` accepts `{ "idToken" }`, verifies it against
   `GOOGLE_CLIENT_ID`, and returns the same token pair and user as login.
-  Existing accounts are not automatically linked by email.
+  Existing accounts are not automatically linked by email. Names from new Google
+  accounts must also be at most 30 characters.
 - `GET /auth/me` returns the authenticated user. `POST /auth/password/change`
   accepts `{ "currentPassword", "newPassword" }` with an access token.
   Password changes and resets invalidate all existing access and refresh tokens.
@@ -243,7 +245,7 @@ appropriately before running multiple instances or behind a proxy. Bearer
 tokens must only be sent over HTTPS in production.
 
 To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
-`BOOTSTRAP_ADMIN_PASSWORD` (12-1024 characters), and
+`BOOTSTRAP_ADMIN_PASSWORD` (subject to the new-password requirements), and
 `BOOTSTRAP_ADMIN_SCOPES` (comma-separated), then run
 `npm run db:bootstrap-admin`. It creates missing scopes and grants exactly the
 listed scopes to the admin role. It refuses to run if an admin user exists.

@@ -11,6 +11,26 @@ import { Scopes } from '../src/common/decorators/scopes.decorator';
 import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { AuthTokenStore } from '../src/auth/auth-token.store';
+import { AuthController } from '../src/auth/auth.controller';
+import {
+  ChangePasswordDto,
+  CompletePasswordDto,
+  SignupDto,
+} from '../src/auth/auth.dto';
+
+for (const [method, types] of Object.entries({
+  signup: [SignupDto],
+  completeSignup: [CompletePasswordDto],
+  resetPassword: [CompletePasswordDto],
+  changePassword: [Object, ChangePasswordDto],
+})) {
+  Reflect.defineMetadata(
+    'design:paramtypes',
+    types,
+    AuthController.prototype,
+    method,
+  );
+}
 
 const accessSecret = 'test-access-secret';
 const refreshSecret = 'test-refresh-secret';
@@ -234,6 +254,28 @@ describe('authentication and scopes (e2e)', () => {
       .send({ name: 'Events', scopeIds: ['not-a-uuid'] })
       .expect(400);
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects overlong names and weak passwords at authentication endpoints', async () => {
+    await request(app.getHttpServer())
+      .post('/auth/signup')
+      .send({
+        email: 'person@example.test',
+        firstName: 'a'.repeat(31),
+        lastName: 'Valid',
+      })
+      .expect(400);
+    for (const path of ['/auth/signup/complete', '/auth/password/reset']) {
+      await request(app.getHttpServer())
+        .post(path)
+        .send({ token: 'token', password: 'lowercase123!' })
+        .expect(400);
+    }
+    await request(app.getHttpServer())
+      .post('/auth/password/change')
+      .set('Authorization', `Bearer ${token()}`)
+      .send({ currentPassword: 'existing', newPassword: 'lowercase123!' })
+      .expect(400);
   });
 
   it('restricts audit records to audit:read and validates pagination', async () => {

@@ -5,6 +5,10 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import {
+  PASSWORD_COMPLEXITY,
+  PASSWORD_COMPLEXITY_MESSAGE,
+} from './auth.constants';
 
 export class EmailDto {
   @IsEmail()
@@ -15,12 +19,12 @@ export class EmailDto {
 export class SignupDto extends EmailDto {
   @IsString()
   @MinLength(1)
-  @MaxLength(100)
+  @MaxLength(30)
   firstName: string;
 
   @IsString()
   @MinLength(1)
-  @MaxLength(100)
+  @MaxLength(30)
   lastName: string;
 }
 
@@ -39,6 +43,7 @@ export class CompletePasswordDto {
   @IsString()
   @MinLength(12)
   @MaxLength(1024)
+  @Matches(PASSWORD_COMPLEXITY, { message: PASSWORD_COMPLEXITY_MESSAGE })
   password: string;
 }
 
@@ -51,6 +56,7 @@ export class ChangePasswordDto {
   @IsString()
   @MinLength(12)
   @MaxLength(1024)
+  @Matches(PASSWORD_COMPLEXITY, { message: PASSWORD_COMPLEXITY_MESSAGE })
   newPassword: string;
 }
 

@@ -39,7 +39,7 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
 const accessSecret = 'test-access-secret';
 const refreshSecret = 'test-refresh-secret';
-const password = 'integration-password';
+const password = 'Integration-Password-123!';
 
 @Controller('session-test')
 class SessionTestController {
@@ -212,7 +212,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       await request(app.getHttpServer())
         .post('/auth/password/change')
         .set('Authorization', `Bearer ${secondLogin.body.data.accessToken}`)
-        .send({ currentPassword: password, newPassword: 'a-new-password-123' })
+        .send({ currentPassword: password, newPassword: 'A-new-password-123!' })
         .expect(200);
       await request(app.getHttpServer())
         .post('/auth/password/forgot')
@@ -227,7 +227,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .post('/auth/password/reset')
         .send({
           token: verified.body.data.token,
-          password: 'another-password-123',
+          password: 'Another-password-123!',
         })
         .expect(200);
 
@@ -353,7 +353,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .expect(200);
       const reset = {
         token: verified.body.data.token,
-        password: 'a-new-password-123',
+        password: 'A-new-password-123!',
       };
       const results = await Promise.all([
         request(app.getHttpServer()).post('/auth/password/reset').send(reset),
@@ -393,13 +393,13 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       await request(app.getHttpServer())
         .post('/auth/password/change')
         .set('Authorization', `Bearer ${login.body.data.accessToken}`)
-        .send({ currentPassword: password, newPassword: 'a-new-password-123' })
+        .send({ currentPassword: password, newPassword: 'A-new-password-123!' })
         .expect(200);
       await request(app.getHttpServer())
         .post('/auth/password/reset')
         .send({
           token: verified.body.data.token,
-          password: 'a-different-password',
+          password: 'A-different-password-123!',
         })
         .expect(401);
       await request(app.getHttpServer())

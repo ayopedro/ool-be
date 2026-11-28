@@ -19,6 +19,11 @@ export const REFRESH_TTL_SECONDS = 7 * 24 * 60 * 60;
 export const LOGIN_RATE_LIMIT = 5;
 export const LOGIN_RATE_TTL_MS = 60_000;
 
+export const PASSWORD_COMPLEXITY =
+  /^(?=[\s\S]*\p{Lu})(?=[\s\S]*\p{Ll})(?=[\s\S]*\p{Nd})(?=[\s\S]*[^\p{L}\p{N}\s])[\s\S]*$/u;
+export const PASSWORD_COMPLEXITY_MESSAGE =
+  'Password must include an uppercase letter, a lowercase letter, a number, and a symbol';
+
 export const PASSWORD_HASH_OPTIONS = {
   type: argon2id,
   memoryCost: 65536,
