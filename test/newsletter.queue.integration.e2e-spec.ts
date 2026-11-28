@@ -41,7 +41,10 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     let campaigns: NewsletterCampaignService;
     const campaignId = randomUUID();
     const email = `queue-${randomUUID()}@example.test`;
-    const messaging = { send: vi.fn().mockResolvedValue(undefined) };
+    const messaging = {
+      send: vi.fn().mockResolvedValue(undefined),
+      prepare: vi.fn(async () => messaging.send),
+    };
 
     beforeAll(async () => {
       vi.stubEnv('DATABASE_URL', databaseUrl);
@@ -69,13 +72,11 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .useValue(messaging)
         .overrideProvider(NewsletterContentService)
         .useValue({
-          load: vi
-            .fn()
-            .mockResolvedValue({
-              subject: 'News',
-              text: 'Hello',
-              html: '<p>Hello</p>',
-            }),
+          load: vi.fn().mockResolvedValue({
+            subject: 'News',
+            text: 'Hello',
+            html: '<p>Hello</p>',
+          }),
         })
         .overrideProvider(AuthEmailProcessor)
         .useValue({})

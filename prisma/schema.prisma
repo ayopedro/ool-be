@@ -9,6 +9,19 @@ datasource db {
   provider = "postgresql"
 }
 
+model AuthEmailSettings {
+  id                String  @id
+  from              String
+  host              String?
+  port              Int?
+  secure            Boolean?
+  encryptedUsername String?
+  encryptedPassword String?
+  encryptedApiKey   String?
+
+  @@map("auth_email_settings")
+}
+
 model CounsellingRequest {
   id        String   @id @default(uuid())
   email     String

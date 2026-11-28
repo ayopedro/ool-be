@@ -50,7 +50,8 @@ describe('configuration', () => {
       'SANITY_PROJECT_ID',
       'SANITY_DATASET',
       'SANITY_READ_TOKEN',
-    ]) vi.stubEnv(name, undefined);
+    ])
+      vi.stubEnv(name, undefined);
 
     expect(configuration()).toEqual({
       app: { port: 3000, environment: 'production' },
@@ -75,6 +76,8 @@ describe('configuration', () => {
         provider: 'sendgrid',
         from: 'sender@example.test',
         apiKey: 'test-provider-key',
+        encryptionKey: '',
+        resendApiKey: 'test-resend-key',
       },
     });
   });
@@ -110,35 +113,27 @@ describe('configuration', () => {
     },
   );
 
-  it.each(['local', 'staging'])(
-    'requires Mailtrap credentials and sandbox in %s',
+  it.each(['local', 'staging', 'production'])(
+    'allows Resend in %s',
     (appEnv) => {
-      vi.stubEnv('APP_ENV', appEnv);
       vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
-      vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
-      vi.stubEnv('MAILTRAP_API_TOKEN', 'sandbox-token');
-      vi.stubEnv('MAILTRAP_SANDBOX_ID', '12345');
-      expect(configuration().messaging).toEqual({
-        provider: 'mailtrap',
-        from: 'sender@example.test',
-        apiKey: 'sandbox-token',
-        sandboxId: '12345',
+      vi.stubEnv('APP_ENV', appEnv);
+      vi.stubEnv('MESSAGE_PROVIDER', 'resend');
+      expect(configuration().messaging).toMatchObject({
+        provider: 'resend',
+        apiKey: 'test-resend-key',
       });
-      vi.stubEnv('MAILTRAP_API_TOKEN', '');
-      expect(configuration).toThrow('MAILTRAP_API_TOKEN');
-      vi.stubEnv('MAILTRAP_API_TOKEN', 'sandbox-token');
-      vi.stubEnv('MAILTRAP_SANDBOX_ID', undefined);
-      expect(configuration).toThrow('MAILTRAP_SANDBOX_ID');
-      vi.stubEnv('MAILTRAP_SANDBOX_ID', '../send');
-      expect(configuration).toThrow('MAILTRAP_SANDBOX_ID must be numeric');
     },
   );
 
+  it('rejects an invalid encryption key', () => {
+    vi.stubEnv('SMTP_SETTINGS_ENCRYPTION_KEY', 'invalid');
+    expect(configuration).toThrow('SMTP_SETTINGS_ENCRYPTION_KEY');
+  });
+
   it.each([
-    ['local', 'sendgrid'],
-    ['local', 'resend'],
-    ['staging', 'sendgrid'],
-    ['staging', 'resend'],
+    ['local', 'mailtrap'],
+    ['staging', 'mailtrap'],
     ['production', 'mailtrap'],
     ['production', 'other'],
   ])('rejects %s with provider %s', (appEnv, provider) => {

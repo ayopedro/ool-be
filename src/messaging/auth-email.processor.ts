@@ -43,7 +43,7 @@ export class AuthEmailProcessor extends WorkerHost {
     if (!(await this.tokens.setCode(challenge, codeHash))) return;
 
     const isVerification = challenge.purpose === AUTH_PURPOSE.VERIFY_EMAIL;
-    await this.messaging.send({
+    await this.messaging.sendAuth({
       to: user.email,
       subject: isVerification ? 'Verify your email' : 'Reset your password',
       text: `Your ${isVerification ? 'verification' : 'password reset'} code is ${code}. It expires 10 minutes after it was generated.`,

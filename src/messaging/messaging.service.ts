@@ -1,8 +1,10 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/configuration';
+import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { MessageProvider } from './message-provider.enum';
 
-interface Message {
+export interface Message {
   to: string;
   subject: string;
   text: string;
@@ -13,36 +15,8 @@ interface MessageSender {
   send(message: Message): Promise<void>;
 }
 
-class MailtrapProvider implements MessageSender {
-  constructor(
-    private readonly apiKey: string,
-    private readonly from: string,
-    private readonly sandboxId: string,
-  ) {}
-
-  async send(message: Message): Promise<void> {
-    const response = await fetch(
-      `https://sandbox.api.mailtrap.io/api/send/${this.sandboxId}`,
-      {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${this.apiKey}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: { email: this.from },
-          to: [{ email: message.to }],
-          subject: message.subject,
-          text: message.text,
-          ...(message.html && { html: message.html }),
-        }),
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    if (!response.ok)
-      throw new Error(`Mailtrap returned HTTP ${response.status}`);
-  }
-}
+export type PreparedMessageSender = (message: Message) => Promise<void>;
+export class MessageConfigurationError extends Error {}
 
 class SendGridProvider implements MessageSender {
   constructor(
@@ -95,24 +69,52 @@ class ResendProvider implements MessageSender {
 }
 
 export class MessagingService {
+  private readonly logger = new Logger(MessagingService.name);
   private readonly provider: MessageSender;
+  private readonly messaging: AppConfig['messaging'];
 
-  constructor(config: ConfigService<AppConfig, true>) {
-    const messaging = config.get('messaging', { infer: true });
-    if (messaging.provider === MessageProvider.Mailtrap) {
-      this.provider = new MailtrapProvider(
-        messaging.apiKey,
-        messaging.from,
-        messaging.sandboxId,
+  constructor(
+    config: ConfigService<AppConfig, true>,
+    private readonly authSettings: AuthEmailSettingsService,
+  ) {
+    this.messaging = config.get('messaging', { infer: true });
+    const { provider, apiKey, from } = this.messaging;
+    this.provider =
+      provider === MessageProvider.SendGrid
+        ? new SendGridProvider(apiKey, from)
+        : new ResendProvider(apiKey, from);
+  }
+
+  async send(message: Message): Promise<void> {
+    const send = await this.prepare();
+    return send(message);
+  }
+
+  async prepare(): Promise<PreparedMessageSender> {
+    this.validateApiConfiguration();
+    return (message) => this.provider.send(message);
+  }
+
+  validateApiConfiguration(): void {
+    const { provider, apiKey } = this.messaging;
+    if (!apiKey) {
+      const name =
+        provider === MessageProvider.SendGrid
+          ? 'SENDGRID_API_KEY'
+          : 'RESEND_API_KEY';
+      throw new MessageConfigurationError(
+        `${name} is required for non-auth email`,
       );
-    } else if (messaging.provider === MessageProvider.SendGrid) {
-      this.provider = new SendGridProvider(messaging.apiKey, messaging.from);
-    } else {
-      this.provider = new ResendProvider(messaging.apiKey, messaging.from);
     }
   }
 
-  send(message: Message): Promise<void> {
-    return this.provider.send(message);
+  async sendAuth(message: Message): Promise<void> {
+    const settings = await this.authSettings.resolve();
+    try {
+      await new ResendProvider(settings.apiKey, settings.from).send(message);
+    } catch {
+      this.logger.error('Resend authentication email delivery failed');
+      throw new Error('Resend authentication email delivery failed');
+    }
   }
 }

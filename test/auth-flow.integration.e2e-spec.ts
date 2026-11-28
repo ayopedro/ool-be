@@ -33,6 +33,7 @@ import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { MessageQueueService } from '../src/messaging/message-queue.service';
 import { MessagingService } from '../src/messaging/messaging.service';
+import { AuthEmailSettingsService } from '../src/messaging/auth-email-settings.service';
 import { AuditService } from '../src/audit/audit.service';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
@@ -102,8 +103,9 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       await processor.process({ data: { challengeId } } as Job<{
         challengeId: string;
       }>);
-      const body = JSON.parse(send.mock.calls.at(-1)![1].body);
-      return body.content[0].value.match(/\b\d{6}\b/)[0];
+      return JSON.parse(send.mock.calls.at(-1)![1].body).text.match(
+        /\b\d{6}\b/,
+      )[0];
     }
 
     beforeEach(async () => {
@@ -166,7 +168,10 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       processor = new AuthEmailProcessor(
         prisma,
         config,
-        new MessagingService(config),
+        new MessagingService(
+          config,
+          new AuthEmailSettingsService(prisma, config),
+        ),
         tokens,
       );
     });
@@ -275,8 +280,9 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         }>);
       }
       expect(send).toHaveBeenCalledTimes(1);
-      const body = JSON.parse(send.mock.calls[0][1].body);
-      const code = body.content[0].value.match(/\b\d{6}\b/)[0];
+      const code = JSON.parse(send.mock.calls[0][1].body).text.match(
+        /\b\d{6}\b/,
+      )[0];
       const confirmation = await request(app.getHttpServer())
         .post('/auth/email-verification/confirm')
         .send({ email: newEmail, code })

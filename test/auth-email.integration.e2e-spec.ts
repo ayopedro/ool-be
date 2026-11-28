@@ -74,7 +74,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .overrideProvider(PrismaService)
         .useValue(prisma)
         .overrideProvider(MessagingService)
-        .useValue({ send })
+        .useValue({ sendAuth: send })
         .compile();
       app = module.createNestApplication();
       await app.init();
