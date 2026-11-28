@@ -11,6 +11,7 @@ import type { NewsletterService } from './newsletter.service';
 describe('newsletter campaign configuration failures', () => {
   it('leaves a claimed delivery pending and stops processing when API configuration is missing', async () => {
     const tx = {
+      $executeRaw: vi.fn(),
       $queryRaw: vi.fn().mockResolvedValue([{ id: 'delivery' }]),
       newsletterDelivery: {
         findUniqueOrThrow: vi.fn().mockResolvedValue({
@@ -59,7 +60,7 @@ describe('newsletter campaign configuration failures', () => {
       where: { id: 'delivery' },
       data: { status: 'PENDING', attemptId: null },
     });
-    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(3);
     expect(messaging.send).toHaveBeenCalledTimes(1);
   });
 
@@ -70,6 +71,9 @@ describe('newsletter campaign configuration failures', () => {
         findFirst: vi.fn().mockResolvedValue({ id: 'delivery' }),
       },
       $queryRaw: vi.fn(),
+      $transaction: vi.fn(async (fn) =>
+        fn({ $executeRaw: vi.fn(), $queryRaw: vi.fn() }),
+      ),
     };
     const messaging = {
       prepare: vi.fn().mockImplementation(() => {

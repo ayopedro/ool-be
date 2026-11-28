@@ -7,6 +7,7 @@ import { configuration, type AppConfig } from '../src/config/configuration';
 import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailSettingsService } from '../src/messaging/auth-email-settings.service';
 import { MessagingService } from '../src/messaging/messaging.service';
+import { NewsletterEmailSettingsService } from '../src/messaging/newsletter-email-settings.service';
 import { NewsletterCampaignService } from '../src/newsletter/newsletter-campaign.service';
 import type { NewsletterService } from '../src/newsletter/newsletter.service';
 import type { NewsletterContentService } from '../src/newsletter/newsletter-content.service';
@@ -102,7 +103,11 @@ describe.skipIf(!databaseUrl)('Resend delivery with PostgreSQL', () => {
     ownsSettings = true;
     const config = new ConfigService<AppConfig, true>(configuration());
     const settings = new AuthEmailSettingsService(prisma, config);
-    const messaging = new MessagingService(config, settings);
+    const messaging = new MessagingService(
+      config,
+      settings,
+      new NewsletterEmailSettingsService(prisma, config),
+    );
     const message = {
       to: 'recipient@example.test',
       subject: 'Verify',
@@ -154,6 +159,7 @@ describe.skipIf(!databaseUrl)('Resend delivery with PostgreSQL', () => {
     const messaging = new MessagingService(
       config,
       new AuthEmailSettingsService(prisma, config),
+      new NewsletterEmailSettingsService(prisma, config),
     );
     const campaigns = new NewsletterCampaignService(
       prisma,

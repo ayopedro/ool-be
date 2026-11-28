@@ -124,4 +124,26 @@ export class NewsletterController {
     if (request.user.role.name !== 'admin') throw new ForbiddenException();
     return this.campaigns.retry(id, dto);
   }
+
+  @Post('campaigns/:id/cancel')
+  @ApiOperation({
+    summary: 'Irreversibly cancel remaining newsletter deliveries',
+    description:
+      'Requires the admin role and either newsletter:send or email-settings:manage. Unknown outcomes are retained and cannot be retried.',
+  })
+  @ApiEnvelope(200, {
+    type: 'object',
+    required: ['cancelled'],
+    properties: { cancelled: { type: 'boolean' } },
+  })
+  @ApiErrors(400, 404, 409)
+  @HttpCode(200)
+  @Scopes('newsletter:send', 'email-settings:manage')
+  cancel(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    if (request.user.role.name !== 'admin') throw new ForbiddenException();
+    return this.campaigns.cancel(id);
+  }
 }

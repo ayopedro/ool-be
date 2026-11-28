@@ -5,9 +5,15 @@ import {
   Matches,
   MaxLength,
   ValidateIf,
+  IsIn,
 } from 'class-validator';
+import { SmtpSettingsDto } from './smtp-settings.dto';
 
-export class AuthEmailSettingsDto {
+export class AuthEmailSettingsDto extends SmtpSettingsDto {
+  @ApiPropertyOptional({ enum: ['resend', 'smtp'], default: 'resend' })
+  @ValidateIf((dto: AuthEmailSettingsDto) => dto.provider !== undefined)
+  @IsIn(['resend', 'smtp'])
+  provider?: 'resend' | 'smtp';
   @ApiProperty()
   @IsEmail()
   @MaxLength(254)
@@ -16,7 +22,7 @@ export class AuthEmailSettingsDto {
   @ApiPropertyOptional({
     writeOnly: true,
     description:
-      'Required on first save or when replacing SMTP settings; omit to preserve the saved Resend key.',
+      'Required on first save or when switching to Resend; omit to preserve the saved Resend key.',
   })
   @ValidateIf((dto: AuthEmailSettingsDto) => dto.apiKey !== undefined)
   @IsString()

@@ -10,12 +10,22 @@ import { AuthTokenStore } from '../auth/auth-token.store';
 import { PrismaService } from '../database/prisma.service';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { AuthEmailSettingsController } from './auth-email-settings.controller';
+import { NewsletterEmailSettingsController } from './newsletter-email-settings.controller';
+import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 
 @Global()
 @Module({
   imports: [BullModule.registerQueue({ name: AUTH_EMAIL_QUEUE })],
-  controllers: [AuthEmailSettingsController],
+  controllers: [AuthEmailSettingsController, NewsletterEmailSettingsController],
   providers: [
+    {
+      provide: NewsletterEmailSettingsService,
+      useFactory: (
+        prisma: PrismaService,
+        config: ConfigService<AppConfig, true>,
+      ) => new NewsletterEmailSettingsService(prisma, config),
+      inject: [PrismaService, ConfigService],
+    },
     {
       provide: AuthEmailSettingsService,
       useFactory: (
@@ -35,8 +45,13 @@ import { AuthEmailSettingsController } from './auth-email-settings.controller';
       useFactory: (
         config: ConfigService<AppConfig, true>,
         settings: AuthEmailSettingsService,
-      ) => new MessagingService(config, settings),
-      inject: [ConfigService, AuthEmailSettingsService],
+        newsletterSettings: NewsletterEmailSettingsService,
+      ) => new MessagingService(config, settings, newsletterSettings),
+      inject: [
+        ConfigService,
+        AuthEmailSettingsService,
+        NewsletterEmailSettingsService,
+      ],
     },
     {
       provide: MessageQueueService,

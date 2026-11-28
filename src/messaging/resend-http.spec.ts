@@ -7,6 +7,7 @@ import type { PrismaService } from '../database/prisma.service';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { MessagingService } from './messaging.service';
 import { MessageProvider } from './message-provider.enum';
+import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 
 describe('Resend HTTP delivery', () => {
   let server: Server;
@@ -67,10 +68,15 @@ describe('Resend HTTP delivery', () => {
     }) as ConfigService<AppConfig, true>;
     const prisma = {
       authEmailSettings: { findUnique: vi.fn().mockResolvedValue(null) },
+      newsletterEmailSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     };
     const service = new MessagingService(
       config,
       new AuthEmailSettingsService(prisma as unknown as PrismaService, config),
+      new NewsletterEmailSettingsService(
+        prisma as unknown as PrismaService,
+        config,
+      ),
     );
     await service.sendAuth(message);
     expect(requests[0]).toEqual({

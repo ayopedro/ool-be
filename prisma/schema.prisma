@@ -12,6 +12,7 @@ datasource db {
 model AuthEmailSettings {
   id                String  @id
   from              String
+  provider          String  @default("resend")
   host              String?
   port              Int?
   secure            Boolean?
@@ -20,6 +21,20 @@ model AuthEmailSettings {
   encryptedApiKey   String?
 
   @@map("auth_email_settings")
+}
+
+model NewsletterEmailSettings {
+  id              String @id
+  provider        String
+  from            String
+  encryptedApiKey String?
+  host              String?
+  port              Int?
+  secure            Boolean?
+  encryptedUsername String?
+  encryptedPassword String?
+
+  @@map("newsletter_email_settings")
 }
 
 model CounsellingRequest {
@@ -91,6 +106,7 @@ model NewsletterCampaign {
   text       String
   html       String
   createdAt  DateTime             @default(now())
+  cancelledAt DateTime?
   deliveries NewsletterDelivery[]
   retries    NewsletterRetry[]
 

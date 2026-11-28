@@ -33,6 +33,7 @@ import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { MessageQueueService } from '../src/messaging/message-queue.service';
 import { MessagingService } from '../src/messaging/messaging.service';
+import { NewsletterEmailSettingsService } from '../src/messaging/newsletter-email-settings.service';
 import { AuthEmailSettingsService } from '../src/messaging/auth-email-settings.service';
 import { AuditService } from '../src/audit/audit.service';
 
@@ -171,6 +172,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         new MessagingService(
           config,
           new AuthEmailSettingsService(prisma, config),
+          new NewsletterEmailSettingsService(prisma, config),
         ),
         tokens,
       );

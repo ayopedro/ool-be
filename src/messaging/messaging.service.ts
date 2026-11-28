@@ -1,8 +1,11 @@
-import { Logger } from '@nestjs/common';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/configuration';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { MessageProvider } from './message-provider.enum';
+import type { Prisma } from '../generated/prisma/client';
+import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
+import nodemailer from 'nodemailer';
 
 export interface Message {
   to: string;
@@ -16,7 +19,18 @@ interface MessageSender {
 }
 
 export type PreparedMessageSender = (message: Message) => Promise<void>;
-export class MessageConfigurationError extends Error {}
+export class MessageConfigurationError extends ServiceUnavailableException {}
+
+async function providerRequest(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error('Newsletter email provider request failed');
+  }
+}
 
 class SendGridProvider implements MessageSender {
   constructor(
@@ -25,23 +39,28 @@ class SendGridProvider implements MessageSender {
   ) {}
 
   async send(message: Message): Promise<void> {
-    const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${this.apiKey}`,
-        'content-type': 'application/json',
+    const response = await providerRequest(
+      'https://api.sendgrid.com/v3/mail/send',
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          personalizations: [{ to: [{ email: message.to }] }],
+          from: { email: this.from },
+          subject: message.subject,
+          content: [
+            { type: 'text/plain', value: message.text },
+            ...(message.html
+              ? [{ type: 'text/html', value: message.html }]
+              : []),
+          ],
+        }),
+        signal: AbortSignal.timeout(10_000),
       },
-      body: JSON.stringify({
-        personalizations: [{ to: [{ email: message.to }] }],
-        from: { email: this.from },
-        subject: message.subject,
-        content: [
-          { type: 'text/plain', value: message.text },
-          ...(message.html ? [{ type: 'text/html', value: message.html }] : []),
-        ],
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
+    );
     if (!response.ok)
       throw new Error(`SendGrid returned HTTP ${response.status}`);
   }
@@ -54,7 +73,7 @@ class ResendProvider implements MessageSender {
   ) {}
 
   async send(message: Message): Promise<void> {
-    const response = await fetch('https://api.resend.com/emails', {
+    const response = await providerRequest('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         authorization: `Bearer ${this.apiKey}`,
@@ -68,53 +87,87 @@ class ResendProvider implements MessageSender {
   }
 }
 
+class SmtpProvider implements MessageSender {
+  constructor(
+    private readonly settings: {
+      from: string;
+      host: string;
+      port: number;
+      secure: boolean;
+      username: string;
+      password: string;
+    },
+  ) {}
+
+  async send(message: Message): Promise<void> {
+    const { host, port, secure, username, password, from } = this.settings;
+    try {
+      const transport = nodemailer.createTransport({
+        host,
+        port,
+        secure,
+        requireTLS: !secure,
+        auth: { user: username, pass: password },
+        connectionTimeout: 5000,
+        greetingTimeout: 5000,
+        socketTimeout: 10000,
+      });
+      const result = await transport.sendMail({ from, ...message });
+      if (!result.accepted.length) throw new Error('Recipient rejected');
+    } catch {
+      throw new Error('SMTP email delivery failed');
+    }
+  }
+}
+
 export class MessagingService {
   private readonly logger = new Logger(MessagingService.name);
-  private readonly provider: MessageSender;
-  private readonly messaging: AppConfig['messaging'];
-
   constructor(
-    config: ConfigService<AppConfig, true>,
+    _config: ConfigService<AppConfig, true>,
     private readonly authSettings: AuthEmailSettingsService,
-  ) {
-    this.messaging = config.get('messaging', { infer: true });
-    const { provider, apiKey, from } = this.messaging;
-    this.provider =
-      provider === MessageProvider.SendGrid
-        ? new SendGridProvider(apiKey, from)
-        : new ResendProvider(apiKey, from);
-  }
+    private readonly newsletterSettings: NewsletterEmailSettingsService,
+  ) {}
 
   async send(message: Message): Promise<void> {
     const send = await this.prepare();
     return send(message);
   }
 
-  async prepare(): Promise<PreparedMessageSender> {
-    this.validateApiConfiguration();
-    return (message) => this.provider.send(message);
-  }
-
-  validateApiConfiguration(): void {
-    const { provider, apiKey } = this.messaging;
-    if (!apiKey) {
-      const name =
-        provider === MessageProvider.SendGrid
-          ? 'SENDGRID_API_KEY'
-          : 'RESEND_API_KEY';
-      throw new MessageConfigurationError(
-        `${name} is required for non-auth email`,
-      );
+  async prepare(tx?: Prisma.TransactionClient): Promise<PreparedMessageSender> {
+    let settings: Awaited<
+      ReturnType<NewsletterEmailSettingsService['resolve']>
+    >;
+    try {
+      settings = await this.newsletterSettings.resolve(tx);
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException)
+        throw new MessageConfigurationError(error.message);
+      throw error;
     }
+    const provider =
+      settings.provider === MessageProvider.Smtp
+        ? new SmtpProvider(settings)
+        : settings.provider === MessageProvider.SendGrid
+          ? new SendGridProvider(settings.apiKey, settings.from)
+          : new ResendProvider(settings.apiKey, settings.from);
+    return (message) => provider.send(message);
   }
 
   async sendAuth(message: Message): Promise<void> {
     const settings = await this.authSettings.resolve();
     try {
-      await new ResendProvider(settings.apiKey, settings.from).send(message);
+      const provider =
+        settings.provider === 'smtp'
+          ? new SmtpProvider(settings)
+          : new ResendProvider(settings.apiKey, settings.from);
+      await provider.send(message);
     } catch {
-      this.logger.error('Resend authentication email delivery failed');
-      throw new Error('Resend authentication email delivery failed');
+      const message =
+        settings.provider === 'smtp'
+          ? 'SMTP authentication email delivery failed'
+          : 'Resend authentication email delivery failed';
+      this.logger.error(message);
+      throw new Error(message);
     }
   }
 }
