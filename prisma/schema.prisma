@@ -42,19 +42,62 @@ model User {
 }
 
 model Member {
-  id        String @id @default(uuid())
-  userId    String @unique
-  firstName String
-  lastName  String
-  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  departments DepartmentMembership[]
+  id            String                 @id @default(uuid())
+  userId        String                 @unique
+  firstName     String
+  lastName      String
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  groups        GroupMember[]
+  groupRequests GroupJoinRequest[]
+  departments   DepartmentMembership[]
 
   @@map("members")
 }
 
+model Group {
+  id          String             @id @default(uuid())
+  name        String
+  tagline     String
+  description String
+  leader      String
+  activities  String
+  image       String?
+  audience    String?
+  hue         String?
+  access      String
+  archivedAt  DateTime?
+  members     GroupMember[]
+  requests    GroupJoinRequest[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  groupId  String
+  memberId String
+  group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, memberId])
+  @@index([memberId])
+  @@map("group_members")
+}
+
+model GroupJoinRequest {
+  groupId   String
+  memberId  String
+  createdAt DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, memberId])
+  @@index([memberId])
+  @@map("group_join_requests")
+}
+
 model Department {
-  id             String  @id @default(uuid())
-  slug           String  @unique
+  id             String                 @id @default(uuid())
+  slug           String                 @unique
   name           String
   tagline        String
   description    String
@@ -62,18 +105,18 @@ model Department {
   leaderMemberId String?
   activities     String[]
   image          String?
-  archived       Boolean @default(false)
+  archived       Boolean                @default(false)
   memberships    DepartmentMembership[] @relation("DepartmentMemberships")
-  leader         DepartmentMembership? @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
+  leader         DepartmentMembership?  @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
 
   @@map("departments")
 }
 
 model DepartmentMembership {
-  departmentId String
-  memberId     String
-  department   Department @relation("DepartmentMemberships", fields: [departmentId], references: [id], onDelete: Cascade)
-  member       Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  departmentId   String
+  memberId       String
+  department     Department   @relation("DepartmentMemberships", fields: [departmentId], references: [id], onDelete: Cascade)
+  member         Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
   ledDepartments Department[] @relation("DepartmentLeader")
 
   @@id([departmentId, memberId])

@@ -40,6 +40,7 @@ import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
 import { MessagingModule } from './messaging/messaging.module';
 import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
+import { GroupsModule } from './groups/groups.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
 
@@ -62,6 +63,7 @@ import { DepartmentsService } from './departments/departments.service';
     LoggingModule,
     DatabaseModule,
     AuditModule,
+    GroupsModule,
   ],
   controllers: [AppController, AuthController, DepartmentsController],
   providers: [
