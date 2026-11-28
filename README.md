@@ -539,6 +539,51 @@ anonymous. Only pending items can be reviewed; an unknown ID returns 404 and
 an already-reviewed item returns 409. The seed creates the moderation scope
 but does not grant it.
 
+## Recognition and feedback
+
+Visitors and signed-in users can submit recognition and feedback without
+authentication. Both accept `content` (nonblank, up to 5000 characters) and
+`anonymous` (boolean). Named submissions must supply a nonblank `authorName`
+(up to 120 characters); anonymous submissions must omit it. Names are
+self-declared and are not verified. No submitter account, email, or other
+contact information is stored. Content itself can identify its author, so
+avoid identifying details when anonymity is desired.
+
+`GET /recognitions/recipients?q=...&offset=0&limit=20` searches active, verified,
+unsuspended registered members by first or last name. The trimmed search term
+must be 2–120 characters and cannot contain SQL wildcard characters `%`, `_`,
+or `\`. Results are `{ items: [{ id, firstName, lastName }], nextOffset }`;
+IDs are member profile IDs. `GET /groups` lists available groups.
+
+`POST /recognitions` additionally requires `recipientType` (`MEMBER` or
+`GROUP`) and `recipientId` (a member or unarchived group UUID). It immediately
+publishes the recognition and returns its public representation: `{ id,
+content, authorName, recipient: { type, id, name }, createdAt }`. Recipient
+names are snapshots taken at submission. `GET /recognitions` returns the same
+representations as `{ items, nextOffset }`, newest first, and
+`GET /recognitions/:id` retrieves one. Anonymous `authorName` is null.
+Recognition content is public; do not include private information. Eligible
+active, verified, unsuspended recipients receive an in-app `RECOGNITION`
+notification unless they muted that type. For groups, this applies to each
+current group member, not pending membership requests.
+
+`POST /feedback` returns 202 with `data: null`; feedback is never included in
+public recognition responses. `GET /feedback` returns `{ items, nextOffset }`
+with `id`, `content`, `authorName`, and `createdAt` for active, verified,
+unsuspended admins with an assigned permission profile containing
+`feedback:read`. An integrated super-admin identity is also authorized.
+The response is marked `Cache-Control: no-store`. The migration and seed
+create the scope without granting it. As with counselling, a database operator
+must initially grant it to a designated profile; restrict delegation and
+protect database access, backups, and retention.
+
+Pagination defaults to offset 0 and limit 20, with a maximum limit of 100.
+Public recognition and feedback endpoints are limited to five requests per IP
+per minute per route, including invalid requests. This limit is process-local:
+configure shared rate limiting and trusted proxies in production. Public
+recognitions are not moderated; deploy appropriate abuse controls before
+exposing them publicly.
+
 ## Events and announcements
 
 `GET /events`, `GET /events/:id`, and `GET /announcements` are public and

@@ -6,6 +6,7 @@ export interface AuthenticatedUser {
   isActive: boolean;
   emailVerified: boolean;
   tokenVersion: number;
+  isSuperAdmin?: boolean;
   role: { name: string; scopes: { name: string }[] };
   permissionProfile?: { scopes: { name: string }[] } | null;
   member: { firstName: string; lastName: string } | null;
@@ -25,11 +26,16 @@ export interface RefreshRequest extends RequestWithUser {
 }
 
 export const COUNSELLING_READ_SCOPE = 'counselling:read';
+export const FEEDBACK_READ_SCOPE = 'feedback:read';
 
 export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
   return user.role.name === 'admin' && user.permissionProfile
     ? user.permissionProfile.scopes
-    : user.role.scopes.filter((scope) => scope.name !== COUNSELLING_READ_SCOPE);
+    : user.role.scopes.filter(
+        (scope) =>
+          scope.name !== COUNSELLING_READ_SCOPE &&
+          scope.name !== FEEDBACK_READ_SCOPE,
+      );
 }
 
 export function presentUser(user: AuthenticatedUser) {

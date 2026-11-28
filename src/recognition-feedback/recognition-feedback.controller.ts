@@ -1,0 +1,142 @@
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Header,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
+import {
+  FEEDBACK_READ_SCOPE,
+  type RequestWithUser,
+} from '../auth/authenticated-request';
+import { IsPublic } from '../common/decorators/is-public.decorator';
+import { array, object, simpleMember } from '../common/swagger-models';
+import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
+import {
+  ListRecognitionFeedbackDto,
+  RecipientQueryDto,
+  SubmitFeedbackDto,
+  SubmitRecognitionDto,
+} from './recognition-feedback.dto';
+import { RecognitionFeedbackService } from './recognition-feedback.service';
+
+const id = { type: 'string', format: 'uuid' } as const;
+const text = { type: 'string' } as const;
+const authorName = { type: 'string', nullable: true } as const;
+const createdAt = { type: 'string', format: 'date-time' } as const;
+const nextOffset = { type: 'integer', nullable: true } as const;
+const recognition = object({
+  id,
+  content: text,
+  authorName,
+  recipient: object({
+    type: { type: 'string', enum: ['MEMBER', 'GROUP'] },
+    id,
+    name: text,
+  }),
+  createdAt,
+});
+const feedback = object({ id, content: text, authorName, createdAt });
+
+@ApiTags('Recognition')
+@Controller('recognitions')
+export class RecognitionFeedbackController {
+  constructor(
+    @Inject(RecognitionFeedbackService)
+    private readonly service: RecognitionFeedbackService,
+  ) {}
+
+  @Get('recipients')
+  @IsPublic()
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({ summary: 'Search active registered recipients by name' })
+  @ApiEnvelope(200, object({ items: array(simpleMember), nextOffset }))
+  @ApiErrors(400, 429)
+  recipients(@Query() query: RecipientQueryDto) {
+    return this.service.recipients(query);
+  }
+
+  @Get()
+  @IsPublic()
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({ summary: 'List public recognitions' })
+  @ApiEnvelope(200, object({ items: array(recognition), nextOffset }))
+  @ApiErrors(400, 429)
+  list(@Query() query: ListRecognitionFeedbackDto) {
+    return this.service.listRecognitions(query);
+  }
+
+  @Get(':id')
+  @IsPublic()
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({ summary: 'Get a public recognition' })
+  @ApiEnvelope(200, recognition)
+  @ApiErrors(400, 404, 429)
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.getRecognition(id);
+  }
+
+  @Post()
+  @IsPublic()
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({ summary: 'Recognize a registered member or group' })
+  @ApiEnvelope(201, recognition)
+  @ApiErrors(400, 404, 429, 500)
+  submit(@Body() dto: SubmitRecognitionDto) {
+    return this.service.submitRecognition(dto);
+  }
+}
+
+@ApiTags('Feedback')
+@Controller('feedback')
+export class FeedbackController {
+  constructor(
+    @Inject(RecognitionFeedbackService)
+    private readonly service: RecognitionFeedbackService,
+  ) {}
+
+  @Post()
+  @IsPublic()
+  @UseGuards(ThrottlerGuard)
+  @HttpCode(202)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Submit private feedback' })
+  @ApiEnvelope(202, nullData)
+  @ApiErrors(400, 429, 500)
+  submit(@Body() dto: SubmitFeedbackDto) {
+    return this.service.submitFeedback(dto);
+  }
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'List private feedback',
+    description: 'Requires an admin permission profile with feedback:read.',
+  })
+  @ApiEnvelope(200, object({ items: array(feedback), nextOffset }))
+  @ApiErrors(400, 401, 403, 500)
+  list(
+    @Req() request: RequestWithUser,
+    @Query() query: ListRecognitionFeedbackDto,
+  ) {
+    if (
+      request.user.role.name !== 'admin' ||
+      (!request.user.isSuperAdmin &&
+        !request.user.permissionProfile?.scopes.some(
+          (scope) => scope.name === FEEDBACK_READ_SCOPE,
+        ))
+    )
+      throw new ForbiddenException();
+    return this.service.listFeedback(query);
+  }
+}
