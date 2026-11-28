@@ -15,6 +15,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   COUNSELLING_READ_SCOPE,
+  hasScope,
   type RequestWithUser,
 } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
@@ -57,7 +58,7 @@ export class CounsellingController {
   @ApiOperation({
     summary: 'List counselling requests',
     description:
-      'Requires an explicitly assigned admin permission profile with counselling:read.',
+      'Requires the super admin or an admin with counselling:read in an explicitly assigned permission profile.',
   })
   @ApiEnvelope(
     200,
@@ -73,9 +74,7 @@ export class CounsellingController {
   ) {
     if (
       request.user.role.name !== 'admin' ||
-      !request.user.permissionProfile?.scopes.some(
-        (scope) => scope.name === COUNSELLING_READ_SCOPE,
-      )
+      !hasScope(request.user, COUNSELLING_READ_SCOPE)
     ) {
       throw new ForbiddenException();
     }

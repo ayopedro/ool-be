@@ -97,6 +97,9 @@ describe('recognition and feedback (e2e)', () => {
     findRecognitions.mockResolvedValue([]);
     const prisma = {
       user: { findUnique: findUser, findMany: eligibleUsers },
+      scope: {
+        findMany: vi.fn().mockResolvedValue([{ name: 'feedback:read' }]),
+      },
       member: { findMany: findMembers, findFirst: findRecipient },
       group: { findFirst: findGroup },
       groupMember: { findMany: findGroupMembers },

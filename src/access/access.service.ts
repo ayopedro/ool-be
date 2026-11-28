@@ -10,6 +10,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   effectiveScopes,
+  hasScope,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
 import type { AssignRoleDto, PermissionProfileDto } from './access.dto';
@@ -20,6 +21,7 @@ const userSelection = {
   isActive: true,
   emailVerified: true,
   tokenVersion: true,
+  isSuperAdmin: true,
   permissionProfileId: true,
   role: { select: { name: true, scopes: { select: { name: true } } } },
   permissionProfile: { select: { scopes: { select: { name: true } } } },
@@ -55,6 +57,7 @@ export class AccessService {
       where: { id },
       select: {
         id: true,
+        isSuperAdmin: true,
         role: { select: { name: true } },
         permissionProfile: { select: { id: true, name: true } },
       },
@@ -63,6 +66,7 @@ export class AccessService {
     return {
       id: user.id,
       role: user.role.name,
+      isSuperAdmin: user.isSuperAdmin,
       permissionProfile: user.permissionProfile,
     };
   }
@@ -96,7 +100,7 @@ export class AccessService {
       !user?.isActive ||
       !user.emailVerified ||
       user.role.name !== 'admin' ||
-      !effectiveScopes(user).some((scope) => scope.name === 'access:manage')
+      !hasScope(user, 'access:manage')
     )
       throw new ForbiddenException();
     return user;
@@ -106,10 +110,7 @@ export class AccessService {
     manager: AuthenticatedUser,
     scopes: { name: string }[],
   ) {
-    const allowed = new Set(
-      effectiveScopes(manager).map((scope) => scope.name),
-    );
-    if (scopes.some((scope) => !allowed.has(scope.name)))
+    if (scopes.some((scope) => !hasScope(manager, scope.name)))
       throw new ForbiddenException();
   }
 
@@ -194,7 +195,14 @@ export class AccessService {
       if (!target) throw new NotFoundException('User not found');
       if (!['admin', 'member'].includes(target.role.name))
         throw new ConflictException('Unsupported user role');
-      this.assertCanManage(manager, effectiveScopes(target));
+      if (target.isSuperAdmin && dto.role !== 'admin')
+        throw new ForbiddenException('Cannot demote the super admin');
+      this.assertCanManage(
+        manager,
+        target.isSuperAdmin
+          ? (target.permissionProfile?.scopes ?? [])
+          : effectiveScopes(target),
+      );
       const role = await tx.role.findUnique({
         where: { name: dto.role },
         select: { id: true, scopes: { select: { name: true } } },
@@ -238,6 +246,7 @@ export class AccessService {
         data: { roleId: role.id, permissionProfileId: profileId },
         select: {
           id: true,
+          isSuperAdmin: true,
           role: { select: { name: true } },
           permissionProfile: { select: { id: true, name: true } },
         },
@@ -245,6 +254,7 @@ export class AccessService {
       return {
         id: user.id,
         role: user.role.name,
+        isSuperAdmin: user.isSuperAdmin,
         permissionProfile: user.permissionProfile,
       };
     });

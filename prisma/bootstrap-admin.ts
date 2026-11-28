@@ -13,6 +13,7 @@ import {
   PASSWORD_HASH_OPTIONS,
   PASSWORD_STRENGTH_OPTIONS,
 } from '../src/auth/auth.constants';
+import { createBootstrapAdmin } from './super-admin';
 
 async function bootstrap() {
   const email = env.require('BOOTSTRAP_ADMIN_EMAIL').trim().toLowerCase();
@@ -43,39 +44,7 @@ async function bootstrap() {
   });
   try {
     const passwordHash = await argon2.hash(password, PASSWORD_HASH_OPTIONS);
-    await prisma.$transaction(
-      async (tx) => {
-        const existingAdmin = await tx.user.findFirst({
-          where: { role: { name: 'admin' } },
-          select: { id: true },
-        });
-        if (existingAdmin) throw new Error('An admin user already exists');
-
-        const role = await tx.role.upsert({
-          where: { name: 'admin' },
-          update: {},
-          create: { name: 'admin' },
-        });
-        const scopeIds = [];
-        for (const name of scopes) {
-          const scope = await tx.scope.upsert({
-            where: { name },
-            update: {},
-            create: { name },
-            select: { id: true },
-          });
-          scopeIds.push({ id: scope.id });
-        }
-        await tx.role.update({
-          where: { id: role.id },
-          data: { scopes: { set: scopeIds } },
-        });
-        await tx.user.create({
-          data: { email, passwordHash, roleId: role.id },
-        });
-      },
-      { isolationLevel: 'Serializable' },
-    );
+    await createBootstrapAdmin(prisma, email, passwordHash, scopes);
     console.log('Admin created.');
   } finally {
     await prisma.$disconnect();

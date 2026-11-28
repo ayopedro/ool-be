@@ -17,6 +17,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   FEEDBACK_READ_SCOPE,
+  hasScope,
   type RequestWithUser,
 } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
@@ -121,7 +122,8 @@ export class FeedbackController {
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'List private feedback',
-    description: 'Requires an admin permission profile with feedback:read.',
+    description:
+      'Requires the super admin or an admin with feedback:read in an assigned permission profile.',
   })
   @ApiEnvelope(200, object({ items: array(feedback), nextOffset }))
   @ApiErrors(400, 401, 403, 500)
@@ -131,10 +133,7 @@ export class FeedbackController {
   ) {
     if (
       request.user.role.name !== 'admin' ||
-      (!request.user.isSuperAdmin &&
-        !request.user.permissionProfile?.scopes.some(
-          (scope) => scope.name === FEEDBACK_READ_SCOPE,
-        ))
+      !hasScope(request.user, FEEDBACK_READ_SCOPE)
     )
       throw new ForbiddenException();
     return this.service.listFeedback(query);

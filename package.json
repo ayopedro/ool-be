@@ -26,6 +26,7 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:bootstrap-admin": "tsx prisma/bootstrap-admin.ts",
+    "db:confirm-bootstrap-admin": "tsx prisma/confirm-bootstrap-admin.ts",
     "lint": "oxlint src/ test/",
     "test": "vitest run",
     "test:swagger": "npm run build && node test/swagger-document.cjs",

@@ -64,6 +64,14 @@ describe('counselling requests (e2e)', () => {
       .overrideProvider(PrismaService)
       .useValue({
         user: { findUnique: findUser },
+        scope: {
+          findMany: vi
+            .fn()
+            .mockResolvedValue([
+              { name: 'events:write' },
+              { name: 'counselling:read' },
+            ]),
+        },
         counsellingRequest: { create, findMany },
       })
       .overrideProvider(AuthEmailProcessor)
@@ -172,6 +180,7 @@ describe('counselling requests (e2e)', () => {
       ...user,
       permissionProfile: { scopes: [{ name: 'counselling:read' }] },
     });
+
     const me = await request(app.getHttpServer())
       .get('/auth/me')
       .set('Authorization', bearer)
@@ -210,6 +219,31 @@ describe('counselling requests (e2e)', () => {
       .get('/counselling/requests?limit=101')
       .set('Authorization', bearer)
       .expect(400);
+  });
+
+  it('grants the super admin counselling access without a profile', async () => {
+    findUser.mockResolvedValue({ ...user, isSuperAdmin: true });
+    const me = await request(app.getHttpServer())
+      .get('/auth/me')
+      .set('Authorization', bearer)
+      .expect(200);
+    expect(me.body.data).toMatchObject({
+      isSuperAdmin: true,
+      scopes: ['events:write', 'counselling:read'],
+    });
+    await request(app.getHttpServer())
+      .get('/counselling/requests')
+      .set('Authorization', bearer)
+      .expect(200);
+    findUser.mockResolvedValue({
+      ...user,
+      isSuperAdmin: true,
+      permissionProfile: { scopes: [{ name: 'counselling:read' }] },
+    });
+    await request(app.getHttpServer())
+      .get('/counselling/requests')
+      .set('Authorization', bearer)
+      .expect(200);
   });
 
   it('does not log submitted content when persistence fails', async () => {

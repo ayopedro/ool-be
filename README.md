@@ -111,7 +111,7 @@ token version, and loads current permissions. Tokens issued before the token
 version claim was introduced are invalid.
 On protected routes, `RequestWithUser` provides a typed `request.user` with the
 database user, role and permission profile; it does not contain the password
-hash. Use `effectiveScopes(user)` for programmatic permission checks.
+hash. Use `hasScope(user, name)` for programmatic permission checks.
 `@OptionalAuth()` permits anonymous access but validates an access token if an
 Authorization header is supplied.
 
@@ -123,6 +123,9 @@ Admins can have a named permission profile. Its scopes replace the shared admin
 role scopes; an existing admin without a profile retains the shared role scopes.
 Member permissions continue to come from the member role. Profiles do not
 automatically protect product features: those features must enforce their scopes.
+The sole super admin retains the `admin` role and automatically has every
+current and future scope, including `counselling:read`. Scope checks in code should use
+`hasScope(user, name)` to include future scopes.
 
 Access management endpoints require the `admin` role plus `access:read` for
 reads or `access:manage` for changes. Provision these and product scopes
@@ -144,6 +147,14 @@ on a profile or user they change. They cannot change their own assignment or
 edit their own profile; the last admin and last active, verified admin cannot be
 demoted. Writes use serializable transactions and may return a conflict on
 concurrent changes; retry such requests.
+No API assigns super-admin status, and the super admin cannot be demoted.
+An authorized manager can change the super admin's permission profile, subject
+to the same scope checks and the prohibition on changing their own assignment.
+Auth and access-user responses include `isSuperAdmin`; auth responses list
+currently registered effective scope names and always include `counselling:read`
+for the super admin. Frontends should use this flag for
+super-admin UI, rather than assuming an exhaustive scope list covers future
+permissions.
 
 ## Counselling requests
 
@@ -157,22 +168,21 @@ process; configure shared rate limiting and trusted proxies in production.
 `GET /counselling/requests?offset=0&limit=20` lists requests newest first in
 `data.items`, with `data.nextOffset` set to the next offset or null. The limit
 is 1–100. Each item contains `id`, `email`, `name`, `message`, and `createdAt`.
-Reads require an active, verified, unsuspended admin with an explicitly assigned
-permission profile containing `counselling:read`. A role grant alone never
-grants or advertises this capability; ordinary admins do not have access.
+Reads require an active, verified, unsuspended super admin, or an admin with an
+explicitly assigned permission profile containing `counselling:read`. For other
+admins a shared role grant alone never grants or advertises this capability.
 Responses are marked `Cache-Control: no-store`.
 
-Run the seed to create the `counselling:read` scope without granting it. An
-authorized database operator must initially add it to a designated staff
-member's assigned permission profile using the `_PermissionProfileToScope`
-table (`A` is the profile ID, `B` is the scope ID). Give it only to profiles
-whose every assignee is authorized to see requests. Subsequently, an admin
+Run the seed to create the `counselling:read` scope. The super admin can delegate
+it through access management to designated staff profiles; an ordinary admin
 with both `access:manage` and `counselling:read` in their own assigned profile
-can delegate it through access management, subject to its existing checks.
+can also delegate it, subject to the existing checks. Give it only to profiles
+whose every assignee is authorized to see requests.
 Access managers with the capability can change assignments, so restrict those
 managers accordingly. Database operators and infrastructure administrators may
 also have access; configure appropriate storage, backup, retention, and
-operational controls.
+operational controls. The super admin cannot edit their own profile or change
+their own assignment, but their access does not depend on a profile.
 
 Token issuance and refresh-token sessions use the following endpoints.
 
@@ -197,8 +207,8 @@ Token issuance and refresh-token sessions use the following endpoints.
   Password changes and resets invalidate all existing access and refresh tokens.
 
 - `POST /auth/login` accepts `{ "email": "...", "password": "..." }` and returns
-  access and refresh tokens plus `user` (`id`, `email`, `role`, `scopes`, and
-  nullable `profile` containing `firstName` and `lastName`)
+  access and refresh tokens plus `user` (`id`, `email`, `role`, `isSuperAdmin`,
+  `scopes`, and nullable `profile` containing `firstName` and `lastName`)
   in `data`. Passwords are verified with Argon2id.
 - `POST /auth/refresh` accepts the refresh token as a Bearer token and returns
   a new token pair. Each refresh token can be used once; rotation renews its
@@ -465,8 +475,19 @@ To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
 `BOOTSTRAP_ADMIN_PASSWORD` (subject to the new-password requirements), and
 `BOOTSTRAP_ADMIN_SCOPES` (comma-separated), then run
 `npm run db:bootstrap-admin`. It creates missing scopes and grants exactly the
-listed scopes to the admin role. It refuses to run if an admin user exists.
+listed scopes to the admin role. It creates the sole super admin and refuses to
+run if an admin user exists. Super-admin privileges do not depend on that list.
 Supply the password securely and remove it from the environment afterward.
+
+For an existing installation, the migration preserves all current access and
+does not select a super admin. The database does not record which account was
+originally bootstrapped; an operator must independently verify that identity.
+After applying migrations, set `BOOTSTRAP_ADMIN_EMAIL` to that account and
+`CONFIRM_ORIGINAL_BOOTSTRAP_ADMIN` to the same email, then run
+`npm run db:confirm-bootstrap-admin` once. The account must already be an active,
+verified, unsuspended admin. This records an audit event and does not change
+its profile. The command refuses to replace an existing super admin; the
+database enforces that at most one exists, including concurrent attempts.
 
 ## Member directory
 
@@ -570,12 +591,12 @@ current group member, not pending membership requests.
 `POST /feedback` returns 202 with `data: null`; feedback is never included in
 public recognition responses. `GET /feedback` returns `{ items, nextOffset }`
 with `id`, `content`, `authorName`, and `createdAt` for active, verified,
-unsuspended admins with an assigned permission profile containing
-`feedback:read`. An integrated super-admin identity is also authorized.
+unsuspended super admin, or an admin with an assigned permission profile
+containing `feedback:read`.
 The response is marked `Cache-Control: no-store`. The migration and seed
-create the scope without granting it. As with counselling, a database operator
-must initially grant it to a designated profile; restrict delegation and
-protect database access, backups, and retention.
+create the scope without granting it to ordinary admins. The super admin can
+delegate it through access management to designated staff profiles. Restrict
+delegation and protect database access, backups, and retention.
 
 Pagination defaults to offset 0 and limit 20, with a maximum limit of 100.
 Public recognition and feedback endpoints are limited to five requests per IP
