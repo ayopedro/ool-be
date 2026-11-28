@@ -16,11 +16,20 @@ async function seed() {
     });
   }
   for (const name of [
+    'access:read',
+    'access:manage',
+    'audit:read',
     'departments:view',
     'departments:create',
     'departments:edit',
     'departments:archive',
     'departments:manage-members',
+    'member:read',
+    'member:edit',
+    'member:manage',
+    'groups:write',
+    'groups:members:read',
+    'groups:members:write',
     'events:write',
     'announcements:write',
     'manuals:manage',
