@@ -17,6 +17,7 @@ import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
+import { array, manualLesson, manualYear } from '../common/swagger-models';
 import type { ManualType } from '../generated/prisma/client';
 import {
   CreateManualLessonDto,
@@ -32,6 +33,7 @@ export abstract class ManualController {
   ) {}
 
   @Get('years')
+  @ApiEnvelope(200, array(manualYear))
   @ApiOperation({ summary: 'List manual years' })
   @IsPublic()
   years() {
@@ -39,6 +41,8 @@ export abstract class ManualController {
   }
 
   @Get('lessons')
+  @ApiEnvelope(200, array(manualLesson))
+  @ApiErrors(400)
   @ApiOperation({ summary: 'List manual lessons' })
   @IsPublic()
   list(@Query() query: ManualLessonQueryDto) {
@@ -46,6 +50,8 @@ export abstract class ManualController {
   }
 
   @Post('lessons')
+  @ApiEnvelope(201, manualLesson)
+  @ApiErrors(400)
   @ApiOperation({
     summary: 'Create a manual lesson',
     description: 'Requires the admin role.',
@@ -57,6 +63,8 @@ export abstract class ManualController {
   }
 
   @Patch('lessons/:id')
+  @ApiEnvelope(200, manualLesson)
+  @ApiErrors(400, 404)
   @ApiOperation({
     summary: 'Update a manual lesson',
     description: 'Requires the admin role.',

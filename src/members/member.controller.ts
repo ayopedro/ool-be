@@ -10,6 +10,14 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Scopes } from '../common/decorators/scopes.decorator';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import {
+  adminMember,
+  member,
+  memberOverview,
+  memberPage,
+  ownMember,
+} from '../common/swagger-models';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import {
   AdminMemberQueryDto,
@@ -30,6 +38,8 @@ export class MemberController {
   constructor(private readonly members: MemberService) {}
 
   @Get()
+  @ApiEnvelope(200, memberPage(member))
+  @ApiErrors(400, 403)
   @ApiOperation({
     summary: 'List active members',
     description: 'Requires the member or admin role.',
@@ -41,18 +51,24 @@ export class MemberController {
   }
 
   @Get('me')
+  @ApiEnvelope(200, ownMember)
+  @ApiErrors(404)
   @ApiOperation({ summary: 'Get the current member profile' })
   own(@Req() request: RequestWithUser) {
     return this.members.own(request.user.id);
   }
 
   @Patch('me')
+  @ApiEnvelope(200, ownMember)
+  @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Update the current member profile' })
   updateOwn(@Req() request: RequestWithUser, @Body() dto: UpdateOwnMemberDto) {
     return this.members.updateOwn(request.user.id, dto);
   }
 
   @Get('admin')
+  @ApiEnvelope(200, memberPage(adminMember))
+  @ApiErrors(400)
   @ApiOperation({
     summary: 'List members for administration',
     description: 'Requires the admin role.',
@@ -67,6 +83,7 @@ export class MemberController {
   }
 
   @Get('admin/overview')
+  @ApiEnvelope(200, memberOverview)
   @ApiOperation({
     summary: 'Get member statistics',
     description: 'Requires the admin role.',
@@ -78,6 +95,8 @@ export class MemberController {
   }
 
   @Patch('admin/:id')
+  @ApiEnvelope(200, adminMember)
+  @ApiErrors(400, 404)
   @ApiOperation({
     summary: 'Update a member profile',
     description: 'Requires the admin role.',
@@ -93,6 +112,8 @@ export class MemberController {
   }
 
   @Patch('admin/:id/suspension')
+  @ApiEnvelope(200, adminMember)
+  @ApiErrors(400, 404)
   @ApiOperation({
     summary: 'Change member suspension',
     description: 'Requires the admin role.',

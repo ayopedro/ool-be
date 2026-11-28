@@ -17,6 +17,7 @@ export class PermissionProfileDto {
   @MaxLength(100)
   name: string;
 
+  @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(500)

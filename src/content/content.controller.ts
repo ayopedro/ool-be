@@ -17,6 +17,13 @@ import {
 } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import {
+  announcement,
+  array,
+  createdEvent,
+  event,
+} from '../common/swagger-models';
 import {
   CreateAnnouncementDto,
   CreateEventRequestDto,
@@ -36,6 +43,7 @@ export class ContentController {
   ) {}
 
   @Get('events')
+  @ApiEnvelope(200, array(event))
   @ApiTags('Events')
   @ApiOperation({ summary: 'List events' })
   @IsPublic()
@@ -44,6 +52,8 @@ export class ContentController {
   }
 
   @Get('events/:id')
+  @ApiEnvelope(200, event)
+  @ApiErrors(400, 404)
   @ApiTags('Events')
   @ApiOperation({ summary: 'Get an event' })
   @IsPublic()
@@ -52,11 +62,13 @@ export class ContentController {
   }
 
   @Post('events')
+  @ApiEnvelope(201, createdEvent)
+  @ApiErrors(400)
   @ApiTags('Events')
   @ApiOperation({
     summary: 'Create an event',
     description:
-      'Requires the admin role. Creating an announcement also requires announcements:write.',
+      'Requires the admin role. Creating an announcement also requires announcements:write. startsAt and startTimezone must be set or cleared together and match the event date and timezone offset.',
   })
   @Scopes('events:write')
   createEvent(@Req() req: RequestWithUser, @Body() dto: CreateEventRequestDto) {
@@ -71,10 +83,13 @@ export class ContentController {
   }
 
   @Patch('events/:id')
+  @ApiEnvelope(200, event)
+  @ApiErrors(400, 404)
   @ApiTags('Events')
   @ApiOperation({
     summary: 'Update an event',
-    description: 'Requires the admin role.',
+    description:
+      'Requires the admin role. Update startsAt and startTimezone together; they must match the event date and timezone offset.',
   })
   @Scopes('events:write')
   updateEvent(
@@ -87,6 +102,7 @@ export class ContentController {
   }
 
   @Get('announcements')
+  @ApiEnvelope(200, array(announcement))
   @ApiTags('Announcements')
   @ApiOperation({ summary: 'List published announcements' })
   @IsPublic()
@@ -95,6 +111,7 @@ export class ContentController {
   }
 
   @Get('announcements/drafts')
+  @ApiEnvelope(200, array(announcement))
   @ApiTags('Announcements')
   @ApiOperation({
     summary: 'List announcement drafts',
@@ -107,6 +124,8 @@ export class ContentController {
   }
 
   @Post('announcements')
+  @ApiEnvelope(201, announcement)
+  @ApiErrors(400)
   @ApiTags('Announcements')
   @ApiOperation({
     summary: 'Create an announcement draft',
@@ -122,6 +141,8 @@ export class ContentController {
   }
 
   @Patch('announcements/:id')
+  @ApiEnvelope(200, announcement)
+  @ApiErrors(400, 404, 409)
   @ApiTags('Announcements')
   @ApiOperation({
     summary: 'Update an announcement draft',
@@ -138,6 +159,8 @@ export class ContentController {
   }
 
   @Post('announcements/:id/publish')
+  @ApiEnvelope(201, announcement)
+  @ApiErrors(400, 404, 409)
   @ApiTags('Announcements')
   @ApiOperation({
     summary: 'Publish an announcement',

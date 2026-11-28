@@ -15,6 +15,13 @@ import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
+import {
+  array,
+  group,
+  groupMember,
+  groupMemberRequest,
+  groupRequest,
+} from '../common/swagger-models';
 import { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 import { GroupsService } from './groups.service';
 
@@ -24,6 +31,7 @@ export class GroupsController {
   constructor(@Inject(GroupsService) private readonly groups: GroupsService) {}
 
   @Get()
+  @ApiEnvelope(200, array(group))
   @ApiOperation({ summary: 'List groups' })
   @IsPublic()
   list() {
@@ -31,18 +39,22 @@ export class GroupsController {
   }
 
   @Get('mine')
+  @ApiEnvelope(200, array(group))
   @ApiOperation({ summary: 'List my groups' })
   mine(@Req() req: RequestWithUser) {
     return this.groups.mine(req.user.id);
   }
 
   @Get('my-requests')
+  @ApiEnvelope(200, array(groupRequest))
   @ApiOperation({ summary: 'List my group join requests' })
   mineRequests(@Req() req: RequestWithUser) {
     return this.groups.mineRequests(req.user.id);
   }
 
   @Get(':id')
+  @ApiEnvelope(200, group)
+  @ApiErrors(404)
   @ApiOperation({ summary: 'Get a group' })
   @IsPublic()
   get(@Param('id') id: string) {
@@ -50,6 +62,8 @@ export class GroupsController {
   }
 
   @Post()
+  @ApiEnvelope(201, group)
+  @ApiErrors(400)
   @ApiOperation({ summary: 'Create a group' })
   @Scopes('groups:write')
   create(@Body() body: CreateGroupDto) {
@@ -57,6 +71,8 @@ export class GroupsController {
   }
 
   @Patch(':id')
+  @ApiEnvelope(200, group)
+  @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Update a group' })
   @Scopes('groups:write')
   update(@Param('id') id: string, @Body() body: UpdateGroupDto) {
@@ -73,9 +89,11 @@ export class GroupsController {
   }
 
   @Get(':id/members')
+  @ApiEnvelope(200, array(groupMember))
+  @ApiErrors(403, 404)
   @ApiOperation({
     summary: 'List group members',
-    description: 'Requires group membership or the appropriate scope.',
+    description: 'Requires group membership or the groups:members:read scope.',
   })
   members(@Param('id') id: string, @Req() req: RequestWithUser) {
     return this.groups.members(id, req.user);
@@ -120,6 +138,8 @@ export class GroupsController {
   }
 
   @Get(':id/requests')
+  @ApiEnvelope(200, array(groupMemberRequest))
+  @ApiErrors(404)
   @ApiOperation({ summary: 'List group join requests' })
   @Scopes('groups:members:write')
   requests(@Param('id') id: string) {

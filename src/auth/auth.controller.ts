@@ -63,11 +63,14 @@ const sessionSchema = {
   required: [...tokenSchema.required, 'user'],
   properties: { ...tokenProperties, user: userSchema },
 };
-const continuationSchema = {
+const continuationTokenSchema = {
   type: 'object' as const,
-  nullable: true,
   required: ['token'],
   properties: { token: { type: 'string' as const } },
+};
+const optionalContinuationSchema = {
+  ...continuationTokenSchema,
+  nullable: true,
 };
 
 @ApiTags('Authentication')
@@ -114,7 +117,7 @@ export class AuthController {
 
   @Post('email-verification/confirm')
   @ApiOperation({ summary: 'Confirm an email verification code' })
-  @ApiEnvelope(200, continuationSchema)
+  @ApiEnvelope(200, optionalContinuationSchema)
   @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
@@ -136,7 +139,7 @@ export class AuthController {
 
   @Post('password/verify')
   @ApiOperation({ summary: 'Verify a password reset code' })
-  @ApiEnvelope(200, continuationSchema)
+  @ApiEnvelope(200, continuationTokenSchema)
   @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()

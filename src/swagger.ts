@@ -1,4 +1,5 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ParseUUIDPipe } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AUTH_STRATEGY_KEY } from './common/decorators/auth-strategy.decorator';
@@ -40,7 +41,11 @@ export function createSwaggerDocument(app: INestApplication) {
   const scanner = new MetadataScanner();
   const policies = new Map<
     string,
-    { security: Record<string, string[]>[]; scopes?: string[] }
+    {
+      security: Record<string, string[]>[];
+      scopes?: string[];
+      uuidParams: string[];
+    }
   >();
 
   for (const module of app.get(ModulesContainer).values()) {
@@ -66,6 +71,16 @@ export function createSwaggerDocument(app: INestApplication) {
           strategy === AUTH_TOKEN_TYPE.REFRESH
             ? 'refresh-token'
             : 'access-token';
+        const args: Record<string, { data?: unknown; pipes?: unknown[] }> =
+          Reflect.getMetadata(ROUTE_ARGS_METADATA, controller, method) ?? {};
+        const uuidParams = Object.values(args)
+          .filter((arg) =>
+            arg.pipes?.some(
+              (pipe) => pipe === ParseUUIDPipe || pipe instanceof ParseUUIDPipe,
+            ),
+          )
+          .map((arg) => arg.data)
+          .filter((name): name is string => typeof name === 'string');
         policies.set(`${controller.name}_${method}`, {
           security: optional
             ? [{ [scheme]: [] }, {}]
@@ -73,6 +88,7 @@ export function createSwaggerDocument(app: INestApplication) {
               ? []
               : [{ [scheme]: [] }],
           scopes: reflector.getAllAndOverride<string[]>(SCOPES_KEY, targets),
+          uuidParams,
         });
       }
     }
@@ -86,6 +102,15 @@ export function createSwaggerDocument(app: INestApplication) {
         : undefined;
       if (!operation || !policy) continue;
       operation.security = policy.security;
+      for (const parameter of operation.parameters ?? []) {
+        if (
+          !('$ref' in parameter) &&
+          parameter.in === 'path' &&
+          policy.uuidParams.includes(parameter.name)
+        ) {
+          parameter.schema = { type: 'string', format: 'uuid' };
+        }
+      }
       if (policy.scopes?.length) {
         const scopeDescription = `Requires at least one scope: ${policy.scopes.join(', ')}. Additional authorization rules may apply.`;
         operation.description = [operation.description, scopeDescription]

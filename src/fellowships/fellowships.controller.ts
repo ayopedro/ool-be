@@ -23,6 +23,17 @@ import {
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
+  approvedFellowshipMembership,
+  array,
+  fellowshipLocation,
+  fellowshipMemberRequest,
+  fellowshipMembership,
+  fellowshipPost,
+  fellowshipPostWithReplies,
+  fellowshipRequest,
+  page,
+} from '../common/swagger-models';
+import {
   CreateFellowshipDto,
   CreateFellowshipPostDto,
   FellowshipDirectoryQueryDto,
@@ -77,7 +88,7 @@ const fellowshipSchema = {
     currentUserMembershipState: {
       type: 'string' as const,
       nullable: true,
-      enum: ['NONE', 'PENDING', 'MEMBER', 'LEADER'],
+      enum: ['NONE', 'PENDING', 'MEMBER', 'LEADER', null],
     },
   },
 };
@@ -116,24 +127,30 @@ export class FellowshipsController {
   }
 
   @Get('mine')
+  @ApiEnvelope(200, array(fellowshipSchema))
   @ApiOperation({ summary: 'List my fellowships' })
   mine(@Req() request: RequestWithUser) {
     return this.fellowships.mine(request.user.id);
   }
 
   @Get('my-requests')
+  @ApiEnvelope(200, array(fellowshipRequest))
   @ApiOperation({ summary: 'List my fellowship membership requests' })
   myRequests(@Req() request: RequestWithUser) {
     return this.fellowships.myRequests(request.user.id);
   }
 
   @Post()
+  @ApiEnvelope(201, fellowshipSchema)
+  @ApiErrors(400, 403)
   @ApiOperation({ summary: 'Create a fellowship' })
   create(@Body() dto: CreateFellowshipDto, @Req() request: RequestWithUser) {
     return this.fellowships.create(dto, request.user.id);
   }
 
   @Get(':id/membership-requests')
+  @ApiEnvelope(200, array(fellowshipMemberRequest))
+  @ApiErrors(400, 403, 404)
   @ApiOperation({
     summary: 'List fellowship membership requests',
     description: 'Requires fellowship leadership.',
@@ -146,6 +163,8 @@ export class FellowshipsController {
   }
 
   @Post(':id/membership-requests')
+  @ApiEnvelope(201, fellowshipMembership)
+  @ApiErrors(400, 403, 404)
   @ApiOperation({ summary: 'Request fellowship membership' })
   requestMembership(
     @Param('id', ParseUUIDPipe) id: string,
@@ -155,6 +174,8 @@ export class FellowshipsController {
   }
 
   @Post(':id/membership-requests/:memberId/approve')
+  @ApiEnvelope(201, approvedFellowshipMembership)
+  @ApiErrors(400, 403, 404)
   @ApiOperation({
     summary: 'Approve fellowship membership',
     description: 'Requires fellowship leadership.',
@@ -183,12 +204,16 @@ export class FellowshipsController {
   }
 
   @Get(':id/meeting-location')
+  @ApiEnvelope(200, fellowshipLocation)
+  @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Get a fellowship meeting location' })
   meetingLocation(@Param('id', ParseUUIDPipe) id: string) {
     return this.fellowships.meetingLocation(id);
   }
 
   @Get(':id/posts')
+  @ApiEnvelope(200, page(fellowshipPostWithReplies))
+  @ApiErrors(400, 401, 404)
   @ApiOperation({
     summary: 'List fellowship posts',
     description:
@@ -203,6 +228,8 @@ export class FellowshipsController {
   }
 
   @Post(':id/posts')
+  @ApiEnvelope(201, fellowshipPost)
+  @ApiErrors(400, 403, 404)
   @ApiOperation({
     summary: 'Create a fellowship post',
     description: 'Requires fellowship membership or leadership.',
@@ -216,6 +243,8 @@ export class FellowshipsController {
   }
 
   @Get(':id/posts/:postId/replies')
+  @ApiEnvelope(200, page(fellowshipPost))
+  @ApiErrors(400, 401, 404)
   @ApiOperation({
     summary: 'List fellowship post replies',
     description:
@@ -231,6 +260,8 @@ export class FellowshipsController {
   }
 
   @Post(':id/posts/:postId/replies')
+  @ApiEnvelope(201, fellowshipPost)
+  @ApiErrors(400, 403, 404)
   @ApiOperation({
     summary: 'Reply to a fellowship post',
     description: 'Requires fellowship membership or leadership.',

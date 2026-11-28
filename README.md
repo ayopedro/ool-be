@@ -26,9 +26,7 @@ Request DTOs are validated and transformed globally with class-validator and
 class-transformer. Unknown properties are rejected.
 Interactive Swagger documentation is available at `/docs` and the OpenAPI
 document at `/docs-json`.
-Access and refresh tokens use separate bearer schemes. Some success responses
-document the common envelope but not yet the complete `data` payload; those
-operations are marked accordingly in the specification. Run
+Access and refresh tokens use separate bearer schemes. Run
 `npm run test:swagger` to check the compiled OpenAPI document.
 
 Successful responses use `{ "message": "Success", "data": ... }`. Errors use

@@ -1,0 +1,276 @@
+import type { SchemaObject } from '@nestjs/swagger';
+import {
+  AgeBand,
+  MemberGender,
+  NotificationTargetKind,
+  NotificationType,
+} from '../generated/prisma/enums';
+
+const text: SchemaObject = { type: 'string' };
+const id: SchemaObject = { type: 'string', format: 'uuid' };
+const integer: SchemaObject = { type: 'integer' };
+const boolean: SchemaObject = { type: 'boolean' };
+const dateTime: SchemaObject = { type: 'string', format: 'date-time' };
+const nullableText: SchemaObject = { type: 'string', nullable: true };
+const nullableId: SchemaObject = {
+  type: 'string',
+  format: 'uuid',
+  nullable: true,
+};
+const nullableDateTime: SchemaObject = {
+  type: 'string',
+  format: 'date-time',
+  nullable: true,
+};
+
+export function object(
+  properties: Record<string, SchemaObject>,
+  optional: string[] = [],
+): SchemaObject {
+  return {
+    type: 'object',
+    required: Object.keys(properties).filter((key) => !optional.includes(key)),
+    properties,
+  };
+}
+export function array(items: SchemaObject): SchemaObject {
+  return { type: 'array', items };
+}
+export function page(items: SchemaObject): SchemaObject {
+  return object({ items: array(items), nextCursor: nullableText });
+}
+
+export const simpleMember = object({ id, firstName: text, lastName: text });
+export const scope = object({ id, name: text });
+export const profile = object({
+  id,
+  name: text,
+  description: nullableText,
+  scopes: array(scope),
+});
+export const userAccess = object({
+  id,
+  role: text,
+  permissionProfile: { ...scope, nullable: true },
+});
+export const idResult = object({ id });
+
+export const group = object({
+  id,
+  name: text,
+  tagline: text,
+  description: text,
+  leader: text,
+  activities: text,
+  image: nullableText,
+  audience: nullableText,
+  hue: nullableText,
+  access: text,
+  archivedAt: nullableDateTime,
+});
+export const groupRequest = object({ createdAt: dateTime, group });
+export const groupMember = object({ member: simpleMember });
+export const groupMemberRequest = object({
+  createdAt: dateTime,
+  member: simpleMember,
+});
+
+export const manualYear = object({
+  startYear: integer,
+  endYear: integer,
+  label: text,
+});
+export const manualLesson = object({
+  id,
+  title: text,
+  content: text,
+  startYear: integer,
+  position: integer,
+  createdAt: dateTime,
+  updatedAt: dateTime,
+});
+
+const departmentFields = {
+  id,
+  slug: text,
+  name: text,
+  tagline: text,
+  description: text,
+  leaderName: text,
+  leaderMemberId: nullableId,
+  activities: array(text),
+  image: nullableText,
+  archived: boolean,
+  leader: text,
+};
+export const department = object(departmentFields);
+export const departmentDetail = object({
+  ...departmentFields,
+  members: array(simpleMember),
+});
+export const departmentMembership = object({ departmentId: id, memberId: id });
+
+export const event = object({
+  id,
+  title: text,
+  description: nullableText,
+  date: text,
+  times: text,
+  startsAt: nullableDateTime,
+  startTimezone: nullableText,
+  location: nullableText,
+  imageUrl: nullableText,
+  imageAlt: nullableText,
+  calendarUrl: nullableText,
+  registrationUrl: nullableText,
+  createdAt: dateTime,
+});
+export const announcement = object({
+  id,
+  title: text,
+  body: text,
+  date: nullableText,
+  location: nullableText,
+  imageUrl: nullableText,
+  imageAlt: nullableText,
+  status: { type: 'string', enum: ['DRAFT', 'PUBLISHED'] },
+  eventId: nullableId,
+  createdAt: dateTime,
+});
+export const createdEvent = object({
+  event,
+  announcement: { ...announcement, nullable: true },
+});
+
+const memberFields = {
+  id,
+  firstName: text,
+  lastName: text,
+  name: text,
+  email: text,
+  phone: nullableText,
+  gender: {
+    type: 'string',
+    enum: Object.values(MemberGender),
+  } satisfies SchemaObject,
+  ageBand: {
+    type: 'string',
+    enum: [...Object.values(AgeBand), null],
+    nullable: true,
+  } satisfies SchemaObject,
+};
+export const member = object(memberFields);
+export const adminMember = object({
+  ...memberFields,
+  status: { type: 'string', enum: ['ACTIVE', 'INACTIVE', 'SUSPENDED'] },
+  lastLogin: nullableDateTime,
+});
+export const ownMember = object({
+  ...memberFields,
+  ageVisible: boolean,
+  dateOfBirth: { type: 'string', format: 'date', nullable: true },
+});
+export function memberPage(item: SchemaObject): SchemaObject {
+  return object({
+    data: array(item),
+    total: integer,
+    page: integer,
+    pageSize: integer,
+    totalPages: integer,
+  });
+}
+const count = object({ _all: integer });
+export const memberOverview = object({
+  total: integer,
+  active: integer,
+  inactive: integer,
+  suspended: integer,
+  gender: array(
+    object({
+      gender: { type: 'string', enum: Object.values(MemberGender) },
+      _count: count,
+    }),
+  ),
+  ageBands: array(
+    object({
+      ageBand: { type: 'string', enum: Object.values(AgeBand) },
+      _count: count,
+    }),
+  ),
+});
+
+export const notification = object({
+  id,
+  type: { type: 'string', enum: Object.values(NotificationType) },
+  title: text,
+  body: text,
+  createdAt: dateTime,
+  readAt: nullableDateTime,
+  target: object(
+    {
+      kind: { type: 'string', enum: Object.values(NotificationTargetKind) },
+      id,
+      fellowshipId: id,
+    },
+    ['fellowshipId'],
+  ),
+});
+export const notificationPreferences = object({
+  mutedTypes: array({ type: 'string', enum: Object.values(NotificationType) }),
+  mutedFellowshipIds: array(id),
+});
+export const auditEvent = object({
+  id,
+  action: text,
+  userId: id,
+  createdAt: dateTime,
+});
+export const campaignStatus = object({
+  id,
+  documentId: text,
+  revision: text,
+  status: {
+    type: 'string',
+    enum: ['processing', 'completed_with_unknown', 'completed'],
+  },
+  counts: object({
+    pending: integer,
+    sending: integer,
+    accepted: integer,
+    unknown: integer,
+    skipped: integer,
+  }),
+});
+
+export const fellowshipRequest = object({
+  createdAt: dateTime,
+  fellowship: object({ id, slug: text, name: text, area: text }),
+});
+export const fellowshipMemberRequest = object({
+  createdAt: dateTime,
+  member: object({ id, userId: id, firstName: text, lastName: text }),
+});
+export const fellowshipLocation = object({
+  venueName: nullableText,
+  address: nullableText,
+});
+const author = object({ id, memberId: id, displayName: text });
+const fellowshipPostFields = {
+  id,
+  parentId: nullableId,
+  content: text,
+  createdAt: dateTime,
+  author,
+};
+export const fellowshipPost = object(fellowshipPostFields);
+export const fellowshipPostWithReplies = object({
+  ...fellowshipPostFields,
+  replies: array(fellowshipPost),
+  repliesNextCursor: nullableText,
+});
+export const fellowshipMembership = object({
+  status: { type: 'string', enum: ['LEADER', 'MEMBER', 'PENDING'] },
+});
+export const approvedFellowshipMembership = object({
+  status: { type: 'string', enum: ['MEMBER'] },
+});

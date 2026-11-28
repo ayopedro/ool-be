@@ -17,6 +17,7 @@ import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
+import { campaignStatus } from '../common/swagger-models';
 import { NewsletterService } from './newsletter.service';
 import { NewsletterCampaignService } from './newsletter-campaign.service';
 import {
@@ -49,7 +50,7 @@ export class NewsletterController {
   @Post('confirm')
   @ApiOperation({ summary: 'Confirm a newsletter subscription' })
   @ApiEnvelope(200, nullData)
-  @ApiErrors(400, 429, 503)
+  @ApiErrors(400, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -78,7 +79,7 @@ export class NewsletterController {
     required: ['campaignId'],
     properties: { campaignId: { type: 'string', format: 'uuid' } },
   })
-  @ApiErrors(400, 409, 503)
+  @ApiErrors(400, 404, 409, 502, 503)
   @HttpCode(202)
   @Scopes('newsletter:send')
   send(@Req() request: RequestWithUser, @Body() dto: SendNewsletterDto) {
@@ -87,6 +88,8 @@ export class NewsletterController {
   }
 
   @Get('campaigns/:id')
+  @ApiEnvelope(200, campaignStatus)
+  @ApiErrors(400, 404)
   @ApiOperation({
     summary: 'Get newsletter campaign status',
     description: 'Requires the admin role.',

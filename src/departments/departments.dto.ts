@@ -1,4 +1,4 @@
-import { ApiProperty, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
@@ -18,21 +18,25 @@ export class CreateDepartmentDto {
   @MaxLength(100)
   slug: string;
 
+  @ApiProperty({ minLength: 1 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
   name: string;
 
+  @ApiProperty({ minLength: 1 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
   tagline: string;
 
+  @ApiProperty({ minLength: 1 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(5000)
   description: string;
 
+  @ApiProperty({ minLength: 1 })
   @IsString()
   @IsNotEmpty()
   @MaxLength(200)
@@ -49,6 +53,7 @@ export class CreateDepartmentDto {
   @MaxLength(500, { each: true })
   activities: string[];
 
+  @ApiPropertyOptional({ nullable: true, description: 'HTTP or HTTPS URL.' })
   @IsOptional()
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)
@@ -64,6 +69,11 @@ export class UpdateDepartmentDto extends PartialType(CreateDepartmentDto, {
 }
 
 export class DepartmentListQuery {
+  @ApiPropertyOptional({
+    enum: ['true', 'false', '1', '0'],
+    description:
+      'Only "true" selects archived departments; "1" selects active departments.',
+  })
   @IsOptional()
   @IsBooleanString()
   archived?: string;
