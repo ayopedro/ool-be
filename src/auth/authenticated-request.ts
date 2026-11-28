@@ -23,6 +23,10 @@ export interface RefreshRequest extends RequestWithUser {
   refreshSession: { id: string; tokenHash: string };
 }
 
+export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
+  return user.role.scopes;
+}
+
 export function presentUser(user: AuthenticatedUser) {
   return {
     id: user.id,

@@ -137,6 +137,31 @@ until manually deleted. `GET /audit` requires the `audit:read` scope and accepts
 `limit` (1–100, default 50) and `offset` (default 0). The seed does not grant
 this scope; grant it explicitly to authorized roles.
 
+## Groups
+
+`GET /groups` and `GET /groups/:id` are public and exclude archived groups.
+Groups are independent of departments. Each group has `name`, `tagline`,
+`description`, `leader`, `activities`, optional `image`, `audience` and `hue`,
+and an `access` value of `open`, `closed`, or `information-only`. The
+`groups:write` scope permits `POST /groups`, `PATCH /groups/:id` and
+`DELETE /groups/:id` (archive). Group IDs are UUIDs.
+
+Authenticated members can use `GET /groups/mine`, `GET /groups/my-requests`,
+`POST /groups/:id/join`, and `DELETE /groups/:id/join` to list their
+memberships and pending requests, join or leave. Joining an open group is
+immediate; joining a closed group creates a pending request.
+The delete endpoint also cancels a pending request. Information-only groups
+do not accept members. Membership uses the member profile ID, not the user ID.
+
+`GET /groups/:id/members` is restricted to that group's members or holders of
+`groups:members:read`. The `groups:members:write` scope permits
+`PUT`/`DELETE /groups/:id/members/:memberId`, `GET /groups/:id/requests`,
+`POST /groups/:id/requests/:memberId/approve`, and
+`DELETE /groups/:id/requests/:memberId` to reject a request. Pending requests
+must be resolved before changing a closed group to open; all members and
+requests must be removed before changing to information-only. No group scopes
+are granted by the seed.
+
 Redis entries expire automatically. Losing or evicting Redis data invalidates
 refresh sessions and pending codes and tokens; users must sign in or request a
 new code. The migration to Redis removes existing database-backed sessions and
