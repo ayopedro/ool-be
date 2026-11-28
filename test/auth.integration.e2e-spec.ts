@@ -39,6 +39,7 @@ describe.skipIf(!databaseUrl)('authentication with PostgreSQL', () => {
     vi.stubEnv('JWT_REFRESH_SECRET', refreshSecret);
     vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
     vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+    vi.stubEnv('APP_ENV', 'production');
     vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
     vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
     vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');

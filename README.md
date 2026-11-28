@@ -109,9 +109,18 @@ refresh-token sessions use the following endpoints. All request bodies are JSON.
   revokes that session. Existing access tokens remain valid until they expire,
   at most 60 minutes after issuance.
 
-Set `AUTH_CODE_SECRET` to a separate, strong random secret. Set
-`MESSAGE_PROVIDER` to `sendgrid` or `resend`, `MESSAGE_FROM` to a verified
-sender, and the corresponding `SENDGRID_API_KEY` or `RESEND_API_KEY`.
+Set `AUTH_CODE_SECRET` to a separate, strong random secret. Set `APP_ENV` to
+`local`, `staging`, or `production`; it is required in every deployment.
+Local and staging require `MESSAGE_PROVIDER=mailtrap`, `MESSAGE_FROM`,
+`MAILTRAP_API_TOKEN`, and the numeric `MAILTRAP_SANDBOX_ID` from the Mailtrap
+Email Sandbox. Messages go to the sandbox, not real recipients; ensure sandbox
+forwarding is disabled to prevent real delivery. Use separate sandboxes for
+local and staging if isolation is needed.
+
+Production requires `MESSAGE_PROVIDER=sendgrid` or `resend`, `MESSAGE_FROM`
+as a verified sender, and the corresponding `SENDGRID_API_KEY` or
+`RESEND_API_KEY`. Existing production deployments must set `APP_ENV=production`
+before upgrading. Invalid environment/provider combinations fail at startup.
 Codes expire after ten minutes, have five attempts, and can be requested once
 per minute per account and purpose. Signup and code-request endpoints return
 the same accepted response for eligible and ineligible accounts. Existing
