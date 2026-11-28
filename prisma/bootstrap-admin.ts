@@ -1,12 +1,17 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
-import { isEmail, maxLength, minLength } from 'class-validator';
+import {
+  isEmail,
+  isStrongPassword,
+  maxLength,
+  minLength,
+} from 'class-validator';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { env } from '../src/config/env';
 import {
-  PASSWORD_COMPLEXITY,
   PASSWORD_HASH_OPTIONS,
+  PASSWORD_STRENGTH_OPTIONS,
 } from '../src/auth/auth.constants';
 
 async function bootstrap() {
@@ -25,11 +30,11 @@ async function bootstrap() {
     !isEmail(email) ||
     !minLength(password, 12) ||
     !maxLength(password, 1024) ||
-    !PASSWORD_COMPLEXITY.test(password) ||
+    !isStrongPassword(password, PASSWORD_STRENGTH_OPTIONS) ||
     !scopes.length
   ) {
     throw new Error(
-      'A valid email, password of 12-1024 characters with uppercase, lowercase, a number and a symbol, and at least one scope are required',
+      'A valid email, password of 12-1024 characters with ASCII uppercase, ASCII lowercase, a digit and a supported symbol, and at least one scope are required',
     );
   }
 
