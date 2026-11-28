@@ -10,6 +10,8 @@ import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { MessagingService } from '../src/messaging/messaging.service';
 import { NewsletterController } from '../src/newsletter/newsletter.controller';
+import { NewsletterContentService } from '../src/newsletter/newsletter-content.service';
+import { NewsletterCampaignService } from '../src/newsletter/newsletter-campaign.service';
 import {
   NewsletterTokenDto,
   SubscribeDto,
@@ -36,6 +38,8 @@ describe.skipIf(!databaseUrl || !redisUrl)(
   () => {
     let prisma: PrismaService;
     let app: INestApplication;
+    let campaigns: NewsletterCampaignService;
+    const campaignId = randomUUID();
     const email = `queue-${randomUUID()}@example.test`;
     const messaging = { send: vi.fn().mockResolvedValue(undefined) };
 
@@ -63,16 +67,30 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .useValue(prisma)
         .overrideProvider(MessagingService)
         .useValue(messaging)
+        .overrideProvider(NewsletterContentService)
+        .useValue({
+          load: vi
+            .fn()
+            .mockResolvedValue({
+              subject: 'News',
+              text: 'Hello',
+              html: '<p>Hello</p>',
+            }),
+        })
         .overrideProvider(AuthEmailProcessor)
         .useValue({})
         .compile();
       app = module.createNestApplication();
       await app.init();
+      campaigns = module.get(NewsletterCampaignService);
     });
 
     afterAll(async () => {
       if (app) await app.close();
       if (prisma) {
+        await prisma.newsletterCampaign.deleteMany({
+          where: { id: campaignId },
+        });
         await prisma.newsletterSubscriber.deleteMany({ where: { email } });
         await prisma.$disconnect();
       }
@@ -101,6 +119,19 @@ describe.skipIf(!databaseUrl || !redisUrl)(
           })
         ).confirmedAt,
       ).not.toBeNull();
-    });
+      await campaigns.create({
+        documentId: 'news-1',
+        revision: 'rev-1',
+        requestId: campaignId,
+      });
+      await vi.waitFor(() => expect(messaging.send).toHaveBeenCalledTimes(2), {
+        timeout: 10000,
+      });
+      await vi.waitFor(
+        async () =>
+          expect((await campaigns.status(campaignId)).counts.accepted).toBe(1),
+        { timeout: 5000 },
+      );
+    }, 15000);
   },
 );

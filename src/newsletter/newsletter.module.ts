@@ -9,6 +9,7 @@ import { NewsletterController } from './newsletter.controller';
 import { NEWSLETTER_QUEUE, NewsletterProcessor } from './newsletter.processor';
 import { NewsletterService } from './newsletter.service';
 import { NewsletterContentService } from './newsletter-content.service';
+import { NewsletterCampaignService } from './newsletter-campaign.service';
 
 @Module({
   imports: [BullModule.registerQueue({ name: NEWSLETTER_QUEUE })],
@@ -27,13 +28,27 @@ import { NewsletterContentService } from './newsletter-content.service';
         messaging: MessagingService,
         config: ConfigService<AppConfig, true>,
         queue: Queue,
-        content: NewsletterContentService,
-      ) => new NewsletterService(prisma, messaging, config, queue, content),
+      ) => new NewsletterService(prisma, messaging, config, queue),
       inject: [
         PrismaService,
         MessagingService,
         ConfigService,
         getQueueToken(NEWSLETTER_QUEUE),
+      ],
+    },
+    {
+      provide: NewsletterCampaignService,
+      useFactory: (
+        prisma: PrismaService,
+        messaging: MessagingService,
+        newsletter: NewsletterService,
+        content: NewsletterContentService,
+      ) =>
+        new NewsletterCampaignService(prisma, messaging, newsletter, content),
+      inject: [
+        PrismaService,
+        MessagingService,
+        NewsletterService,
         NewsletterContentService,
       ],
     },

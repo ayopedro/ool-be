@@ -18,8 +18,57 @@ model NewsletterSubscriber {
   unsubscribeNonce      String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+  deliveries            NewsletterDelivery[]
 
   @@map("newsletter_subscribers")
+}
+
+enum NewsletterDeliveryStatus {
+  PENDING
+  SENDING
+  ACCEPTED
+  UNKNOWN
+  SKIPPED
+}
+
+model NewsletterCampaign {
+  id         String               @id
+  documentId String
+  revision   String
+  subject    String
+  text       String
+  html       String
+  createdAt  DateTime             @default(now())
+  deliveries NewsletterDelivery[]
+  retries    NewsletterRetry[]
+
+  @@map("newsletter_campaigns")
+}
+
+model NewsletterDelivery {
+  id              String                   @id @default(uuid())
+  campaignId      String
+  subscriberId    String
+  consentNonce    String
+  status          NewsletterDeliveryStatus @default(PENDING)
+  attemptId       String?
+  updatedAt       DateTime                 @updatedAt
+  campaign        NewsletterCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  subscriber      NewsletterSubscriber     @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, subscriberId])
+  @@index([status, updatedAt])
+  @@map("newsletter_deliveries")
+}
+
+model NewsletterRetry {
+  id         String             @id
+  campaignId String
+  count      Int                @default(0)
+  createdAt  DateTime           @default(now())
+  campaign   NewsletterCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@map("newsletter_retries")
 }
 
 model Role {

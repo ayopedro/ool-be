@@ -1,6 +1,7 @@
 import { getQueueToken } from '@nestjs/bullmq';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { SchedulerRegistry } from '@nestjs/schedule';
 import { Test } from '@nestjs/testing';
 import { sign } from 'jsonwebtoken';
 import { randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ import { MessagingService } from '../src/messaging/messaging.service';
 import { NewsletterController } from '../src/newsletter/newsletter.controller';
 import {
   NewsletterTokenDto,
+  RetryNewsletterDto,
   SendNewsletterDto,
   SubscribeDto,
 } from '../src/newsletter/newsletter.dto';
@@ -26,12 +28,15 @@ import {
 } from '../src/newsletter/newsletter.processor';
 import { NewsletterService } from '../src/newsletter/newsletter.service';
 import { NewsletterContentService } from '../src/newsletter/newsletter-content.service';
+import { NewsletterCampaignService } from '../src/newsletter/newsletter-campaign.service';
 
 for (const [method, types] of Object.entries({
   subscribe: [SubscribeDto],
   confirm: [NewsletterTokenDto],
   unsubscribe: [NewsletterTokenDto],
   send: [Object, SendNewsletterDto],
+  campaign: [Object, String],
+  retry: [Object, String, RetryNewsletterDto],
 })) {
   Reflect.defineMetadata(
     'design:paramtypes',
@@ -43,7 +48,11 @@ for (const [method, types] of Object.entries({
 
 const databaseUrl = process.env.NEWSLETTER_TEST_DATABASE_URL;
 const secret = 'newsletter-test-access-secret';
-const campaign = { documentId: 'newsletter-test', revision: 'revision-1' };
+const campaign = () => ({
+  documentId: 'newsletter-test',
+  revision: 'revision-1',
+  requestId: randomUUID(),
+});
 
 describe.skipIf(!databaseUrl)(
   'newsletter with dedicated PostgreSQL database',
@@ -51,18 +60,39 @@ describe.skipIf(!databaseUrl)(
     let prisma: PrismaService;
     let app: INestApplication;
     let newsletter: NewsletterService;
+    let campaigns: NewsletterCampaignService;
+    let content: NewsletterContentService;
+    let messageService: MessagingService;
     let adminToken: string;
     let memberToken: string;
     let unprivilegedToken: string;
+    let latestUnsubscribeToken: string;
     const userIds: string[] = [];
     const roleIds: string[] = [];
     let scopeId: string | undefined;
     let profileId: string | undefined;
+    const campaignIds: string[] = [];
     const queue = { add: vi.fn().mockResolvedValue(undefined) };
     const messaging = { send: vi.fn().mockResolvedValue(undefined) };
     const email = `newsletter-${randomUUID()}@example.test`;
     const bearer = (id: string) =>
       `Bearer ${sign({ sub: id, type: 'access', ver: 0 }, secret, { expiresIn: '5m' })}`;
+    const createCampaign = async () => {
+      const body = campaign();
+      campaignIds.push(body.requestId);
+      const response = await request(app.getHttpServer())
+        .post('/newsletter/send')
+        .set('Authorization', adminToken)
+        .send(body)
+        .expect(202);
+      expect(response.body.data).toEqual({ campaignId: body.requestId });
+      return body;
+    };
+    const status = (id: string) =>
+      request(app.getHttpServer())
+        .get(`/newsletter/campaigns/${id}`)
+        .set('Authorization', adminToken)
+        .expect(200);
 
     beforeAll(async () => {
       vi.stubEnv('DATABASE_URL', databaseUrl);
@@ -82,11 +112,10 @@ describe.skipIf(!databaseUrl)(
       prisma = new PrismaService(
         new ConfigService<AppConfig, true>(configuration()),
       );
-      if (await prisma.newsletterSubscriber.count()) {
+      if (await prisma.newsletterSubscriber.count())
         throw new Error(
           'Newsletter integration test requires an empty, dedicated database',
         );
-      }
       const scope = await prisma.scope.create({
         data: { name: 'newsletter:send' },
       });
@@ -94,10 +123,11 @@ describe.skipIf(!databaseUrl)(
       const adminRole = await prisma.role.create({
         data: { name: 'admin', scopes: { connect: { id: scope.id } } },
       });
+      roleIds.push(adminRole.id);
       const memberRole = await prisma.role.create({
         data: { name: 'member', scopes: { connect: { id: scope.id } } },
       });
-      roleIds.push(adminRole.id, memberRole.id);
+      roleIds.push(memberRole.id);
       const profile = await prisma.permissionProfile.create({
         data: { name: 'unprivileged' },
       });
@@ -156,18 +186,25 @@ describe.skipIf(!databaseUrl)(
         .compile();
       app = module.createNestApplication();
       await app.init();
+      const registry = module.get(SchedulerRegistry);
+      for (const name of registry.getIntervals()) registry.deleteInterval(name);
       newsletter = module.get(NewsletterService);
+      campaigns = module.get(NewsletterCampaignService);
+      content = module.get(NewsletterContentService);
+      messageService = module.get(MessagingService);
     });
 
     afterAll(async () => {
       if (prisma) {
+        await prisma.newsletterCampaign.deleteMany({
+          where: { id: { in: campaignIds } },
+        });
         await prisma.newsletterSubscriber.deleteMany({ where: { email } });
         await prisma.user.deleteMany({ where: { id: { in: userIds } } });
-        if (profileId) {
+        if (profileId)
           await prisma.permissionProfile.deleteMany({
             where: { id: profileId },
           });
-        }
         await prisma.role.deleteMany({ where: { id: { in: roleIds } } });
         if (scopeId) await prisma.scope.deleteMany({ where: { id: scopeId } });
       }
@@ -176,20 +213,25 @@ describe.skipIf(!databaseUrl)(
       vi.unstubAllEnvs();
     });
 
-    it('requires an admin and scope and validates public inputs', async () => {
+    it('enforces admin and scope and validates public inputs', async () => {
+      const body = campaign();
       await request(app.getHttpServer())
         .post('/newsletter/send')
-        .send(campaign)
+        .send(body)
         .expect(401);
       await request(app.getHttpServer())
         .post('/newsletter/send')
         .set('Authorization', memberToken)
-        .send(campaign)
+        .send(body)
         .expect(403);
       await request(app.getHttpServer())
         .post('/newsletter/send')
         .set('Authorization', unprivilegedToken)
-        .send(campaign)
+        .send(body)
+        .expect(403);
+      await request(app.getHttpServer())
+        .get(`/newsletter/campaigns/${body.requestId}`)
+        .set('Authorization', memberToken)
         .expect(403);
       await request(app.getHttpServer())
         .post('/newsletter/subscribe')
@@ -198,11 +240,11 @@ describe.skipIf(!databaseUrl)(
       await request(app.getHttpServer())
         .post('/newsletter/send')
         .set('Authorization', adminToken)
-        .send({ documentId: 'drafts.news', revision: '1' })
+        .send({ ...body, documentId: 'drafts.news' })
         .expect(400);
     });
 
-    it('requires confirmation, enforces unsubscribe, and reports provider failures', async () => {
+    it('confirms consent and creates idempotent durable campaigns', async () => {
       const accepted = await request(app.getHttpServer())
         .post('/newsletter/subscribe')
         .send({ email: email.toUpperCase() })
@@ -213,85 +255,188 @@ describe.skipIf(!databaseUrl)(
         { email },
         expect.any(Object),
       );
-      expect(
-        (
-          await request(app.getHttpServer())
-            .post('/newsletter/send')
-            .set('Authorization', adminToken)
-            .send(campaign)
-            .expect(200)
-        ).body.data,
-      ).toEqual({ sent: 0, failed: 0 });
-
+      const empty = await createCampaign();
+      expect((await status(empty.requestId)).body.data.counts.pending).toBe(0);
       await newsletter.sendConfirmation(email);
       const confirmUrl = /https:\/\/\S+/.exec(
         messaging.send.mock.calls.at(-1)![0].text,
       )![0];
-      const confirmToken = new URL(confirmUrl).searchParams.get('token');
-      expect(confirmToken).toBeTruthy();
+      const token = new URL(confirmUrl).searchParams.get('token');
       await request(app.getHttpServer())
         .post('/newsletter/confirm')
-        .send({ token: confirmToken })
+        .send({ token })
         .expect(200);
       await request(app.getHttpServer())
         .post('/newsletter/confirm')
-        .send({ token: confirmToken })
+        .send({ token })
         .expect(400);
       messaging.send.mockClear();
-      await newsletter.sendConfirmation(email);
-      expect(messaging.send).not.toHaveBeenCalled();
-
-      const sent = await request(app.getHttpServer())
+      const body = await createCampaign();
+      await request(app.getHttpServer())
         .post('/newsletter/send')
         .set('Authorization', adminToken)
-        .send(campaign)
-        .expect(200);
-      expect(sent.body.data).toEqual({ sent: 1, failed: 0 });
-      const message = messaging.send.mock.calls.at(-1)![0];
-      expect(message.to).toBe(email);
-      const unsubscribeUrl = /https:\/\/\S+/.exec(message.text)![0];
-      const unsubscribeToken = new URL(unsubscribeUrl).searchParams.get(
-        'token',
+        .send(body)
+        .expect(202);
+      await request(app.getHttpServer())
+        .post('/newsletter/send')
+        .set('Authorization', adminToken)
+        .send({ ...body, documentId: 'another' })
+        .expect(409);
+      const before = (await status(body.requestId)).body.data;
+      expect(before.status).toBe('processing');
+      expect(before.counts.pending).toBe(1);
+      expect(JSON.stringify(before)).not.toContain(email);
+      await campaigns.processPending();
+      const after = (await status(body.requestId)).body.data;
+      expect(after.status).toBe('completed');
+      expect(after.counts.accepted).toBe(1);
+      expect(messaging.send).toHaveBeenCalledOnce();
+      expect(messaging.send.mock.calls[0][0].html).toContain('Unsubscribe');
+      await campaigns.processPending();
+      expect(messaging.send).toHaveBeenCalledOnce();
+    });
+
+    it('does not automatically retry uncertain outcomes and makes acknowledged retries idempotent', async () => {
+      const body = await createCampaign();
+      messaging.send.mockClear();
+      messaging.send.mockRejectedValueOnce(new Error('provider timeout'));
+      await campaigns.processPending();
+      expect((await status(body.requestId)).body.data).toMatchObject({
+        status: 'completed_with_unknown',
+        counts: { unknown: 1 },
+      });
+      await campaigns.processPending();
+      expect(messaging.send).toHaveBeenCalledOnce();
+      const retry = {
+        requestId: randomUUID(),
+        acknowledgePossibleDuplicates: true,
+      };
+      const url = `/newsletter/campaigns/${body.requestId}/retry`;
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', adminToken)
+        .send({ ...retry, acknowledgePossibleDuplicates: false })
+        .expect(400);
+      expect(
+        (
+          await request(app.getHttpServer())
+            .post(url)
+            .set('Authorization', adminToken)
+            .send(retry)
+            .expect(202)
+        ).body.data,
+      ).toEqual({ retried: 1 });
+      expect(
+        (
+          await request(app.getHttpServer())
+            .post(url)
+            .set('Authorization', adminToken)
+            .send(retry)
+            .expect(202)
+        ).body.data,
+      ).toEqual({ retried: 1 });
+      await campaigns.processPending();
+      expect((await status(body.requestId)).body.data.counts.accepted).toBe(1);
+      expect(messaging.send).toHaveBeenCalledTimes(2);
+      latestUnsubscribeToken = new URL(
+        /https:\/\/\S+/.exec(messaging.send.mock.calls.at(-1)![0].text)![0],
+      ).searchParams.get('token')!;
+      await prisma.newsletterDelivery.updateMany({
+        where: { campaignId: body.requestId },
+        data: { status: 'UNKNOWN' },
+      });
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', adminToken)
+        .send(retry)
+        .expect(202);
+      await campaigns.processPending();
+      expect((await status(body.requestId)).body.data.counts.unknown).toBe(1);
+      expect(messaging.send).toHaveBeenCalledTimes(2);
+    });
+
+    it('deduplicates concurrent campaign requests and competing workers', async () => {
+      const body = campaign();
+      campaignIds.push(body.requestId);
+      await Promise.all(
+        [1, 2].map(() =>
+          request(app.getHttpServer())
+            .post('/newsletter/send')
+            .set('Authorization', adminToken)
+            .send(body)
+            .expect(202),
+        ),
       );
-      expect(unsubscribeToken).toBeTruthy();
-      messaging.send.mockRejectedValueOnce(new Error('provider unavailable'));
-      const failed = await request(app.getHttpServer())
-        .post('/newsletter/send')
-        .set('Authorization', adminToken)
-        .send(campaign)
-        .expect(200);
-      expect(failed.body.data).toEqual({ sent: 0, failed: 1 });
-      expect(JSON.stringify(failed.body)).not.toContain(email);
+      expect((await status(body.requestId)).body.data.counts.pending).toBe(1);
+      messaging.send.mockClear();
+      const secondWorker = new NewsletterCampaignService(
+        prisma,
+        messageService,
+        newsletter,
+        content,
+      );
+      await Promise.all([
+        campaigns.processPending(),
+        secondWorker.processPending(),
+      ]);
+      expect((await status(body.requestId)).body.data.counts.accepted).toBe(1);
+      expect(messaging.send).toHaveBeenCalledOnce();
+    });
 
+    it('recovers interrupted attempts as unknown without automatic redelivery', async () => {
+      const body = await createCampaign();
+      await prisma.newsletterDelivery.updateMany({
+        where: { campaignId: body.requestId },
+        data: {
+          status: 'SENDING',
+          attemptId: randomUUID(),
+          updatedAt: new Date(0),
+        },
+      });
+      messaging.send.mockClear();
+      await campaigns.processPending();
+      expect((await status(body.requestId)).body.data).toMatchObject({
+        status: 'completed_with_unknown',
+        counts: { unknown: 1 },
+      });
+      expect(messaging.send).not.toHaveBeenCalled();
+    });
+
+    it('skips unsubscribed and re-subscribed recipients from old campaign snapshots', async () => {
+      const body = await createCampaign();
+      const token = latestUnsubscribeToken;
       await request(app.getHttpServer())
         .post('/newsletter/unsubscribe')
-        .send({ token: unsubscribeToken })
+        .send({ token })
         .expect(200);
-      const after = await request(app.getHttpServer())
-        .post('/newsletter/send')
-        .set('Authorization', adminToken)
-        .send(campaign)
-        .expect(200);
-      expect(after.body.data).toEqual({ sent: 0, failed: 0 });
       await newsletter.sendConfirmation(email);
-      const secondUrl = /https:\/\/\S+/.exec(
-        messaging.send.mock.calls.at(-1)![0].text,
-      )![0];
+      const confirmation = new URL(
+        /https:\/\/\S+/.exec(messaging.send.mock.calls.at(-1)![0].text)![0],
+      ).searchParams.get('token');
       await request(app.getHttpServer())
         .post('/newsletter/confirm')
-        .send({ token: new URL(secondUrl).searchParams.get('token') })
+        .send({ token: confirmation })
         .expect(200);
+      messaging.send.mockClear();
+      await campaigns.processPending();
+      expect((await status(body.requestId)).body.data.counts.skipped).toBe(1);
+      expect(messaging.send).not.toHaveBeenCalled();
       await request(app.getHttpServer())
         .post('/newsletter/unsubscribe')
-        .send({ token: unsubscribeToken })
+        .send({ token })
         .expect(400);
     });
 
-    it('serializes an unsubscribe against an in-flight delivery', async () => {
-      await newsletter.send(campaign);
-      const message = messaging.send.mock.calls.at(-1)![0];
-      const link = /https:\/\/\S+/.exec(message.text)![0];
-      const token = new URL(link).searchParams.get('token')!;
+    it('serializes unsubscribe against an in-flight delivery', async () => {
+      const initial = await createCampaign();
+      await campaigns.processPending();
+      const token = new URL(
+        /https:\/\/\S+/.exec(messaging.send.mock.calls.at(-1)![0].text)![0],
+      ).searchParams.get('token')!;
+      expect((await status(initial.requestId)).body.data.counts.accepted).toBe(
+        1,
+      );
+      await createCampaign();
       let release!: () => void;
       let started!: () => void;
       const sending = new Promise<void>((resolve) => {
@@ -304,23 +449,21 @@ describe.skipIf(!databaseUrl)(
         started();
         await gate;
       });
-      const delivery = newsletter.send(campaign);
+      const delivery = campaigns.processPending();
       await sending;
       const unsubscribe = newsletter.unsubscribe(token);
       release();
-      expect(await delivery).toEqual({ sent: 1, failed: 0 });
+      await delivery;
       await unsubscribe;
-      expect(await newsletter.send(campaign)).toEqual({
-        sent: 0,
-        failed: 0,
-      });
+      const after = await createCampaign();
+      expect((await status(after.requestId)).body.data.counts.pending).toBe(0);
     });
 
     it('stores a hash and rejects expired confirmation tokens', async () => {
       await newsletter.sendConfirmation(email);
-      const message = messaging.send.mock.calls.at(-1)![0];
-      const link = /https:\/\/\S+/.exec(message.text)![0];
-      const token = new URL(link).searchParams.get('token')!;
+      const token = new URL(
+        /https:\/\/\S+/.exec(messaging.send.mock.calls.at(-1)![0].text)![0],
+      ).searchParams.get('token')!;
       const subscriber = await prisma.newsletterSubscriber.findUniqueOrThrow({
         where: { email },
       });

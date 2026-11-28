@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -15,20 +14,15 @@ import {
 import type { AppConfig } from '../config/configuration';
 import { PrismaService } from '../database/prisma.service';
 import { MessagingService } from '../messaging/messaging.service';
-import { NewsletterContentService } from './newsletter-content.service';
-import type { SendNewsletterDto } from './newsletter.dto';
 
 const CONFIRMATION_TTL_MS = 24 * 60 * 60 * 1000;
 
 export class NewsletterService {
-  private readonly logger = new Logger(NewsletterService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly messaging: MessagingService,
     private readonly config: ConfigService<AppConfig, true>,
     private readonly queue: Queue,
-    private readonly content: NewsletterContentService,
   ) {}
 
   private link(path: string, token: string): string {
@@ -140,6 +134,17 @@ export class NewsletterService {
     return `${id}.${signature}`;
   }
 
+  campaignLink(id: string, nonce: string): string {
+    return this.link(
+      '/newsletter/unsubscribe',
+      this.unsubscribeToken(id, nonce),
+    );
+  }
+
+  validateCampaignConfiguration(): void {
+    this.campaignLink('test', 'test');
+  }
+
   async unsubscribe(token: string): Promise<void> {
     const parts = token.split('.');
     if (
@@ -174,60 +179,5 @@ export class NewsletterService {
     });
     if (!result.count)
       throw new BadRequestException('Invalid unsubscribe token');
-  }
-
-  async send(
-    dto: SendNewsletterDto,
-  ): Promise<{ sent: number; failed: number }> {
-    this.link('/newsletter/unsubscribe', 'test');
-    this.unsubscribeToken('test', 'test');
-    const content = await this.content.load(dto);
-    let sent = 0;
-    let failed = 0;
-    let cursor: string | undefined;
-    for (;;) {
-      const batch = await this.prisma.newsletterSubscriber.findMany({
-        where: {
-          confirmedAt: { not: null },
-          ...(cursor && { id: { gt: cursor } }),
-        },
-        select: { id: true },
-        orderBy: { id: 'asc' },
-        take: 100,
-      });
-      if (!batch.length) break;
-      for (const { id } of batch) {
-        try {
-          const delivered = await this.prisma.$transaction(
-            async (tx) => {
-              await tx.$queryRaw`SELECT "id" FROM "newsletter_subscribers" WHERE "id" = ${id} FOR UPDATE`;
-              const subscriber = await tx.newsletterSubscriber.findUnique({
-                where: { id },
-              });
-              if (!subscriber?.confirmedAt || !subscriber.unsubscribeNonce)
-                return false;
-              const link = this.link(
-                '/newsletter/unsubscribe',
-                this.unsubscribeToken(id, subscriber.unsubscribeNonce),
-              );
-              await this.messaging.send({
-                to: subscriber.email,
-                subject: content.subject,
-                text: `${content.text}\n\nUnsubscribe: ${link}`,
-                html: `${content.html}\n<p><a href="${link.replace(/&/g, '&amp;')}">Unsubscribe</a></p>`,
-              });
-              return true;
-            },
-            { timeout: 15000 },
-          );
-          if (delivered) sent++;
-        } catch {
-          failed++;
-          this.logger.error('Newsletter delivery failed for a subscriber');
-        }
-      }
-      cursor = batch[batch.length - 1].id;
-    }
-    return { sent, failed };
   }
 }

@@ -1,6 +1,9 @@
 import {
   IsEmail,
+  Equals,
+  IsBoolean,
   IsString,
+  IsUUID,
   Matches,
   MaxLength,
   MinLength,
@@ -29,4 +32,16 @@ export class SendNewsletterDto {
   @Matches(/\S/)
   @MaxLength(128)
   revision: string;
+
+  @IsUUID('4')
+  requestId: string;
+}
+
+export class RetryNewsletterDto {
+  @IsUUID('4')
+  requestId: string;
+
+  @IsBoolean()
+  @Equals(true)
+  acknowledgePossibleDuplicates: boolean;
 }

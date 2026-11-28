@@ -14,7 +14,7 @@ export class NewsletterContentService {
   constructor(private readonly config: ConfigService<AppConfig, true>) {}
 
   async load(
-    dto: SendNewsletterDto,
+    dto: Pick<SendNewsletterDto, 'documentId' | 'revision'>,
   ): Promise<{ subject: string; html: string; text: string }> {
     const project = this.config.get('newsletter.sanityProjectId', {
       infer: true,
