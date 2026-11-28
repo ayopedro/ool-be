@@ -53,9 +53,18 @@ describe('authentication email settings', () => {
   });
 
   it('encrypts credentials, preserves a saved password, and uses saved settings across instances', async () => {
-    expect(await service.read()).toMatchObject({
+    expect(await service.read()).toEqual({
       source: 'environment',
+      from: environment.from,
+      host: environment.smtp.host,
+      port: environment.smtp.port,
+      secure: environment.smtp.secure,
+      username: environment.smtp.user,
       passwordConfigured: true,
+    });
+    expect(await service.resolve()).toEqual({
+      from: environment.from,
+      ...environment.smtp,
     });
     const result = await service.save(dto);
     expect(result).toEqual({

@@ -256,6 +256,9 @@ must enter a replacement password. Apply the migration and run the seed before
 using these endpoints. Provision a verified admin who can sign in to configure
 SMTP; if verification is needed first, configure the environment fallback.
 If neither source is configured, authentication email delivery fails explicitly.
+For SMTP delivery failures, the server logs a fixed failure category as a
+diagnostic hint without logging provider responses or message details. The
+client-facing delivery error remains generic.
 
 Other mail, including newsletter confirmations and campaigns, uses the selected
 provider. Local and staging require `MESSAGE_PROVIDER=mailtrap` and
