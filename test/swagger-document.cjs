@@ -313,6 +313,24 @@ async function main() {
   assert.deepEqual(paths['/auth/me'].get.security, [{ 'access-token': [] }]);
   assert.deepEqual(paths['/groups'].get.security, []);
   assert.deepEqual(paths['/groups'].post.security, [{ 'access-token': [] }]);
+  assert.deepEqual(paths['/testimonies'].get.security, []);
+  assert.deepEqual(paths['/testimonies'].post.security, [
+    { 'access-token': [] },
+  ]);
+  assert.match(
+    paths['/testimonies/pending'].get.description,
+    /testimonies:moderate/,
+  );
+  const publicTestimony =
+    paths['/testimonies'].get.responses['200'].content['application/json']
+      .schema.properties.data.items;
+  assert.deepEqual(Object.keys(publicTestimony.properties).sort(), [
+    'authorName',
+    'content',
+    'createdAt',
+    'id',
+  ]);
+  assert.equal(publicTestimony.properties.authorName.nullable, true);
   assert.match(paths['/groups'].post.description, /groups:write/);
   assert.deepEqual(paths['/fellowship-manual/lessons'].get.security, []);
   assert.deepEqual(paths['/fellowship-manual/lessons'].post.security, [
@@ -382,6 +400,11 @@ async function main() {
     'integer',
   );
   const schemas = document.components.schemas;
+  assert.equal(schemas.SubmitTestimonyDto.properties.content.maxLength, 5000);
+  assert.deepEqual(schemas.SubmitTestimonyDto.required.sort(), [
+    'anonymous',
+    'content',
+  ]);
   assert.equal(schemas.LoginDto.properties.email.maxLength, 320);
   assert.equal(
     schemas.PermissionProfileDto.properties.scopeIds.items.format,

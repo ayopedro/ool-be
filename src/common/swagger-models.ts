@@ -41,6 +41,27 @@ export function page(items: SchemaObject): SchemaObject {
 }
 
 export const simpleMember = object({ id, firstName: text, lastName: text });
+const testimonyStatus: SchemaObject = {
+  type: 'string',
+  enum: ['PENDING', 'APPROVED', 'REJECTED'],
+};
+export const submittedTestimony = object({
+  id,
+  content: text,
+  anonymous: boolean,
+  status: testimonyStatus,
+  createdAt: dateTime,
+});
+export const moderationTestimony = object({
+  ...submittedTestimony.properties,
+  author: simpleMember,
+});
+export const publicTestimony = object({
+  id,
+  content: text,
+  authorName: nullableText,
+  createdAt: dateTime,
+});
 export const scope = object({ id, name: text });
 export const profile = object({
   id,

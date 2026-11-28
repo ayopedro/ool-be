@@ -26,6 +26,7 @@ async function seed() {
     'manuals:manage',
     'newsletter:send',
     'counselling:read',
+    'testimonies:moderate',
   ]) {
     await prisma.scope.upsert({
       where: { name },

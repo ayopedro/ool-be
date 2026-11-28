@@ -151,8 +151,29 @@ model Member {
   fellowships        FellowshipMembership[]
   fellowshipRequests FellowshipMembershipRequest[]
   fellowshipPosts    FellowshipPost[]
+  testimonies        Testimony[]
 
   @@map("members")
+}
+
+enum TestimonyStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Testimony {
+  id        String          @id @default(uuid())
+  content   String
+  anonymous Boolean
+  status    TestimonyStatus @default(PENDING)
+  authorId  String
+  createdAt DateTime        @default(now())
+  author    Member          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt, id])
+  @@index([authorId])
+  @@map("testimonies")
 }
 
 enum MemberGender {

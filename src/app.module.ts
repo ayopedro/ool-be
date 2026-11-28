@@ -57,6 +57,8 @@ import { UploadController } from './uploads/upload.controller';
 import { UploadService } from './uploads/upload.service';
 import { CounsellingController } from './counselling/counselling.controller';
 import { CounsellingService } from './counselling/counselling.service';
+import { TestimoniesController } from './testimonies/testimonies.controller';
+import { TestimoniesService } from './testimonies/testimonies.service';
 
 @Module({
   imports: [
@@ -92,6 +94,7 @@ import { CounsellingService } from './counselling/counselling.service';
     ContentController,
     UploadController,
     CounsellingController,
+    TestimoniesController,
   ],
   providers: [
     AppService,
@@ -101,6 +104,7 @@ import { CounsellingService } from './counselling/counselling.service';
     ContentService,
     UploadService,
     CounsellingService,
+    TestimoniesService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,
