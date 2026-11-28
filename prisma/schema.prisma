@@ -43,6 +43,8 @@ model User {
   passwordHash        String?
   isActive            Boolean            @default(true)
   emailVerified       Boolean            @default(false)
+  isSuspended         Boolean            @default(false)
+  lastLogin           DateTime?
   googleSubject       String?            @unique
   tokenVersion        Int                @default(0)
   roleId              String
@@ -60,12 +62,32 @@ model Member {
   userId        String                 @unique
   firstName     String
   lastName      String
+  phone         String?
+  gender        MemberGender           @default(UNSPECIFIED)
+  ageBand       AgeBand?
+  dateOfBirth   DateTime?              @db.Date
+  ageVisible    Boolean                @default(false)
   user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments   DepartmentMembership[]
   groups        GroupMember[]
   groupRequests GroupJoinRequest[]
-  departments   DepartmentMembership[]
 
   @@map("members")
+}
+
+enum MemberGender {
+  MALE
+  FEMALE
+  UNSPECIFIED
+}
+
+enum AgeBand {
+  UNDER_18
+  AGE_18_24
+  AGE_25_34
+  AGE_35_44
+  AGE_45_54
+  AGE_55_PLUS
 }
 
 model Group {
