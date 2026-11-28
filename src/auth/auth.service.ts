@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   OnModuleInit,
   UnauthorizedException,
@@ -8,6 +9,7 @@ import { JwtService } from '@nestjs/jwt';
 import { OAuth2Client } from 'google-auth-library';
 import { GaxiosError } from 'gaxios';
 import * as argon2 from 'argon2';
+import { maxLength } from 'class-validator';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AppConfig } from '../config/configuration';
 import { AppUtilities } from '../common/app.utilities';
@@ -120,6 +122,14 @@ export class AuthService implements OnModuleInit {
       });
       if (existing)
         throw new UnauthorizedException('Unable to sign in with Google');
+      if (
+        (payload.given_name && !maxLength(payload.given_name, 30)) ||
+        (payload.family_name && !maxLength(payload.family_name, 30))
+      ) {
+        throw new BadRequestException(
+          'Google account names must be at most 30 characters',
+        );
+      }
       try {
         user = await this.prisma.user.create({
           data: {
