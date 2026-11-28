@@ -264,3 +264,45 @@ model AuditEvent {
   @@index([createdAt, id])
   @@map("audit_events")
 }
+
+model Event {
+  id              String         @id @default(uuid())
+  title           String
+  description     String?
+  date            String
+  times           String
+  startsAt        DateTime?
+  startTimezone   String?
+  location        String?
+  imageUrl        String?
+  imageAlt        String?
+  calendarUrl     String?
+  registrationUrl String?
+  createdAt       DateTime       @default(now())
+  announcements   Announcement[]
+
+  @@map("events")
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model Announcement {
+  id        String             @id @default(uuid())
+  title     String
+  body      String
+  date      String?
+  location  String?
+  imageUrl  String?
+  imageAlt  String?
+  status    AnnouncementStatus @default(DRAFT)
+  eventId   String?
+  event     Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt DateTime           @default(now())
+
+  @@index([status, createdAt])
+  @@index([eventId])
+  @@map("announcements")
+}

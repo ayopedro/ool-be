@@ -48,6 +48,10 @@ import { GroupsModule } from './groups/groups.module';
 import { FellowshipsModule } from './fellowships/fellowships.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
+import { ContentController } from './content/content.controller';
+import { ContentService } from './content/content.service';
+import { UploadController } from './uploads/upload.controller';
+import { UploadService } from './uploads/upload.service';
 
 @Module({
   imports: [
@@ -77,12 +81,16 @@ import { DepartmentsService } from './departments/departments.service';
     MemberController,
     AccessController,
     DepartmentsController,
+    ContentController,
+    UploadController,
   ],
   providers: [
     AppService,
     MemberService,
     AccessService,
     DepartmentsService,
+    ContentService,
+    UploadService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,
