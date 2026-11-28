@@ -65,6 +65,13 @@ departments expose their configured `leaderName`, not member details.
 Seeded groups with unspecified access require users to contact the church rather
 than creating a membership or request.
 
+The authenticated member feed is available at `GET /feed` with cursor-based
+pagination (`limit` defaults to 20 and is capped at 50). It combines published
+announcements, recognitions, member posts, and posts from the signed-in member's
+approved fellowships. Members can create text posts with `POST /feed/posts`
+(`content` is 1–5000 characters) and delete their own posts with
+`DELETE /feed/posts/:sourceId`.
+
 The legacy group slugs are `mens-fellowship` (Priest of the Lord),
 `womens-ministry` (Kingdom Builder), `youth` (Real & Righteous), `children`
 (Blessed Generation), and `sports` (Sports). After reviewing a reported match,
