@@ -46,7 +46,7 @@ describe('configuration', () => {
     vi.stubEnv('REDIS_URL', undefined);
 
     expect(configuration()).toEqual({
-      app: { port: 3000 },
+      app: { port: 3000, environment: 'production' },
       database: { url: 'postgresql://localhost:5432/ool' },
       redis: { url: 'redis://localhost:6379' },
       jwt: {

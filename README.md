@@ -127,6 +127,14 @@ the same accepted response for eligible and ineligible accounts. Existing
 accounts, including bootstrapped admins, must verify their email before login.
 Redis must be available to queue and deliver authentication emails.
 
+In production, signup and password or Google sign-in reject addresses on the
+offline `disposable-domains` list, including its subdomains. Pending signups
+using those addresses cannot be completed. Local and staging are unaffected.
+The list is not exhaustive and may produce false positives; update the
+dependency regularly. No email addresses are sent to a checking service.
+Existing sessions remain valid and can be refreshed until they expire or are
+otherwise revoked; the restriction is enforced at the next sign-in.
+
 ## Audit
 
 Successful password and Google logins, logouts, password changes and password

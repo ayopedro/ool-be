@@ -18,6 +18,7 @@ import {
 } from './auth.constants';
 import { AuthTokenStore } from './auth-token.store';
 import { AuditService } from '../audit/audit.service';
+import { isDisposableEmail } from './disposable-email';
 import type {
   ChangePasswordDto,
   CompletePasswordDto,
@@ -38,6 +39,14 @@ export class AuthFlowService {
 
   async signup(dto: SignupDto): Promise<void> {
     const email = dto.email.trim().toLowerCase();
+    if (
+      this.config.get('app.environment', { infer: true }) === 'production' &&
+      isDisposableEmail(email)
+    ) {
+      throw new BadRequestException(
+        'Disposable email addresses are not allowed',
+      );
+    }
     const firstName = dto.firstName.trim();
     const lastName = dto.lastName.trim();
     if (!firstName || !lastName)
@@ -200,6 +209,17 @@ export class AuthFlowService {
     );
     if (!continuation)
       throw new UnauthorizedException('Invalid or expired token');
+    if (
+      purpose === AUTH_PURPOSE.VERIFY_EMAIL &&
+      this.config.get('app.environment', { infer: true }) === 'production'
+    ) {
+      const user = await this.prisma.user.findUnique({
+        where: { id: continuation.userId },
+        select: { email: true },
+      });
+      if (user && isDisposableEmail(user.email))
+        throw new UnauthorizedException('Invalid or expired token');
+    }
     const where =
       purpose === AUTH_PURPOSE.VERIFY_EMAIL
         ? {

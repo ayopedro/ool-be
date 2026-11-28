@@ -5,7 +5,10 @@ export function configuration() {
   const messaging = messagingConfiguration();
 
   return {
-    app: { port: Number(env.require('PORT', '3000')) },
+    app: {
+      port: Number(env.require('PORT', '3000')),
+      environment: env.require('APP_ENV'),
+    },
     database: { url: env.require('DATABASE_URL') },
     redis: { url: env.require('REDIS_URL', 'redis://localhost:6379') },
     jwt: {

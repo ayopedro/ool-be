@@ -54,6 +54,7 @@
     "cache-manager": "^7.2.9",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "disposable-domains": "^2.0.10",
     "dotenv": "^18.0.10",
     "gaxios": "^8.3.3",
     "google-auth-library": "^11.3.4",
