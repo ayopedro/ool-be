@@ -1,0 +1,142 @@
+import { ConfigService } from '@nestjs/config';
+import { NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { configuration, type AppConfig } from '../src/config/configuration';
+import { PrismaService } from '../src/database/prisma.service';
+import { FeedService, FeedType } from '../src/feed/feed.service';
+import { FeedReactionType } from '../src/generated/prisma/enums';
+
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const suffix = randomUUID();
+
+describe.skipIf(!databaseUrl)('feed reactions with PostgreSQL', () => {
+  let prisma: PrismaService;
+  let service: FeedService;
+  let roleId: string;
+  let userIds: string[];
+  let memberIds: string[];
+  let postId: string;
+
+  beforeAll(async () => {
+    vi.stubEnv('DATABASE_URL', databaseUrl);
+    vi.stubEnv('APP_ENV', 'production');
+    vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
+    vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
+    vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'test-access-secret');
+    vi.stubEnv('JWT_REFRESH_SECRET', 'test-refresh-secret');
+    vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+    prisma = new PrismaService(
+      new ConfigService<AppConfig, true>(configuration()),
+    );
+    service = new FeedService(prisma);
+    const role = await prisma.role.create({ data: { name: `feed-${suffix}` } });
+    roleId = role.id;
+    const users = await Promise.all(
+      ['one', 'two'].map((name) =>
+        prisma.user.create({
+          data: {
+            email: `${name}-${suffix}@example.test`,
+            roleId,
+            emailVerified: true,
+            member: { create: { firstName: name, lastName: 'Member' } },
+          },
+          include: { member: true },
+        }),
+      ),
+    );
+    userIds = users.map((user) => user.id);
+    memberIds = users.map((user) => user.member!.id);
+    const post = await prisma.memberPost.create({
+      data: { authorId: memberIds[0], content: 'Feed reactions test' },
+    });
+    postId = post.id;
+  });
+
+  afterAll(async () => {
+    if (prisma) {
+      if (userIds)
+        await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+      if (roleId) await prisma.role.deleteMany({ where: { id: roleId } });
+      await prisma.$disconnect();
+    }
+    vi.unstubAllEnvs();
+  });
+
+  it('deduplicates concurrent adds, counts each member, and removes idempotently', async () => {
+    await Promise.all(
+      Array.from({ length: 10 }, () =>
+        service.setReaction(
+          userIds[0],
+          FeedType.MEMBER_POST,
+          postId,
+          FeedReactionType.LIKE,
+        ),
+      ),
+    );
+    await Promise.all(
+      Object.values(FeedReactionType).map((reaction) =>
+        service.setReaction(userIds[0], FeedType.MEMBER_POST, postId, reaction),
+      ),
+    );
+    await service.setReaction(
+      userIds[1],
+      FeedType.MEMBER_POST,
+      postId,
+      FeedReactionType.LOVE,
+    );
+    await service.setReaction(
+      userIds[0],
+      FeedType.MEMBER_POST,
+      postId,
+      FeedReactionType.PRAY,
+    );
+    expect(
+      await prisma.feedReaction.count({ where: { memberPostId: postId } }),
+    ).toBe(2);
+    const item = (await service.list(userIds[0], { limit: 50 })).items.find(
+      (entry) => entry.id === `MEMBER_POST:${postId}`,
+    );
+    expect(item).toMatchObject({
+      reactionCounts: { LIKE: 0, LOVE: 1, PRAY: 1, CELEBRATE: 0, LAUGH: 0 },
+      myReaction: 'PRAY',
+    });
+
+    await Promise.all(
+      Array.from({ length: 10 }, () =>
+        service.setReaction(userIds[0], FeedType.MEMBER_POST, postId, null),
+      ),
+    );
+    expect(
+      await prisma.feedReaction.count({ where: { memberPostId: postId } }),
+    ).toBe(1);
+    const updated = (await service.list(userIds[0], { limit: 50 })).items.find(
+      (entry) => entry.id === `MEMBER_POST:${postId}`,
+    );
+    expect(updated).toMatchObject({
+      reactionCounts: { LIKE: 0, LOVE: 1, PRAY: 0, CELEBRATE: 0, LAUGH: 0 },
+      myReaction: null,
+    });
+  });
+
+  it('rejects inaccessible posts and cascades reactions when a post is deleted', async () => {
+    await prisma.user.update({
+      where: { id: userIds[0] },
+      data: { isSuspended: true },
+    });
+    await expect(
+      service.setReaction(
+        userIds[1],
+        FeedType.MEMBER_POST,
+        postId,
+        FeedReactionType.LIKE,
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await prisma.memberPost.delete({ where: { id: postId } });
+    expect(
+      await prisma.feedReaction.count({ where: { memberPostId: postId } }),
+    ).toBe(0);
+  });
+});

@@ -6,16 +6,24 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
+  ParseEnumPipe,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { object, page } from '../common/swagger-models';
-import { CreateMemberPostDto, FeedQueryDto } from './feed.dto';
-import { FeedService } from './feed.service';
+import { FeedReactionType } from '../generated/prisma/enums';
+import { CreateMemberPostDto, FeedQueryDto, SetReactionDto } from './feed.dto';
+import { FeedService, FeedType } from './feed.service';
 
 const feedItem = object(
   {
@@ -40,6 +48,18 @@ const feedItem = object(
       ],
     },
     isOwner: { type: 'boolean' },
+    reactionCounts: object({
+      LIKE: { type: 'integer', minimum: 0 },
+      LOVE: { type: 'integer', minimum: 0 },
+      PRAY: { type: 'integer', minimum: 0 },
+      CELEBRATE: { type: 'integer', minimum: 0 },
+      LAUGH: { type: 'integer', minimum: 0 },
+    }),
+    myReaction: {
+      type: 'string',
+      enum: Object.values(FeedReactionType),
+      nullable: true,
+    },
     title: { type: 'string' },
     fellowshipId: { type: 'string', format: 'uuid' },
     fellowshipName: { type: 'string' },
@@ -92,5 +112,32 @@ export class FeedController {
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
   ) {
     return this.feed.deletePost(request.user.id, sourceId);
+  }
+
+  @Put('items/:type/:sourceId/reaction')
+  @ApiParam({ name: 'type', enum: FeedType })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({ summary: 'Add a reaction to a visible feed item' })
+  addReaction(
+    @Req() request: RequestWithUser,
+    @Param('type', new ParseEnumPipe(FeedType)) type: FeedType,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @Body() dto: SetReactionDto,
+  ) {
+    return this.feed.setReaction(request.user.id, type, sourceId, dto.reaction);
+  }
+
+  @Delete('items/:type/:sourceId/reaction')
+  @ApiParam({ name: 'type', enum: FeedType })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({ summary: 'Remove a reaction from a visible feed item' })
+  removeReaction(
+    @Req() request: RequestWithUser,
+    @Param('type', new ParseEnumPipe(FeedType)) type: FeedType,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+  ) {
+    return this.feed.setReaction(request.user.id, type, sourceId, null);
   }
 }
