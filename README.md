@@ -1,0 +1,184 @@
+# ool-be
+
+NestJS backend for ool-fe.
+
+## Development
+
+Requires Node.js 24.15.0 or later in the 24.x series, or 26+.
+
+```sh
+npm install
+cp .env.example .env
+# Configure PostgreSQL, Redis, authentication secrets, Google and email in .env.
+npm run db:migrate:deploy
+npm run db:seed
+npm run start:dev
+```
+
+The server listens on port 3000 by default. Set `PORT` to use another port.
+Configuration is available through Nest's global `ConfigService`, for example
+`appConfig.get('app.port', { infer: true })`. Configuration uses `env('NAME')`
+for optional variables and `env.require('NAME')` for required ones. Both accept
+a default as the second argument; a required value without a usable default
+stops startup.
+CORS is enabled for frontend development.
+Request DTOs are validated and transformed globally with class-validator and
+class-transformer. Unknown properties are rejected.
+Interactive Swagger documentation is available at `/docs` and the OpenAPI
+document at `/docs-json`.
+
+Successful responses use `{ "message": "Success", "data": ... }`. Errors use
+`{ "error": { "statusCode": ..., "message": ... } }` with the original HTTP
+status. Validation failures also include `error.errors`, a map of field paths to
+message arrays. Unexpected errors are logged with Nest's logger and return a
+generic message.
+
+Matched requests are logged by method and route pattern only; request bodies,
+headers, query parameters, and path parameter values are not logged.
+`AppUtilities.redactSecrets` can redact common sensitive keys in nested objects
+and arrays, but does not recognize every possible secret.
+
+Prisma is configured for PostgreSQL. The client is generated on install; run
+`npx prisma generate` after changing the schema. The app requires `DATABASE_URL`
+at startup and connects when the first query is made.
+
+Run `npm run db:migrate` to create and apply migrations during development, or
+`npm run db:migrate:deploy` to apply committed migrations. Run
+`npm run db:seed` to idempotently create the `member` and `admin` roles. The
+seed creates no users, scopes or role grants.
+Users have one role and may have a member profile with first and last names.
+Account verification codes, password recovery tokens and refresh sessions are
+stored temporarily in Redis rather than PostgreSQL.
+
+## Redis and background work
+
+Queues and the shared cache use `REDIS_URL`, defaulting to
+`redis://localhost:6379`. Authentication emails are delivered by a BullMQ
+worker with up to three attempts. Failed jobs are logged; only challenge IDs,
+not codes or passwords, are placed in the queue.
+Nest's scheduler is enabled, but scheduled tasks run in every app instance.
+
+Inject `CacheService` to use `get`, `set`, and `delete`. Cache TTL values are
+in milliseconds; entries do not expire unless a TTL is supplied.
+
+## Authentication and authorization
+
+`@IsPublic()` marks a controller or route as public; `@IsPublic(false)` can
+override a public controller on an individual route. Other routes require a
+Bearer JWT. Tokens must use HS256 and include `sub` (user ID), `type` (`access`
+or `refresh`), `ver` (token version) and `exp`. Configure distinct `JWT_ACCESS_SECRET` and
+`JWT_REFRESH_SECRET` values; both are required at startup. Access tokens are
+required by default; `@AuthStrategy('refresh')` selects refresh tokens instead.
+Each request checks that the user is active, email-verified and has the current
+token version, and loads current role scopes. Tokens issued before the token
+version claim was introduced are invalid.
+On protected routes, `RequestWithUser` provides a typed `request.user` with the
+database user and role scopes; it does not contain the password hash.
+
+`@Scopes('scope:one', 'scope:two')` declares alternative required scopes: a
+caller needs at least one. Route metadata overrides controller metadata. Scope
+checks use CASL. No scopes are granted by the seed. Token issuance and
+refresh-token sessions use the following endpoints. All request bodies are JSON.
+
+- `POST /auth/signup` accepts `{ "email", "firstName", "lastName" }` and queues
+  an email verification code.
+- `POST /auth/email-verification/request` accepts `{ "email" }` to request or
+  resend a code. `POST /auth/email-verification/confirm` accepts
+  `{ "email", "code" }`. For a pending signup it returns a short-lived
+  `data.token`; for an existing account it returns `data: null`.
+- `POST /auth/signup/complete` accepts `{ "token", "password" }` using the
+  token returned by verification. Passwords must be 12–1024 characters.
+- `POST /auth/password/forgot` accepts `{ "email" }`.
+  `POST /auth/password/verify` accepts `{ "email", "code" }` and returns
+  `data.token`. `POST /auth/password/reset` accepts `{ "token", "password" }`.
+- `POST /auth/google` accepts `{ "idToken" }`, verifies it against
+  `GOOGLE_CLIENT_ID`, and returns the same token pair and user as login.
+  Existing accounts are not automatically linked by email.
+- `GET /auth/me` returns the authenticated user. `POST /auth/password/change`
+  accepts `{ "currentPassword", "newPassword" }` with an access token.
+  Password changes and resets invalidate all existing access and refresh tokens.
+
+- `POST /auth/login` accepts `{ "email": "...", "password": "..." }` and returns
+  access and refresh tokens plus `user` (`id`, `email`, `role`, `scopes`, and
+  nullable `profile` containing `firstName` and `lastName`)
+  in `data`. Passwords are verified with Argon2id.
+- `POST /auth/refresh` accepts the refresh token as a Bearer token and returns
+  a new token pair. Each refresh token can be used once; rotation renews its
+  seven-day lifetime.
+- `POST /auth/logout` accepts the current refresh token as a Bearer token and
+  revokes that session. Existing access tokens remain valid until they expire,
+  at most 60 minutes after issuance.
+
+Set `AUTH_CODE_SECRET` to a separate, strong random secret. Set
+`MESSAGE_PROVIDER` to `sendgrid` or `resend`, `MESSAGE_FROM` to a verified
+sender, and the corresponding `SENDGRID_API_KEY` or `RESEND_API_KEY`.
+Codes expire after ten minutes, have five attempts, and can be requested once
+per minute per account and purpose. Signup and code-request endpoints return
+the same accepted response for eligible and ineligible accounts. Existing
+accounts, including bootstrapped admins, must verify their email before login.
+Redis must be available to queue and deliver authentication emails.
+
+Redis entries expire automatically. Losing or evicting Redis data invalidates
+refresh sessions and pending codes and tokens; users must sign in or request a
+new code. The migration to Redis removes existing database-backed sessions and
+pending authentication data. Existing refresh tokens stop working after the
+switch; existing access tokens remain usable until expiry unless invalidated by
+a password change.
+Public authentication endpoints allow five requests per minute per IP per route,
+including invalid requests. This
+limit is process-local; use shared rate limiting and configure trusted proxies
+appropriately before running multiple instances or behind a proxy. Bearer
+tokens must only be sent over HTTPS in production.
+
+To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
+`BOOTSTRAP_ADMIN_PASSWORD` (12-1024 characters), and
+`BOOTSTRAP_ADMIN_SCOPES` (comma-separated), then run
+`npm run db:bootstrap-admin`. It creates missing scopes and grants exactly the
+listed scopes to the admin role. It refuses to run if an admin user exists.
+Supply the password securely and remove it from the environment afterward.
+
+`@ApiResponseMetadata({ message: 'Created' })` sets the success envelope's
+message on a controller or route. Route metadata takes precedence, and the
+default message remains `Success`. This does not change Swagger documentation.
+
+## Document uploads
+
+Use `new DocumentUploadInterceptor().createInterceptor(fieldName, mimeTypes,
+message, maxBytes)` with `@UseInterceptors()` on an upload endpoint. Files are
+buffered in memory; `maxBytes` is optional and defaults to no size limit. MIME
+types come from the client and do not verify file contents.
+
+## Database services
+
+`DatabaseModule` provides `PrismaService` globally. A service can extend
+`CrudService<PrismaService['user']>` and pass `prisma.user` to `super()` in its
+constructor. The CRUD methods accept Prisma model arguments and preserve
+`select`/`include` result types.
+
+```ts
+@Injectable()
+class UsersService extends CrudService<PrismaService['user']> {
+  constructor(prisma: PrismaService) {
+    super(prisma.user);
+  }
+}
+```
+
+`paginate(query, { type: 'page', page, pageSize })` returns `data`, `total`,
+`page`, `pageSize`, and `totalPages`. Pages start at 1; the default page size is
+20. The count and data are separate queries and may differ during concurrent
+writes.
+
+For cursor pagination, pass `{ type: 'cursor', pageSize, cursor, getCursor }`.
+The query must specify a stable, unique `orderBy`; `getCursor` maps the last
+returned item to a Prisma unique cursor. The result contains `data`,
+`hasNextPage`, and `nextCursor`. Select the fields needed by `getCursor`.
+Pagination controls (`skip`, `take`, `cursor`, and `distinct`) are not allowed in
+the query itself.
+
+```sh
+npm run build
+npm test
+npm run test:types
+npm run test:e2e
+```
