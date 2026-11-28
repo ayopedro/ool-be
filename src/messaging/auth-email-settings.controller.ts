@@ -16,13 +16,12 @@ import { AuthEmailSettingsDto } from './auth-email-settings.dto';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
 
 const settingsSchema = object({
-  source: { type: 'string', enum: ['saved', 'environment', 'none'] },
+  source: {
+    type: 'string',
+    enum: ['saved', 'environment', 'none', 'reconfiguration_required'],
+  },
   from: { type: 'string', nullable: true },
-  host: { type: 'string', nullable: true },
-  port: { type: 'integer', nullable: true },
-  secure: { type: 'boolean', nullable: true },
-  username: { type: 'string', nullable: true },
-  passwordConfigured: { type: 'boolean' },
+  apiKeyConfigured: { type: 'boolean' },
 });
 
 @ApiTags('Email settings')

@@ -185,7 +185,7 @@ describe('authentication and scopes (e2e)', () => {
     await app.init();
   });
 
-  it('restricts email settings to explicitly authorized admins and never returns passwords', async () => {
+  it('restricts email settings to explicitly authorized admins and never returns keys', async () => {
     const bearer = `Bearer ${token()}`;
     const url = '/settings/auth-email';
     await request(app.getHttpServer()).get(url).expect(401);
@@ -213,16 +213,12 @@ describe('authentication and scopes (e2e)', () => {
     });
     const dto = {
       from: 'admin@example.test',
-      host: 'smtp.example.test',
-      port: 587,
-      secure: false,
-      username: 'admin',
-      password: 'a-secret',
+      apiKey: 'a-secret',
     };
     await request(app.getHttpServer())
       .put(url)
       .set('Authorization', bearer)
-      .send({ ...dto, port: 0 })
+      .send({ ...dto, apiKey: '' })
       .expect(400);
     await request(app.getHttpServer())
       .put(url)
@@ -232,7 +228,7 @@ describe('authentication and scopes (e2e)', () => {
     await request(app.getHttpServer())
       .put(url)
       .set('Authorization', bearer)
-      .send({ ...dto, password: null })
+      .send({ ...dto, apiKey: null })
       .expect(400);
     const response = await request(app.getHttpServer())
       .put(url)
@@ -242,16 +238,10 @@ describe('authentication and scopes (e2e)', () => {
     expect(response.body.data).toEqual({
       source: 'saved',
       from: dto.from,
-      host: dto.host,
-      port: dto.port,
-      secure: dto.secure,
-      username: dto.username,
-      passwordConfigured: true,
+      apiKeyConfigured: true,
     });
-    expect(JSON.stringify(response.body)).not.toContain(dto.password);
-    expect(JSON.stringify(settingsUpsert.mock.calls)).not.toContain(
-      dto.password,
-    );
+    expect(JSON.stringify(response.body)).not.toContain(dto.apiKey);
+    expect(JSON.stringify(settingsUpsert.mock.calls)).not.toContain(dto.apiKey);
     await request(app.getHttpServer())
       .get(url)
       .set('Authorization', bearer)

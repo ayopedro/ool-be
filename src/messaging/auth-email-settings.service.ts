@@ -18,7 +18,7 @@ export class AuthEmailSettingsService {
     const key = this.config.get('messaging.encryptionKey', { infer: true });
     if (!key)
       throw new ServiceUnavailableException(
-        'SMTP settings encryption key is not configured',
+        'Authentication email settings encryption key is not configured',
       );
     return Buffer.from(key, 'base64');
   }
@@ -49,7 +49,7 @@ export class AuthEmailSettingsService {
       ]).toString('utf8');
     } catch {
       throw new ServiceUnavailableException(
-        'Saved SMTP credentials cannot be decrypted',
+        'Saved Resend API key cannot be decrypted',
       );
     }
   }
@@ -60,25 +60,20 @@ export class AuthEmailSettingsService {
     });
     if (saved) {
       return {
-        source: 'saved' as const,
+        source: saved.encryptedApiKey
+          ? ('saved' as const)
+          : ('reconfiguration_required' as const),
         from: saved.from,
-        host: saved.host,
-        port: saved.port,
-        secure: saved.secure,
-        username: this.decrypt(saved.encryptedUsername),
-        passwordConfigured: true,
+        apiKeyConfigured: !!saved.encryptedApiKey,
       };
     }
     const messaging = this.config.get('messaging', { infer: true });
-    const smtp = messaging.smtp;
     return {
-      source: smtp ? ('environment' as const) : ('none' as const),
-      from: smtp ? messaging.from : null,
-      host: smtp?.host ?? null,
-      port: smtp?.port ?? null,
-      secure: smtp?.secure ?? null,
-      username: smtp?.user ?? null,
-      passwordConfigured: !!smtp,
+      source: messaging.resendApiKey
+        ? ('environment' as const)
+        : ('none' as const),
+      from: messaging.resendApiKey ? messaging.from : null,
+      apiKeyConfigured: !!messaging.resendApiKey,
     };
   }
 
@@ -86,30 +81,25 @@ export class AuthEmailSettingsService {
     const existing = await this.prisma.authEmailSettings.findUnique({
       where: { id: 'auth' },
     });
-    if (!dto.password && !existing) {
+    if (!dto.apiKey && !existing?.encryptedApiKey) {
       throw new BadRequestException(
-        'SMTP password is required for the first save',
+        'Resend API key is required for the first save or SMTP reconfiguration',
       );
     }
-    if (!dto.password && existing) this.decrypt(existing.encryptedPassword);
-    const encryptedPassword = dto.password
-      ? this.encrypt(dto.password)
-      : undefined;
+    if (!dto.apiKey && existing?.encryptedApiKey)
+      this.decrypt(existing.encryptedApiKey);
+    const encryptedApiKey = dto.apiKey ? this.encrypt(dto.apiKey) : undefined;
     const data = {
       from: dto.from,
-      host: dto.host,
-      port: dto.port,
-      secure: dto.secure,
-      encryptedUsername: this.encrypt(dto.username),
     };
     await this.prisma.authEmailSettings.upsert({
       where: { id: 'auth' },
       create: {
         id: 'auth',
         ...data,
-        encryptedPassword: encryptedPassword ?? existing!.encryptedPassword,
+        encryptedApiKey,
       },
-      update: { ...data, ...(encryptedPassword && { encryptedPassword }) },
+      update: { ...data, ...(encryptedApiKey && { encryptedApiKey }) },
     });
     return this.read();
   }
@@ -119,20 +109,21 @@ export class AuthEmailSettingsService {
       where: { id: 'auth' },
     });
     if (saved) {
+      if (!saved.encryptedApiKey) {
+        throw new ServiceUnavailableException(
+          'Authentication email settings require Resend reconfiguration',
+        );
+      }
       return {
         from: saved.from,
-        host: saved.host,
-        port: saved.port,
-        secure: saved.secure,
-        user: this.decrypt(saved.encryptedUsername),
-        password: this.decrypt(saved.encryptedPassword),
+        apiKey: this.decrypt(saved.encryptedApiKey),
       };
     }
     const messaging = this.config.get('messaging', { infer: true });
-    if (!messaging.smtp)
+    if (!messaging.resendApiKey)
       throw new ServiceUnavailableException(
-        'SMTP authentication email settings are not configured',
+        'Resend authentication email settings are not configured',
       );
-    return { from: messaging.from, ...messaging.smtp };
+    return { from: messaging.from, apiKey: messaging.resendApiKey };
   }
 }

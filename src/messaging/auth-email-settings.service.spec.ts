@@ -11,13 +11,7 @@ import { AuthEmailSettingsService } from './auth-email-settings.service';
 describe('authentication email settings', () => {
   const environment = {
     from: 'developer@example.test',
-    smtp: {
-      host: 'smtp.example.test',
-      port: 587,
-      secure: false,
-      user: 'developer',
-      password: 'developer-secret',
-    },
+    resendApiKey: 'environment-key',
     encryptionKey: Buffer.alloc(32, 1).toString('base64'),
   };
   const config = new ConfigService({ messaging: environment }) as ConfigService<
@@ -38,78 +32,71 @@ describe('authentication email settings', () => {
     prisma as unknown as PrismaService,
     config,
   );
-  const dto = {
-    from: 'admin@example.test',
-    host: 'smtp.admin.test',
-    port: 465,
-    secure: true,
-    username: 'smtp-user',
-    password: 'admin-secret',
-  };
+  const dto = { from: 'admin@example.test', apiKey: 'admin-secret' };
 
   beforeEach(() => {
     saved = null;
     vi.clearAllMocks();
   });
 
-  it('encrypts credentials, preserves a saved password, and uses saved settings across instances', async () => {
+  it('encrypts the key, preserves it on updates, and prioritizes saved settings', async () => {
     expect(await service.read()).toEqual({
       source: 'environment',
       from: environment.from,
-      host: environment.smtp.host,
-      port: environment.smtp.port,
-      secure: environment.smtp.secure,
-      username: environment.smtp.user,
-      passwordConfigured: true,
+      apiKeyConfigured: true,
     });
     expect(await service.resolve()).toEqual({
       from: environment.from,
-      ...environment.smtp,
+      apiKey: environment.resendApiKey,
     });
-    const result = await service.save(dto);
-    expect(result).toEqual({
+    expect(await service.save(dto)).toEqual({
       source: 'saved',
       from: dto.from,
-      host: dto.host,
-      port: dto.port,
-      secure: dto.secure,
-      username: dto.username,
-      passwordConfigured: true,
+      apiKeyConfigured: true,
     });
-    expect(JSON.stringify(saved)).not.toContain(dto.password);
-    expect(JSON.stringify(saved)).not.toContain(dto.username);
-    expect(JSON.stringify(result)).not.toContain(dto.password);
-    const secondInstance = new AuthEmailSettingsService(
-      prisma as unknown as PrismaService,
-      config,
-    );
-    expect(await secondInstance.resolve()).toEqual({
-      from: dto.from,
-      host: dto.host,
-      port: dto.port,
-      secure: dto.secure,
-      user: dto.username,
-      password: dto.password,
-    });
-    await secondInstance.save({
-      ...dto,
-      host: 'new.example.test',
-      password: undefined,
-    });
-    expect(await service.resolve()).toMatchObject({
-      host: 'new.example.test',
-      password: dto.password,
+    expect(JSON.stringify(saved)).not.toContain(dto.apiKey);
+    await service.save({ from: 'new@example.test' });
+    expect(await service.resolve()).toEqual({
+      from: 'new@example.test',
+      apiKey: dto.apiKey,
     });
   });
 
-  it('requires a new password on first save, even when environment credentials exist', async () => {
-    await expect(
-      service.save({ ...dto, password: undefined }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+  it('requires an explicit key even when environment credentials exist', async () => {
+    await expect(service.save({ from: dto.from })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
     expect(prisma.authEmailSettings.upsert).not.toHaveBeenCalled();
   });
 
-  it('never falls back to environment credentials when the saved password cannot be decrypted', async () => {
+  it('blocks legacy settings without falling back and preserves old encrypted credentials on reconfiguration', async () => {
+    saved = {
+      id: 'auth',
+      from: 'old@example.test',
+      encryptedUsername: 'old-user',
+      encryptedPassword: 'old-password',
+      encryptedApiKey: null,
+    };
+    expect(await service.read()).toEqual({
+      source: 'reconfiguration_required',
+      from: 'old@example.test',
+      apiKeyConfigured: false,
+    });
+    await expect(service.resolve()).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    await expect(service.save({ from: dto.from })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await service.save(dto);
+    expect(saved).toMatchObject({
+      encryptedUsername: 'old-user',
+      encryptedPassword: 'old-password',
+    });
+    expect(await service.resolve()).toEqual(dto);
+  });
+
+  it('never falls back when a saved key cannot be decrypted', async () => {
     await service.save(dto);
     const wrongKey = new ConfigService({
       messaging: {
@@ -124,23 +111,23 @@ describe('authentication email settings', () => {
     await expect(other.resolve()).rejects.toBeInstanceOf(
       ServiceUnavailableException,
     );
-    await expect(
-      other.save({ ...dto, password: undefined }),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(other.save({ from: dto.from })).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 
-  it('reports absent settings and encryption key explicitly', async () => {
+  it('reports absent credentials and encryption key explicitly', async () => {
     const empty = new ConfigService({
-      messaging: { ...environment, smtp: null, encryptionKey: '' },
+      messaging: { ...environment, resendApiKey: '', encryptionKey: '' },
     }) as ConfigService<AppConfig, true>;
     const other = new AuthEmailSettingsService(
       prisma as unknown as PrismaService,
       empty,
     );
-    expect(await other.read()).toMatchObject({
+    expect(await other.read()).toEqual({
       source: 'none',
-      passwordConfigured: false,
-      host: null,
+      from: null,
+      apiKeyConfigured: false,
     });
     await expect(other.resolve()).rejects.toBeInstanceOf(
       ServiceUnavailableException,
