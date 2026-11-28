@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/configuration';
+import { MessageProvider } from './message-provider.enum';
 
 interface Message {
   to: string;
@@ -7,11 +8,11 @@ interface Message {
   text: string;
 }
 
-interface MessageProvider {
+interface MessageSender {
   send(message: Message): Promise<void>;
 }
 
-class MailtrapProvider implements MessageProvider {
+class MailtrapProvider implements MessageSender {
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
@@ -41,7 +42,7 @@ class MailtrapProvider implements MessageProvider {
   }
 }
 
-class SendGridProvider implements MessageProvider {
+class SendGridProvider implements MessageSender {
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
@@ -67,7 +68,7 @@ class SendGridProvider implements MessageProvider {
   }
 }
 
-class ResendProvider implements MessageProvider {
+class ResendProvider implements MessageSender {
   constructor(
     private readonly apiKey: string,
     private readonly from: string,
@@ -89,17 +90,17 @@ class ResendProvider implements MessageProvider {
 }
 
 export class MessagingService {
-  private readonly provider: MessageProvider;
+  private readonly provider: MessageSender;
 
   constructor(config: ConfigService<AppConfig, true>) {
     const messaging = config.get('messaging', { infer: true });
-    if (messaging.provider === 'mailtrap') {
+    if (messaging.provider === MessageProvider.Mailtrap) {
       this.provider = new MailtrapProvider(
         messaging.apiKey,
         messaging.from,
         messaging.sandboxId,
       );
-    } else if (messaging.provider === 'sendgrid') {
+    } else if (messaging.provider === MessageProvider.SendGrid) {
       this.provider = new SendGridProvider(messaging.apiKey, messaging.from);
     } else {
       this.provider = new ResendProvider(messaging.apiKey, messaging.from);

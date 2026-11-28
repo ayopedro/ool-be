@@ -1,3 +1,4 @@
+import { MessageProvider } from '../messaging/message-provider.enum';
 import { env } from './env';
 
 export function configuration() {
@@ -8,18 +9,30 @@ export function configuration() {
 
   const provider = env.require('MESSAGE_PROVIDER');
   if (appEnv === 'production') {
-    if (provider !== 'sendgrid' && provider !== 'resend') {
+    if (
+      provider !== MessageProvider.SendGrid &&
+      provider !== MessageProvider.Resend
+    ) {
       throw new Error('Production MESSAGE_PROVIDER must be sendgrid or resend');
     }
-  } else if (provider !== 'mailtrap') {
+  } else if (provider !== MessageProvider.Mailtrap) {
     throw new Error('Local and staging MESSAGE_PROVIDER must be mailtrap');
   }
 
   const from = env.require('MESSAGE_FROM');
   let messaging:
-    | { provider: 'mailtrap'; from: string; apiKey: string; sandboxId: string }
-    | { provider: 'sendgrid' | 'resend'; from: string; apiKey: string };
-  if (provider === 'mailtrap') {
+    | {
+        provider: MessageProvider.Mailtrap;
+        from: string;
+        apiKey: string;
+        sandboxId: string;
+      }
+    | {
+        provider: MessageProvider.SendGrid | MessageProvider.Resend;
+        from: string;
+        apiKey: string;
+      };
+  if (provider === MessageProvider.Mailtrap) {
     const sandboxId = env.require('MAILTRAP_SANDBOX_ID');
     if (!/^\d+$/.test(sandboxId)) {
       throw new Error('MAILTRAP_SANDBOX_ID must be numeric');
@@ -30,12 +43,17 @@ export function configuration() {
       apiKey: env.require('MAILTRAP_API_TOKEN'),
       sandboxId,
     };
-  } else if (provider === 'sendgrid' || provider === 'resend') {
+  } else if (
+    provider === MessageProvider.SendGrid ||
+    provider === MessageProvider.Resend
+  ) {
     messaging = {
       provider,
       from,
       apiKey: env.require(
-        provider === 'sendgrid' ? 'SENDGRID_API_KEY' : 'RESEND_API_KEY',
+        provider === MessageProvider.SendGrid
+          ? 'SENDGRID_API_KEY'
+          : 'RESEND_API_KEY',
       ),
     };
   } else {
