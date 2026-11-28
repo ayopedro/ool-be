@@ -117,6 +117,7 @@ model User {
   isActive                    Boolean                      @default(true)
   emailVerified               Boolean                      @default(false)
   isSuspended                 Boolean                      @default(false)
+  isSuperAdmin                Boolean                      @default(false)
   lastLogin                   DateTime?
   googleSubject               String?                      @unique
   tokenVersion                Int                          @default(0)

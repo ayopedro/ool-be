@@ -163,4 +163,58 @@ describe('access management', () => {
     );
     expect(tx.permissionProfile.create).not.toHaveBeenCalled();
   });
+
+  it('prevents demoting the super admin and permits counselling delegation', async () => {
+    const superAdmin = { ...manager, isSuperAdmin: true };
+    tx.user.findUnique.mockResolvedValueOnce(manager).mockResolvedValueOnce({
+      ...superAdmin,
+      id: 'target',
+    });
+    await expect(
+      service.assign(manager.id, 'target', { role: 'member' }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    tx.user.findUnique.mockResolvedValueOnce(superAdmin);
+    tx.scope.findMany.mockResolvedValueOnce([
+      { id: 'scope', name: 'counselling:read' },
+    ]);
+    await expect(service.create(manager.id, dto)).resolves.toEqual({
+      id: 'profile',
+    });
+    tx.user.findUnique.mockResolvedValueOnce(superAdmin);
+    await expect(
+      service.assign(manager.id, manager.id, {
+        role: 'admin',
+        permissionProfileId: 'profile',
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    tx.user.findUnique.mockResolvedValueOnce(superAdmin);
+    await expect(
+      service.update(manager.id, 'own-profile', dto),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('allows a counselling-authorized manager to assign a profile to the super admin', async () => {
+    tx.user.findUnique
+      .mockResolvedValueOnce({
+        ...manager,
+        permissionProfile: {
+          scopes: [{ name: 'access:manage' }, { name: 'counselling:read' }],
+        },
+      })
+      .mockResolvedValueOnce({
+        ...member,
+        role: { name: 'admin', scopes: [] },
+        isSuperAdmin: true,
+      });
+    tx.permissionProfile.findUnique.mockResolvedValueOnce({
+      id: 'profile',
+      scopes: [{ name: 'counselling:read' }],
+    });
+    await expect(
+      service.assign(manager.id, 'target', {
+        role: 'admin',
+        permissionProfileId: 'profile',
+      }),
+    ).resolves.toMatchObject({ role: 'admin' });
+  });
 });

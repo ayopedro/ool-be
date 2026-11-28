@@ -98,6 +98,7 @@ export class AuthGuard implements CanActivate {
         emailVerified: true,
         isSuspended: true,
         tokenVersion: true,
+        isSuperAdmin: true,
         role: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfile: { select: { scopes: { select: { name: true } } } },
         member: { select: { firstName: true, lastName: true } },
@@ -126,7 +127,14 @@ export class AuthGuard implements CanActivate {
       request.refreshSession = { id: payload.sid, tokenHash };
     }
 
-    request.user = user;
+    request.user = user.isSuperAdmin
+      ? {
+          ...user,
+          availableScopes: await this.prisma.scope.findMany({
+            select: { name: true },
+          }),
+        }
+      : user;
     return true;
   }
 }

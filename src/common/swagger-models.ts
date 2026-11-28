@@ -72,6 +72,7 @@ export const profile = object({
 export const userAccess = object({
   id,
   role: text,
+  isSuperAdmin: { type: 'boolean' },
   permissionProfile: { ...scope, nullable: true },
 });
 export const idResult = object({ id });

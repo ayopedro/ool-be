@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  effectiveScopes,
+  hasScope,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
@@ -97,9 +97,7 @@ export class GroupsService {
 
   async members(id: string, user: AuthenticatedUser) {
     await this.get(id);
-    const privileged = effectiveScopes(user).some(
-      (scope) => scope.name === 'groups:members:read',
-    );
+    const privileged = hasScope(user, 'groups:members:read');
     if (!privileged) {
       const membership = await this.prisma.groupMember.findFirst({
         where: { groupId: id, member: { userId: user.id } },
