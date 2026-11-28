@@ -9,6 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import { MessagingService } from './messaging.service';
 import { AuthTokenStore } from '../auth/auth-token.store';
 import { AUTH_PURPOSE } from '../auth/auth.constants';
+import { authenticationEmailHtml } from './email-templates';
 
 export const AUTH_EMAIL_QUEUE = 'auth-email';
 
@@ -47,6 +48,7 @@ export class AuthEmailProcessor extends WorkerHost {
       to: user.email,
       subject: isVerification ? 'Verify your email' : 'Reset your password',
       text: `Your ${isVerification ? 'verification' : 'password reset'} code is ${code}. It expires 10 minutes after it was generated.`,
+      html: authenticationEmailHtml(isVerification, code),
     });
   }
 

@@ -209,6 +209,7 @@ model Member {
   fellowships        FellowshipMembership[]
   fellowshipRequests FellowshipMembershipRequest[]
   fellowshipPosts    FellowshipPost[]
+  memberPosts        MemberPost[]
   testimonies        Testimony[]
 
   @@map("members")
@@ -340,6 +341,18 @@ model FellowshipPost {
   @@index([fellowshipId, parentId, createdAt, id])
   @@index([authorId])
   @@map("fellowship_posts")
+}
+
+model MemberPost {
+  id        String   @id @default(uuid())
+  content   String
+  authorId  String
+  createdAt DateTime @default(now())
+  author    Member   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt, id])
+  @@index([authorId])
+  @@map("member_posts")
 }
 
 enum NotificationType {

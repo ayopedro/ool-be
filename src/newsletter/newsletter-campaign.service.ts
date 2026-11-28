@@ -11,6 +11,7 @@ import { NewsletterContentService } from './newsletter-content.service';
 import type { RetryNewsletterDto, SendNewsletterDto } from './newsletter.dto';
 import { NewsletterService } from './newsletter.service';
 import { lockNewsletterSettings } from '../messaging/newsletter-settings-lock';
+import { newsletterCampaignEmailHtml } from '../messaging/email-templates';
 
 const STALE_ATTEMPT_MS = 60_000;
 
@@ -283,7 +284,7 @@ export class NewsletterCampaignService {
               to: subscriber.email,
               subject: delivery.campaign.subject,
               text: `${delivery.campaign.text}\n\nUnsubscribe: ${link}`,
-              html: `${delivery.campaign.html}\n<p><a href="${link.replace(/&/g, '&amp;')}">Unsubscribe</a></p>`,
+              html: newsletterCampaignEmailHtml(delivery.campaign.html, link),
             });
             await tx.newsletterDelivery.update({
               where: { id },

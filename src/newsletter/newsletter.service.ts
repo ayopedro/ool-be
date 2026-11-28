@@ -14,6 +14,7 @@ import {
 import type { AppConfig } from '../config/configuration';
 import { PrismaService } from '../database/prisma.service';
 import { MessagingService } from '../messaging/messaging.service';
+import { newsletterConfirmationEmailHtml } from '../messaging/email-templates';
 
 const CONFIRMATION_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -95,10 +96,12 @@ export class NewsletterService {
       return true;
     });
     if (!shouldSend) return;
+    const link = this.link('/newsletter/confirm', token);
     await this.messaging.send({
       to: email,
       subject: 'Confirm your newsletter subscription',
-      text: `Confirm your newsletter subscription within 24 hours: ${this.link('/newsletter/confirm', token)}\n\nIf you did not request this, ignore this email.`,
+      text: `Confirm your newsletter subscription within 24 hours: ${link}\n\nIf you did not request this, ignore this email.`,
+      html: newsletterConfirmationEmailHtml(link),
     });
   }
 
