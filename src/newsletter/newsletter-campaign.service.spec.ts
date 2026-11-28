@@ -74,7 +74,7 @@ describe('newsletter campaign configuration failures', () => {
     const messaging = {
       prepare: vi.fn().mockImplementation(() => {
         throw new MessageConfigurationError(
-          'Mailtrap SMTP connection verification failed',
+          'RESEND_API_KEY is required for non-auth email',
         );
       }),
     };

@@ -77,13 +77,7 @@ describe('configuration', () => {
         from: 'sender@example.test',
         apiKey: 'test-provider-key',
         encryptionKey: '',
-        smtp: {
-          host: 'smtp.example.test',
-          port: 587,
-          secure: false,
-          user: 'test-user',
-          password: 'test-password',
-        },
+        resendApiKey: 'test-resend-key',
       },
     });
   });
@@ -119,76 +113,27 @@ describe('configuration', () => {
     },
   );
 
-  it.each(['local', 'staging'])(
-    'allows SMTP-only Mailtrap configuration in %s',
+  it.each(['local', 'staging', 'production'])(
+    'allows Resend in %s',
     (appEnv) => {
-      vi.stubEnv('APP_ENV', appEnv);
       vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
-      vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
-      vi.stubEnv('MAILTRAP_HOST', 'sandbox.smtp.mailtrap.io');
-      vi.stubEnv('MAILTRAP_PORT', '2525');
-      vi.stubEnv('MAILTRAP_SECURE', 'false');
-      vi.stubEnv('MAILTRAP_USERNAME', 'sandbox-user');
-      vi.stubEnv('MAILTRAP_PASSWORD', 'sandbox-password');
+      vi.stubEnv('APP_ENV', appEnv);
+      vi.stubEnv('MESSAGE_PROVIDER', 'resend');
       expect(configuration().messaging).toMatchObject({
-        provider: 'mailtrap',
-        from: 'sender@example.test',
-        mailtrapSmtp: {
-          host: 'sandbox.smtp.mailtrap.io',
-          port: 2525,
-          secure: false,
-          user: 'sandbox-user',
-          password: 'sandbox-password',
-        },
+        provider: 'resend',
+        apiKey: 'test-resend-key',
       });
-      vi.stubEnv('MAILTRAP_PORT', '0');
-      expect(configuration).toThrow('MAILTRAP_PORT');
     },
   );
 
-  it('uses Mailtrap SMTP as the auth fallback when generic SMTP is absent', () => {
-    vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
-    vi.stubEnv('APP_ENV', 'local');
-    vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
-    for (const name of [
-      'SMTP_HOST',
-      'SMTP_PORT',
-      'SMTP_SECURE',
-      'SMTP_USERNAME',
-      'SMTP_PASSWORD',
-    ]) {
-      vi.stubEnv(name, undefined);
-    }
-    vi.stubEnv('MAILTRAP_HOST', 'sandbox.smtp.mailtrap.io');
-    vi.stubEnv('MAILTRAP_PORT', '2525');
-    vi.stubEnv('MAILTRAP_SECURE', 'false');
-    vi.stubEnv('MAILTRAP_USERNAME', 'sandbox-user');
-    vi.stubEnv('MAILTRAP_PASSWORD', 'sandbox-password');
-    const messaging = configuration().messaging;
-    expect(messaging.provider).toBe('mailtrap');
-    if (messaging.provider !== 'mailtrap') throw new Error('Expected Mailtrap');
-    expect(messaging.smtp).toEqual(messaging.mailtrapSmtp);
+  it('rejects an invalid encryption key', () => {
+    vi.stubEnv('SMTP_SETTINGS_ENCRYPTION_KEY', 'invalid');
+    expect(configuration).toThrow('SMTP_SETTINGS_ENCRYPTION_KEY');
   });
 
   it.each([
-    ['SMTP_HOST', 'https://smtp.example.test'],
-    ['SMTP_HOST', ''],
-    ['SMTP_PORT', '0'],
-    ['SMTP_PORT', '65536'],
-    ['SMTP_PORT', '587.5'],
-    ['SMTP_SECURE', 'yes'],
-    ['SMTP_USERNAME', ''],
-    ['SMTP_PASSWORD', ''],
-  ])('rejects invalid %s', (name, value) => {
-    vi.stubEnv(name, value);
-    expect(configuration).toThrow(name);
-  });
-
-  it.each([
-    ['local', 'sendgrid'],
-    ['local', 'resend'],
-    ['staging', 'sendgrid'],
-    ['staging', 'resend'],
+    ['local', 'mailtrap'],
+    ['staging', 'mailtrap'],
     ['production', 'mailtrap'],
     ['production', 'other'],
   ])('rejects %s with provider %s', (appEnv, provider) => {

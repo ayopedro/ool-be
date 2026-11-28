@@ -36,9 +36,6 @@ import { MessagingService } from '../src/messaging/messaging.service';
 import { AuthEmailSettingsService } from '../src/messaging/auth-email-settings.service';
 import { AuditService } from '../src/audit/audit.service';
 
-const smtp = vi.hoisted(() => ({ sendMail: vi.fn() }));
-vi.mock('nodemailer', () => ({ createTransport: () => smtp }));
-
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
 const accessSecret = 'test-access-secret';
@@ -106,7 +103,9 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       await processor.process({ data: { challengeId } } as Job<{
         challengeId: string;
       }>);
-      return smtp.sendMail.mock.calls.at(-1)![0].text.match(/\b\d{6}\b/)[0];
+      return JSON.parse(send.mock.calls.at(-1)![1].body).text.match(
+        /\b\d{6}\b/,
+      )[0];
     }
 
     beforeEach(async () => {
@@ -127,9 +126,6 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
       queued = [];
       send = vi.fn().mockResolvedValue({ ok: true });
-      smtp.sendMail
-        .mockReset()
-        .mockResolvedValue({ accepted: [email], rejected: [] });
       verifyGoogle = vi.fn();
       vi.stubGlobal('fetch', send);
       prisma = new PrismaService(
@@ -283,8 +279,10 @@ describe.skipIf(!databaseUrl || !redisUrl)(
           challengeId: string;
         }>);
       }
-      expect(smtp.sendMail).toHaveBeenCalledTimes(1);
-      const code = smtp.sendMail.mock.calls[0][0].text.match(/\b\d{6}\b/)[0];
+      expect(send).toHaveBeenCalledTimes(1);
+      const code = JSON.parse(send.mock.calls[0][1].body).text.match(
+        /\b\d{6}\b/,
+      )[0];
       const confirmation = await request(app.getHttpServer())
         .post('/auth/email-verification/confirm')
         .send({ email: newEmail, code })
@@ -472,11 +470,11 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .send({ email })
         .expect(202);
       const code = await deliverLatestCode();
-      const calls = smtp.sendMail.mock.calls.length;
+      const calls = send.mock.calls.length;
       await processor.process({ data: { challengeId: oldId } } as Job<{
         challengeId: string;
       }>);
-      expect(smtp.sendMail).toHaveBeenCalledTimes(calls);
+      expect(send).toHaveBeenCalledTimes(calls);
       await request(app.getHttpServer())
         .post('/auth/password/verify')
         .send({ email, code })

@@ -225,62 +225,40 @@ Token issuance and refresh-token sessions use the following endpoints.
 
 Set `AUTH_CODE_SECRET` to a separate, strong random secret. Set `APP_ENV` to
 `local`, `staging`, or `production`; it is required in every deployment.
-Authentication emails use SMTP. Configure the initial fallback with
-`MESSAGE_FROM` and all of `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
-`SMTP_USERNAME`, and `SMTP_PASSWORD`, or use the Mailtrap SMTP settings below
-when `MESSAGE_PROVIDER=mailtrap`.
-Use `SMTP_SECURE=true` for implicit TLS (typically port 465), or `false` for
-mandatory STARTTLS; plaintext delivery is not allowed. The SMTP credentials
-can be from Mailtrap Sandbox (its SMTP host, port, username and password;
-no sandbox ID needed), SendGrid (`smtp.sendgrid.net`, username `apikey` and
-an API key as password), or Resend (`smtp.resend.com`, username `resend` and
-an API key as password). Use a verified `from` address where required.
-See your provider for current connection details and permitted ports.
+Authentication emails use the Resend HTTPS API, including on Railway Hobby.
+The initial fallback is `RESEND_API_KEY` and `MESSAGE_FROM`, regardless of the
+provider selected for other emails. Use a Resend-verified sender.
 
-Administrators can configure authentication SMTP using `GET /settings/auth-email`
+Administrators can configure authentication email using `GET /settings/auth-email`
 and `PUT /settings/auth-email`, requiring the admin role and `email-settings:manage`
 scope. The seed creates but does not grant this scope. The GET response's `data`
-contains `source` (`saved`, `environment`, or `none`), `from`, `host`, `port`,
-`secure`, `username`, and `passwordConfigured`; values are null when no settings
-exist. PUT accepts those fields except `source` and `passwordConfigured`, plus
-`password`; the password is required for the first save, and omitted to retain
-the saved password on later updates. `from` must be a plain email address.
-The SMTP username and password are encrypted at rest; passwords are never
-returned. Saved settings immediately override environment
-SMTP settings on every instance; errors never cause fallback to environment
-credentials. Set `SMTP_SETTINGS_ENCRYPTION_KEY` to a stable, secret,
+contains `source` (`saved`, `environment`, `none`, or `reconfiguration_required`),
+`from` (nullable), and `apiKeyConfigured`. PUT accepts `from` (a plain email
+address) and `apiKey`. The key is required on first save or when replacing
+legacy SMTP settings; omit it on later updates to retain the saved Resend key.
+The key is encrypted at rest and never returned. Saved settings immediately
+override environment settings on every instance; errors never cause fallback.
+Set `SMTP_SETTINGS_ENCRYPTION_KEY` to a stable, secret,
 base64-encoded random 32-byte key on every instance before saving settings.
 For example, generate it with `openssl rand -base64 32`. Back up the key
-securely: losing or changing it makes saved passwords unreadable, and an admin
-must enter a replacement password. Apply the migration and run the seed before
+securely: losing or changing it makes saved API keys unreadable, and an admin
+must enter a replacement key. Apply the migration and run the seed before
 using these endpoints. Provision a verified admin who can sign in to configure
-SMTP; if verification is needed first, configure the environment fallback.
-If neither source is configured, authentication email delivery fails explicitly.
-For SMTP delivery failures, the server logs a fixed failure category as a
-diagnostic hint without logging provider responses or message details. The
-client-facing delivery error remains generic.
+email; if verification is needed first, configure the environment fallback.
+Existing saved SMTP settings are preserved but cannot be used: after migrating,
+`source` is `reconfiguration_required` and authentication delivery is blocked,
+even if environment credentials exist, until an admin saves a Resend API key.
+Old SMTP and Mailtrap environment variables are no longer used; replace
+`MESSAGE_PROVIDER=mailtrap` before upgrading. No saved credentials are deleted.
+If neither source is configured, delivery fails explicitly.
 
 Other mail, including newsletter confirmations and campaigns, uses the selected
-provider. Local and staging require `MESSAGE_PROVIDER=mailtrap` and
-`MAILTRAP_HOST`, `MAILTRAP_PORT`, `MAILTRAP_SECURE`, `MAILTRAP_USERNAME`, and
-`MAILTRAP_PASSWORD` from the Mailtrap Sandbox SMTP integration. Use
-`MAILTRAP_SECURE=true` for implicit TLS or `false` for mandatory STARTTLS. No
-Mailtrap API token or sandbox ID is needed. Mailtrap Sandbox messages do not
-reach real recipients unless forwarding is enabled. These settings are also the
-authentication fallback when no `SMTP_*` override or admin settings exist;
-admin settings affect authentication emails only.
-Setting only `SMTP_*` configures authentication, not newsletters: configure the
-complete `MAILTRAP_*` set separately for newsletter delivery. If any value in
-either SMTP set is supplied, all five values in that set are required.
-
-Production requires `MESSAGE_PROVIDER=sendgrid` or `resend`, `MESSAGE_FROM`
-as a verified sender, and `SENDGRID_API_KEY` or `RESEND_API_KEY` for non-auth
-mail; authentication SMTP still needs `SMTP_*` or saved admin settings.
-Mailtrap SMTP is verified before a newsletter delivery is claimed: a connection,
-TLS, authentication, or missing-configuration failure leaves it pending.
-Failures after SMTP submission starts are conservatively marked unknown to avoid
-duplicate sends. Existing production deployments must set `APP_ENV=production`
-before upgrading. Invalid environment/provider combinations fail at startup.
+provider: `MESSAGE_PROVIDER=resend` or `sendgrid`, `MESSAGE_FROM`, and the
+corresponding API key. Admin settings affect authentication only.
+**Resend and SendGrid can send real emails in local and staging too.** Use
+separate restricted accounts and controlled test recipients; never use real
+subscriber data for local tests. Production's disposable-address restriction
+remains in effect; local and staging do not enforce it.
 Codes expire after ten minutes, have five attempts, and can be requested once
 per minute per account and purpose. Signup and code-request endpoints return
 the same accepted response for eligible and ineligible accounts. Existing
@@ -344,8 +322,7 @@ unknown and never retried automatically; interrupted attempts are recovered
 after at least one minute. No provider-side exactly-once or inbox-delivery
 guarantee is claimed. Provider rate limits and sender verification still apply.
 
-Local and staging Mailtrap sandbox messages do not reach real subscribers.
-Production providers and Redis must be operational for real confirmations.
+Email providers and Redis must be operational for real confirmations.
 
 In production, signup and password or Google sign-in reject addresses on the
 offline `disposable-domains` list, including its subdomains. Pending signups

@@ -12,11 +12,12 @@ datasource db {
 model AuthEmailSettings {
   id                String  @id
   from              String
-  host              String
-  port              Int
-  secure            Boolean
-  encryptedUsername String
-  encryptedPassword String
+  host              String?
+  port              Int?
+  secure            Boolean?
+  encryptedUsername String?
+  encryptedPassword String?
+  encryptedApiKey   String?
 
   @@map("auth_email_settings")
 }
