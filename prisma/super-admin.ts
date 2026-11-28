@@ -34,7 +34,13 @@ export async function createBootstrapAdmin(
         data: { scopes: { set: scopeIds } },
       });
       await tx.user.create({
-        data: { email, passwordHash, roleId: role.id, isSuperAdmin: true },
+        data: {
+          email,
+          passwordHash,
+          roleId: role.id,
+          emailVerified: true,
+          isSuperAdmin: true,
+        },
       });
     },
     { isolationLevel: 'Serializable' },

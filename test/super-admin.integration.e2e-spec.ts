@@ -55,6 +55,7 @@ describe.skipIf(!databaseUrl)('super admin bootstrap with PostgreSQL', () => {
     const superAdmin = await prisma.user.findFirstOrThrow({
       where: { isSuperAdmin: true },
     });
+    expect(superAdmin.emailVerified).toBe(true);
     expect(await prisma.user.count({ where: { isSuperAdmin: true } })).toBe(1);
     await expect(
       createBootstrapAdmin(prisma, email('third'), 'hash', ['access:manage']),
