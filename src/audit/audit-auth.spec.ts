@@ -17,16 +17,21 @@ import { AuditService } from './audit.service';
 describe('authentication audit events', () => {
   const record = vi.fn().mockResolvedValue(undefined);
   const findUnique = vi.fn();
+  const create = vi.fn();
   const updateMany = vi.fn();
   const createSession = vi.fn();
   const deleteSession = vi.fn();
   const consumeContinuation = vi.fn();
   const verifyIdToken = vi.fn();
+  const queueCode = vi.fn();
+  let appEnvironment: string;
   let auth: AuthService;
   let flows: AuthFlowService;
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    findUnique.mockReset();
+    appEnvironment = 'local';
     updateMany.mockReset().mockResolvedValue({ count: 1 });
     const module = await Test.createTestingModule({
       providers: [
@@ -68,7 +73,7 @@ describe('authentication audit events', () => {
         },
         {
           provide: PrismaService,
-          useValue: { user: { findUnique, updateMany } },
+          useValue: { user: { findUnique, create, updateMany } },
         },
         {
           provide: JwtService,
@@ -76,14 +81,18 @@ describe('authentication audit events', () => {
         },
         {
           provide: ConfigService,
-          useValue: { get: vi.fn().mockReturnValue('secret') },
+          useValue: {
+            get: vi.fn((key: string) =>
+              key === 'app.environment' ? appEnvironment : 'secret',
+            ),
+          },
         },
         { provide: OAuth2Client, useValue: { verifyIdToken } },
         {
           provide: AuthTokenStore,
           useValue: { createSession, deleteSession, consumeContinuation },
         },
-        { provide: MessageQueueService, useValue: {} },
+        { provide: MessageQueueService, useValue: { queueCode } },
         { provide: AuditService, useValue: { record } },
         { provide: Logger, useValue: {} },
       ],
@@ -93,7 +102,105 @@ describe('authentication audit events', () => {
     await auth.onModuleInit();
   });
 
+  it('rejects disposable signup and pending signup completion in production', async () => {
+    appEnvironment = 'production';
+    await expect(
+      flows.signup({
+        email: 'person@sub.mailinator.com',
+        firstName: 'Test',
+        lastName: 'User',
+      }),
+    ).rejects.toThrow('Disposable email addresses are not allowed');
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+    consumeContinuation.mockResolvedValue({ userId: 'user-1', version: 0 });
+    findUnique.mockResolvedValue({ email: 'person@mailinator.com' });
+    await expect(
+      flows.completePassword(
+        { token: 'token', password: 'new-password' },
+        AUTH_PURPOSE.VERIFY_EMAIL,
+      ),
+    ).rejects.toThrow('Invalid or expired token');
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it.each(['local', 'staging'])(
+    'allows disposable addresses in %s',
+    async (environment) => {
+      appEnvironment = environment;
+      findUnique.mockResolvedValue({ isActive: true });
+      await flows.signup({
+        email: 'person@mailinator.com',
+        firstName: 'Test',
+        lastName: 'User',
+      });
+      expect(queueCode).toHaveBeenCalledOnce();
+      findUnique.mockResolvedValue({
+        id: 'user-1',
+        email: 'person@mailinator.com',
+        isActive: true,
+        emailVerified: true,
+        tokenVersion: 0,
+        passwordHash: await argon2.hash('correct-password'),
+        role: { name: 'member', scopes: [] },
+        member: null,
+      });
+      await auth.login({
+        email: 'person@mailinator.com',
+        password: 'correct-password',
+      });
+      verifyIdToken.mockResolvedValue({
+        getPayload: () => ({
+          sub: 'google-sub',
+          email: 'person@mailinator.com',
+          email_verified: true,
+        }),
+      });
+      await auth.googleLogin('google-token');
+      expect(createSession).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('rejects password and Google sign-in for disposable accounts in production', async () => {
+    appEnvironment = 'production';
+    const user = {
+      id: 'user-1',
+      email: 'person@mailinator.com',
+      isActive: true,
+      emailVerified: true,
+      tokenVersion: 0,
+      passwordHash: await argon2.hash('correct-password'),
+      role: { name: 'member', scopes: [] },
+      member: null,
+    };
+    findUnique.mockResolvedValue(user);
+    await expect(
+      auth.login({ email: user.email, password: 'correct-password' }),
+    ).rejects.toThrow('Invalid email or password');
+    verifyIdToken.mockResolvedValue({
+      getPayload: () => ({
+        sub: 'google-sub',
+        email: 'person@sub.mailinator.com',
+        email_verified: true,
+      }),
+    });
+    await expect(auth.googleLogin('google-token')).rejects.toThrow(
+      'Unable to sign in with Google',
+    );
+    verifyIdToken.mockResolvedValue({
+      getPayload: () => ({
+        sub: 'google-sub',
+        email: 'person@gmail.com',
+        email_verified: true,
+      }),
+    });
+    await expect(auth.googleLogin('google-token')).rejects.toThrow();
+    expect(create).not.toHaveBeenCalled();
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   it('records successful password and Google login and logout, but not failures', async () => {
+    appEnvironment = 'production';
     const user = {
       id: 'user-1',
       email: 'user@example.test',

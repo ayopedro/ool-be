@@ -16,6 +16,7 @@ import { Prisma } from '../generated/prisma/client';
 import { presentUser, type AuthenticatedUser } from './authenticated-request';
 import { AuthTokenStore } from './auth-token.store';
 import { AuditService } from '../audit/audit.service';
+import { isDisposableEmail } from './disposable-email';
 import type { LoginDto } from './login.dto';
 import {
   ACCESS_TTL_SECONDS,
@@ -69,7 +70,8 @@ export class AuthService implements OnModuleInit {
       !user.emailVerified ||
       user.isSuspended ||
       !user.passwordHash ||
-      !valid
+      !valid ||
+      this.isBlockedEmail(user.email)
     ) {
       throw new UnauthorizedException('Invalid email or password');
     }
@@ -94,6 +96,8 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('Invalid Google token');
     }
     const email = payload.email.trim().toLowerCase();
+    if (this.isBlockedEmail(email))
+      throw new UnauthorizedException('Unable to sign in with Google');
     const selection = {
       id: true,
       email: true,
@@ -146,9 +150,21 @@ export class AuthService implements OnModuleInit {
         throw new UnauthorizedException('Unable to sign in with Google');
       }
     }
-    if (!user.isActive || !user.emailVerified || user.isSuspended)
+    if (
+      !user.isActive ||
+      !user.emailVerified ||
+      user.isSuspended ||
+      this.isBlockedEmail(user.email)
+    )
       throw new UnauthorizedException();
     return this.createSession(user);
+  }
+
+  private isBlockedEmail(email: string): boolean {
+    return (
+      this.config.get('app.environment', { infer: true }) === 'production' &&
+      isDisposableEmail(email)
+    );
   }
 
   private async createSession(user: AuthenticatedUser) {
