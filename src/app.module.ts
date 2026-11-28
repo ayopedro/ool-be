@@ -40,6 +40,8 @@ import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
 import { MessagingModule } from './messaging/messaging.module';
 import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
+import { DepartmentsController } from './departments/departments.controller';
+import { DepartmentsService } from './departments/departments.service';
 
 @Module({
   imports: [
@@ -61,9 +63,10 @@ import { AuditService } from './audit/audit.service';
     DatabaseModule,
     AuditModule,
   ],
-  controllers: [AppController, AuthController],
+  controllers: [AppController, AuthController, DepartmentsController],
   providers: [
     AppService,
+    DepartmentsService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,

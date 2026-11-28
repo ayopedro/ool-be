@@ -47,8 +47,38 @@ model Member {
   firstName String
   lastName  String
   user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments DepartmentMembership[]
 
   @@map("members")
+}
+
+model Department {
+  id             String  @id @default(uuid())
+  slug           String  @unique
+  name           String
+  tagline        String
+  description    String
+  leaderName     String
+  leaderMemberId String?
+  activities     String[]
+  image          String?
+  archived       Boolean @default(false)
+  memberships    DepartmentMembership[] @relation("DepartmentMemberships")
+  leader         DepartmentMembership? @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("departments")
+}
+
+model DepartmentMembership {
+  departmentId String
+  memberId     String
+  department   Department @relation("DepartmentMemberships", fields: [departmentId], references: [id], onDelete: Cascade)
+  member       Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  ledDepartments Department[] @relation("DepartmentLeader")
+
+  @@id([departmentId, memberId])
+  @@index([memberId])
+  @@map("department_memberships")
 }
 
 model AuditEvent {
