@@ -1,0 +1,542 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { PrismaService } from '../database/prisma.service';
+import { Prisma } from '../generated/prisma/client';
+import type {
+  CreateFellowshipDto,
+  CreateFellowshipPostDto,
+  FellowshipDirectoryQueryDto,
+} from './fellowships.dto';
+
+const fellowshipInclude = {
+  leader: {
+    select: { id: true, userId: true, firstName: true, lastName: true },
+  },
+  _count: { select: { memberships: true } },
+} satisfies Prisma.FellowshipInclude;
+
+type FellowshipRecord = Prisma.FellowshipGetPayload<{
+  include: typeof fellowshipInclude;
+}>;
+
+type DirectoryCursor = { name: string; id: string };
+type PostCursor = { createdAt: string; id: string };
+type MembershipState = 'NONE' | 'PENDING' | 'MEMBER' | 'LEADER';
+
+@Injectable()
+export class FellowshipsService {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  async list(query: FellowshipDirectoryQueryDto, userId?: string) {
+    const cursor = query.cursor
+      ? this.decodeCursor<DirectoryCursor>(query.cursor, 'name')
+      : undefined;
+    const where: Prisma.FellowshipWhereInput = {};
+    if (query.area) where.area = { contains: query.area, mode: 'insensitive' };
+    if (cursor) {
+      where.OR = [
+        { name: { gt: cursor.name } },
+        { name: cursor.name, id: { gt: cursor.id } },
+      ];
+    }
+
+    const limit = query.limit ?? 20;
+    const records = await this.prisma.fellowship.findMany({
+      where,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+      include: fellowshipInclude,
+    });
+    const hasMore = records.length > limit;
+    const page = records.slice(0, limit);
+    const states = await this.membershipStates(page, userId);
+
+    return {
+      items: page.map((item) =>
+        this.present(item, states.get(item.id) ?? null),
+      ),
+      nextCursor: hasMore
+        ? this.encodeCursor({
+            name: page[page.length - 1].name,
+            id: page[page.length - 1].id,
+          })
+        : null,
+    };
+  }
+
+  async get(slugOrId: string, userId?: string) {
+    const fellowship = await this.findFellowship(slugOrId);
+    const states = await this.membershipStates([fellowship], userId);
+    return this.present(fellowship, states.get(fellowship.id) ?? null);
+  }
+
+  async create(dto: CreateFellowshipDto, userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member) throw new ForbiddenException('A member profile is required');
+
+    const slug = `${this.slugify(dto.name)}-${randomUUID().slice(0, 8)}`;
+    const fellowship = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.fellowship.create({
+        data: { ...dto, slug, leaderMemberId: member.id },
+      });
+      await tx.fellowshipMembership.create({
+        data: { fellowshipId: created.id, memberId: member.id },
+      });
+      return created;
+    });
+    return this.get(fellowship.id, userId);
+  }
+
+  async meetingLocation(id: string) {
+    const fellowship = await this.prisma.fellowship.findUnique({
+      where: { id },
+      select: { venueName: true, address: true },
+    });
+    if (!fellowship) throw new NotFoundException('Fellowship not found');
+    return fellowship;
+  }
+
+  async mine(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member) return [];
+    const records = await this.prisma.fellowship.findMany({
+      where: {
+        OR: [
+          { leaderMemberId: member.id },
+          { memberships: { some: { memberId: member.id } } },
+        ],
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      include: fellowshipInclude,
+    });
+    const states = await this.membershipStates(records, userId);
+    return records.map((item) =>
+      this.present(item, states.get(item.id) ?? null),
+    );
+  }
+
+  async myRequests(userId: string) {
+    return this.prisma.fellowshipMembershipRequest.findMany({
+      where: { member: { userId } },
+      select: {
+        createdAt: true,
+        fellowship: {
+          select: { id: true, slug: true, name: true, area: true },
+        },
+      },
+      orderBy: [{ createdAt: 'asc' }, { fellowshipId: 'asc' }],
+    });
+  }
+
+  async requestMembership(fellowshipId: string, userId: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const fellowship = await tx.fellowship.findUnique({
+          where: { id: fellowshipId },
+          select: { leaderMemberId: true },
+        });
+        if (!fellowship) throw new NotFoundException('Fellowship not found');
+        const member = await tx.member.findUnique({
+          where: { userId },
+          select: { id: true },
+        });
+        if (!member)
+          throw new ForbiddenException('A member profile is required');
+        if (member.id === fellowship.leaderMemberId)
+          return { status: 'LEADER' as const };
+
+        const key = { fellowshipId, memberId: member.id };
+        if (
+          await tx.fellowshipMembership.findUnique({
+            where: { fellowshipId_memberId: key },
+          })
+        ) {
+          return { status: 'MEMBER' as const };
+        }
+        await tx.fellowshipMembershipRequest.upsert({
+          where: { fellowshipId_memberId: key },
+          create: key,
+          update: {},
+        });
+        return { status: 'PENDING' as const };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async requests(fellowshipId: string, userId: string) {
+    await this.requireLeader(fellowshipId, userId);
+    return this.prisma.fellowshipMembershipRequest.findMany({
+      where: { fellowshipId },
+      select: {
+        createdAt: true,
+        member: {
+          select: {
+            id: true,
+            userId: true,
+            firstName: true,
+            lastName: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: 'asc' }, { memberId: 'asc' }],
+    });
+  }
+
+  async approve(fellowshipId: string, memberId: string, userId: string) {
+    await this.requireLeader(fellowshipId, userId);
+    return this.prisma.$transaction(
+      async (tx) => {
+        const key = { fellowshipId, memberId };
+        const request = await tx.fellowshipMembershipRequest.findUnique({
+          where: { fellowshipId_memberId: key },
+        });
+        if (!request)
+          throw new NotFoundException('Membership request not found');
+        await tx.fellowshipMembership.upsert({
+          where: { fellowshipId_memberId: key },
+          create: key,
+          update: {},
+        });
+        await tx.fellowshipMembershipRequest.delete({
+          where: { fellowshipId_memberId: key },
+        });
+        return { status: 'MEMBER' as const };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async reject(fellowshipId: string, memberId: string, userId: string) {
+    await this.requireLeader(fellowshipId, userId);
+    const result = await this.prisma.fellowshipMembershipRequest.deleteMany({
+      where: { fellowshipId, memberId },
+    });
+    if (!result.count)
+      throw new NotFoundException('Membership request not found');
+  }
+
+  async posts(
+    fellowshipId: string,
+    cursorToken?: string,
+    requestedLimit?: number,
+  ) {
+    await this.ensureFellowshipExists(fellowshipId);
+    const cursor = cursorToken
+      ? this.decodeCursor<PostCursor>(cursorToken, 'createdAt')
+      : undefined;
+    const where: Prisma.FellowshipPostWhereInput = {
+      fellowshipId,
+      parentId: null,
+    };
+    if (cursor) {
+      const createdAt = new Date(cursor.createdAt);
+      if (Number.isNaN(createdAt.getTime()))
+        throw new BadRequestException('Invalid cursor');
+      where.OR = [
+        { createdAt: { gt: createdAt } },
+        { createdAt, id: { gt: cursor.id } },
+      ];
+    }
+
+    const limit = requestedLimit ?? 20;
+    const roots = await this.prisma.fellowshipPost.findMany({
+      where,
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit + 1,
+      include: {
+        author: {
+          select: { id: true, userId: true, firstName: true, lastName: true },
+        },
+      },
+    });
+    const hasMore = roots.length > limit;
+    const page = roots.slice(0, limit);
+    const replies = page.length
+      ? await this.prisma.fellowshipPost.findMany({
+          where: {
+            fellowshipId,
+            parentId: { in: page.map((post) => post.id) },
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          include: {
+            author: {
+              select: {
+                id: true,
+                userId: true,
+                firstName: true,
+                lastName: true,
+              },
+            },
+          },
+        })
+      : [];
+    const repliesByParent = new Map<string, typeof replies>();
+    for (const reply of replies) {
+      const list = repliesByParent.get(reply.parentId!) ?? [];
+      list.push(reply);
+      repliesByParent.set(reply.parentId!, list);
+    }
+
+    return {
+      items: page.map((post) => ({
+        ...this.presentPost(post),
+        replies: (repliesByParent.get(post.id) ?? []).map((reply) =>
+          this.presentPost(reply),
+        ),
+      })),
+      nextCursor: hasMore
+        ? this.encodeCursor({
+            createdAt: page[page.length - 1].createdAt.toISOString(),
+            id: page[page.length - 1].id,
+          })
+        : null,
+    };
+  }
+
+  async createPost(
+    fellowshipId: string,
+    dto: CreateFellowshipPostDto,
+    userId: string,
+  ) {
+    const memberId = await this.requireMember(fellowshipId, userId);
+    const post = await this.prisma.fellowshipPost.create({
+      data: { fellowshipId, authorId: memberId, content: dto.content },
+      include: {
+        author: {
+          select: { id: true, userId: true, firstName: true, lastName: true },
+        },
+      },
+    });
+    return this.presentPost(post);
+  }
+
+  async reply(
+    fellowshipId: string,
+    postId: string,
+    dto: CreateFellowshipPostDto,
+    userId: string,
+  ) {
+    const memberId = await this.requireMember(fellowshipId, userId);
+    const parent = await this.prisma.fellowshipPost.findFirst({
+      where: { id: postId, fellowshipId, parentId: null },
+      select: { id: true },
+    });
+    if (!parent) throw new NotFoundException('Wall post not found');
+    const post = await this.prisma.fellowshipPost.create({
+      data: {
+        fellowshipId,
+        authorId: memberId,
+        parentId: postId,
+        content: dto.content,
+      },
+      include: {
+        author: {
+          select: { id: true, userId: true, firstName: true, lastName: true },
+        },
+      },
+    });
+    return this.presentPost(post);
+  }
+
+  private async findFellowship(slugOrId: string) {
+    const fellowship = await this.prisma.fellowship.findFirst({
+      where: { OR: [{ id: slugOrId }, { slug: slugOrId }] },
+      include: fellowshipInclude,
+    });
+    if (!fellowship) throw new NotFoundException('Fellowship not found');
+    return fellowship;
+  }
+
+  private async ensureFellowshipExists(id: string) {
+    if (
+      !(await this.prisma.fellowship.findUnique({
+        where: { id },
+        select: { id: true },
+      }))
+    )
+      throw new NotFoundException('Fellowship not found');
+  }
+
+  private async membershipStates(
+    fellowships: FellowshipRecord[],
+    userId?: string,
+  ) {
+    const states = new Map<string, MembershipState | null>();
+    if (!userId) {
+      for (const item of fellowships) states.set(item.id, null);
+      return states;
+    }
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member) {
+      for (const item of fellowships) states.set(item.id, 'NONE');
+      return states;
+    }
+    const ids = fellowships.map((item) => item.id);
+    const [memberships, requests] = await Promise.all([
+      this.prisma.fellowshipMembership.findMany({
+        where: { fellowshipId: { in: ids }, memberId: member.id },
+        select: { fellowshipId: true },
+      }),
+      this.prisma.fellowshipMembershipRequest.findMany({
+        where: { fellowshipId: { in: ids }, memberId: member.id },
+        select: { fellowshipId: true },
+      }),
+    ]);
+    const memberIds = new Set(memberships.map((item) => item.fellowshipId));
+    const requestIds = new Set(requests.map((item) => item.fellowshipId));
+    for (const item of fellowships) {
+      states.set(
+        item.id,
+        item.leaderMemberId === member.id
+          ? 'LEADER'
+          : memberIds.has(item.id)
+            ? 'MEMBER'
+            : requestIds.has(item.id)
+              ? 'PENDING'
+              : 'NONE',
+      );
+    }
+    return states;
+  }
+
+  private present(item: FellowshipRecord, state: MembershipState | null) {
+    const leaderName =
+      `${item.leader.firstName} ${item.leader.lastName}`.trim();
+    return {
+      id: item.id,
+      slug: item.slug,
+      name: item.name,
+      description: item.description,
+      area: item.area,
+      meetingDayOfWeek: item.meetingDayOfWeek,
+      meetingStartTime: item.meetingStartTime,
+      timezone: item.timezone,
+      meetingMode: item.meetingMode,
+      onlineMeetingUrl: item.onlineMeetingUrl,
+      venueName: item.venueName,
+      leader: {
+        id: item.leader.userId,
+        memberId: item.leader.id,
+        displayName: leaderName,
+      },
+      leaderName,
+      memberCount: item._count.memberships,
+      currentUserMembershipState: state,
+    };
+  }
+
+  private presentPost(post: {
+    id: string;
+    parentId: string | null;
+    content: string;
+    createdAt: Date;
+    author: { id: string; userId: string; firstName: string; lastName: string };
+  }) {
+    return {
+      id: post.id,
+      parentId: post.parentId,
+      content: post.content,
+      createdAt: post.createdAt,
+      author: {
+        id: post.author.userId,
+        memberId: post.author.id,
+        displayName: `${post.author.firstName} ${post.author.lastName}`.trim(),
+      },
+    };
+  }
+
+  private async requireLeader(fellowshipId: string, userId: string) {
+    const fellowship = await this.prisma.fellowship.findUnique({
+      where: { id: fellowshipId },
+      select: { leaderMemberId: true },
+    });
+    if (!fellowship) throw new NotFoundException('Fellowship not found');
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member || member.id !== fellowship.leaderMemberId)
+      throw new ForbiddenException();
+  }
+
+  private async requireMember(fellowshipId: string, userId: string) {
+    const fellowship = await this.prisma.fellowship.findUnique({
+      where: { id: fellowshipId },
+      select: { leaderMemberId: true },
+    });
+    if (!fellowship) throw new NotFoundException('Fellowship not found');
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member) throw new ForbiddenException('A member profile is required');
+    if (member.id === fellowship.leaderMemberId) return member.id;
+    const membership = await this.prisma.fellowshipMembership.findUnique({
+      where: {
+        fellowshipId_memberId: { fellowshipId, memberId: member.id },
+      },
+      select: { memberId: true },
+    });
+    if (!membership)
+      throw new ForbiddenException(
+        'Approved fellowship membership is required',
+      );
+    return member.id;
+  }
+
+  private slugify(value: string) {
+    const slug = value
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    return slug || 'fellowship';
+  }
+
+  private encodeCursor(value: DirectoryCursor | PostCursor) {
+    return Buffer.from(JSON.stringify(value)).toString('base64url');
+  }
+
+  private decodeCursor<T extends DirectoryCursor | PostCursor>(
+    token: string,
+    kind: 'name' | 'createdAt',
+  ): T {
+    try {
+      const value: unknown = JSON.parse(
+        Buffer.from(token, 'base64url').toString('utf8'),
+      );
+      if (!value || typeof value !== 'object') {
+        throw new Error('Invalid cursor');
+      }
+      const cursor = value as Record<string, unknown>;
+      if (
+        typeof cursor.id !== 'string' ||
+        !cursor.id ||
+        typeof cursor[kind] !== 'string' ||
+        !cursor[kind]
+      ) {
+        throw new Error('Invalid cursor');
+      }
+      return cursor as T;
+    } catch {
+      throw new BadRequestException('Invalid cursor');
+    }
+  }
+}
