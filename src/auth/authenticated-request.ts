@@ -24,7 +24,7 @@ export interface RefreshRequest extends RequestWithUser {
   refreshSession: { id: string; tokenHash: string };
 }
 
-export function effectiveScopes(user: AuthenticatedUser) {
+export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
   return user.role.name === 'admin' && user.permissionProfile
     ? user.permissionProfile.scopes
     : user.role.scopes;
