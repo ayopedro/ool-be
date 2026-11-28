@@ -1,0 +1,252 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import {
+  effectiveScopes,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
+import type { AssignRoleDto, PermissionProfileDto } from './access.dto';
+
+const userSelection = {
+  id: true,
+  email: true,
+  isActive: true,
+  emailVerified: true,
+  tokenVersion: true,
+  permissionProfileId: true,
+  role: { select: { name: true, scopes: { select: { name: true } } } },
+  permissionProfile: { select: { scopes: { select: { name: true } } } },
+  member: { select: { firstName: true, lastName: true } },
+} as const;
+const profileSelection = {
+  id: true,
+  name: true,
+  description: true,
+  scopes: { select: { id: true, name: true }, orderBy: { name: 'asc' } },
+} as const;
+
+@Injectable()
+export class AccessService {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  profiles() {
+    return this.prisma.permissionProfile.findMany({
+      select: profileSelection,
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  scopes() {
+    return this.prisma.scope.findMany({
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+  }
+
+  async user(id: string) {
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        role: { select: { name: true } },
+        permissionProfile: { select: { id: true, name: true } },
+      },
+    });
+    if (!user) throw new NotFoundException('User not found');
+    return {
+      id: user.id,
+      role: user.role.name,
+      permissionProfile: user.permissionProfile,
+    };
+  }
+
+  private async transaction<T>(
+    operation: (tx: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    try {
+      return await this.prisma.$transaction(operation, {
+        isolationLevel: 'Serializable',
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        if (error.code === 'P2002')
+          throw new ConflictException('Profile name already exists');
+        if (error.code === 'P2034')
+          throw new ConflictException(
+            'Concurrent access change; retry the request',
+          );
+      }
+      throw error;
+    }
+  }
+
+  private async manager(tx: Prisma.TransactionClient, id: string) {
+    const user = await tx.user.findUnique({
+      where: { id },
+      select: userSelection,
+    });
+    if (
+      !user?.isActive ||
+      !user.emailVerified ||
+      user.role.name !== 'admin' ||
+      !effectiveScopes(user).some((scope) => scope.name === 'access:manage')
+    )
+      throw new ForbiddenException();
+    return user;
+  }
+
+  private assertCanManage(
+    manager: AuthenticatedUser,
+    scopes: { name: string }[],
+  ) {
+    const allowed = new Set(
+      effectiveScopes(manager).map((scope) => scope.name),
+    );
+    if (scopes.some((scope) => !allowed.has(scope.name)))
+      throw new ForbiddenException();
+  }
+
+  private async requestedScopes(tx: Prisma.TransactionClient, ids: string[]) {
+    const scopes = await tx.scope.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true },
+    });
+    if (scopes.length !== ids.length)
+      throw new BadRequestException('Unknown scope');
+    return scopes;
+  }
+
+  create(actorId: string, dto: PermissionProfileDto) {
+    return this.transaction(async (tx) => {
+      const manager = await this.manager(tx, actorId);
+      const scopes = await this.requestedScopes(tx, dto.scopeIds);
+      this.assertCanManage(manager, scopes);
+      return tx.permissionProfile.create({
+        data: {
+          name: dto.name.trim(),
+          description: dto.description,
+          scopes: { connect: scopes.map(({ id }) => ({ id })) },
+        },
+        select: profileSelection,
+      });
+    });
+  }
+
+  update(actorId: string, id: string, dto: PermissionProfileDto) {
+    return this.transaction(async (tx) => {
+      const manager = await this.manager(tx, actorId);
+      const profile = await tx.permissionProfile.findUnique({
+        where: { id },
+        select: profileSelection,
+      });
+      if (!profile) throw new NotFoundException('Profile not found');
+      if (manager.permissionProfileId === id)
+        throw new ForbiddenException('Cannot edit your own profile');
+      const scopes = await this.requestedScopes(tx, dto.scopeIds);
+      this.assertCanManage(manager, [...profile.scopes, ...scopes]);
+      return tx.permissionProfile.update({
+        where: { id },
+        data: {
+          name: dto.name.trim(),
+          description: dto.description ?? null,
+          scopes: { set: scopes.map(({ id }) => ({ id })) },
+        },
+        select: profileSelection,
+      });
+    });
+  }
+
+  remove(actorId: string, id: string) {
+    return this.transaction(async (tx) => {
+      const manager = await this.manager(tx, actorId);
+      const profile = await tx.permissionProfile.findUnique({
+        where: { id },
+        select: profileSelection,
+      });
+      if (!profile) throw new NotFoundException('Profile not found');
+      if (manager.permissionProfileId === id)
+        throw new ForbiddenException('Cannot delete your own profile');
+      this.assertCanManage(manager, profile.scopes);
+      if (await tx.user.count({ where: { permissionProfileId: id } })) {
+        throw new ConflictException('Profile is assigned to users');
+      }
+      await tx.permissionProfile.delete({ where: { id } });
+      return { id };
+    });
+  }
+
+  assign(actorId: string, userId: string, dto: AssignRoleDto) {
+    return this.transaction(async (tx) => {
+      const manager = await this.manager(tx, actorId);
+      if (actorId === userId)
+        throw new ForbiddenException('Cannot change your own role');
+      const target = await tx.user.findUnique({
+        where: { id: userId },
+        select: userSelection,
+      });
+      if (!target) throw new NotFoundException('User not found');
+      if (!['admin', 'member'].includes(target.role.name))
+        throw new ConflictException('Unsupported user role');
+      this.assertCanManage(manager, effectiveScopes(target));
+      const role = await tx.role.findUnique({
+        where: { name: dto.role },
+        select: { id: true, scopes: { select: { name: true } } },
+      });
+      if (!role) throw new ConflictException('System role not found');
+      let profileId: string | null = null;
+      if (dto.role === 'admin') {
+        if (!dto.permissionProfileId)
+          throw new BadRequestException('Admin requires a permission profile');
+        const profile = await tx.permissionProfile.findUnique({
+          where: { id: dto.permissionProfileId },
+          select: profileSelection,
+        });
+        if (!profile) throw new NotFoundException('Profile not found');
+        this.assertCanManage(manager, profile.scopes);
+        profileId = profile.id;
+      } else {
+        if (dto.permissionProfileId)
+          throw new BadRequestException('Members cannot have an admin profile');
+        this.assertCanManage(manager, role.scopes);
+        if (target.role.name === 'admin') {
+          const admins = await tx.user.count({
+            where: { role: { name: 'admin' } },
+          });
+          const activeAdmins =
+            target.isActive && target.emailVerified
+              ? await tx.user.count({
+                  where: {
+                    role: { name: 'admin' },
+                    isActive: true,
+                    emailVerified: true,
+                  },
+                })
+              : 2;
+          if (admins <= 1 || activeAdmins <= 1)
+            throw new ConflictException('Cannot remove the last admin');
+        }
+      }
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { roleId: role.id, permissionProfileId: profileId },
+        select: {
+          id: true,
+          role: { select: { name: true } },
+          permissionProfile: { select: { id: true, name: true } },
+        },
+      });
+      return {
+        id: user.id,
+        role: user.role.name,
+        permissionProfile: user.permissionProfile,
+      };
+    });
+  }
+}

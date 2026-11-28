@@ -19,25 +19,39 @@ model Role {
 }
 
 model Scope {
-  id    String @id @default(uuid())
-  name  String @unique
-  roles Role[]
+  id                 String              @id @default(uuid())
+  name               String              @unique
+  roles              Role[]
+  permissionProfiles PermissionProfile[]
 
   @@map("scopes")
 }
 
-model User {
-  id            String  @id @default(uuid())
-  email         String  @unique
-  passwordHash  String?
-  isActive      Boolean @default(true)
-  emailVerified Boolean @default(false)
-  googleSubject String? @unique
-  tokenVersion  Int     @default(0)
-  roleId        String
-  role          Role    @relation(fields: [roleId], references: [id])
-  member        Member?
+model PermissionProfile {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  scopes      Scope[]
+  users       User[]
 
+  @@map("permission_profiles")
+}
+
+model User {
+  id                  String             @id @default(uuid())
+  email               String             @unique
+  passwordHash        String?
+  isActive            Boolean            @default(true)
+  emailVerified       Boolean            @default(false)
+  googleSubject       String?            @unique
+  tokenVersion        Int                @default(0)
+  roleId              String
+  role                Role               @relation(fields: [roleId], references: [id])
+  permissionProfileId String?
+  permissionProfile   PermissionProfile? @relation(fields: [permissionProfileId], references: [id], onDelete: Restrict)
+  member              Member?
+
+  @@index([permissionProfileId])
   @@map("users")
 }
 

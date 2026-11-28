@@ -22,6 +22,8 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
   let bob: string;
   let aliceMember: string;
   let groupId: string;
+  let profileId: string;
+  let profileUserId: string;
   const roleNames = [`groups-admin-${suffix}`, `groups-member-${suffix}`];
   const emails = ['admin', 'alice', 'bob'].map(
     (name) => `${name}-${suffix}@example.test`,
@@ -95,6 +97,10 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
     if (prisma) {
       if (groupId) await prisma.group.deleteMany({ where: { id: groupId } });
       await prisma.user.deleteMany({ where: { email: { in: emails } } });
+      if (profileUserId)
+        await prisma.user.delete({ where: { id: profileUserId } });
+      if (profileId)
+        await prisma.permissionProfile.delete({ where: { id: profileId } });
       await prisma.role.deleteMany({ where: { name: { in: roleNames } } });
       await prisma.$disconnect();
     }
@@ -123,6 +129,39 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
       .send(group)
       .expect(201);
     groupId = created.body.data.id;
+    const systemAdmin = await prisma.role.upsert({
+      where: { name: 'admin' },
+      create: { name: 'admin' },
+      update: {},
+    });
+    const profile = await prisma.permissionProfile.create({
+      data: {
+        name: `groups-viewer-${suffix}`,
+        scopes: { connect: { name: 'groups:members:read' } },
+      },
+    });
+    profileId = profile.id;
+    const profileUser = await prisma.user.create({
+      data: {
+        email: `groups-profile-${suffix}@example.test`,
+        roleId: systemAdmin.id,
+        permissionProfileId: profileId,
+        emailVerified: true,
+      },
+    });
+    profileUserId = profileUser.id;
+    await request(app.getHttpServer())
+      .get(`/groups/${groupId}/members`)
+      .set('Authorization', bearer(profileUserId))
+      .expect(200);
+    await prisma.permissionProfile.update({
+      where: { id: profileId },
+      data: { scopes: { set: [] } },
+    });
+    await request(app.getHttpServer())
+      .get(`/groups/${groupId}/members`)
+      .set('Authorization', bearer(profileUserId))
+      .expect(403);
     const list = await request(app.getHttpServer()).get('/groups').expect(200);
     expect(
       list.body.data.some((item: { id: string }) => item.id === groupId),
