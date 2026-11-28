@@ -22,6 +22,10 @@ Configuration is available through Nest's global `ConfigService`, for example
 for optional variables and `env.require('NAME')` for required ones. Both accept
 a default as the second argument; a required value without a usable default
 stops startup.
+Nest reads `.env` from the process's working directory at startup; start the
+server from the repository root when using the example above. Environment
+variables already set in the process take precedence over `.env`, including
+empty values. Restart the server after changing `.env`.
 CORS is enabled for frontend development.
 Request DTOs are validated and transformed globally with class-validator and
 class-transformer. Unknown properties are rejected.
@@ -252,6 +256,9 @@ must enter a replacement password. Apply the migration and run the seed before
 using these endpoints. Provision a verified admin who can sign in to configure
 SMTP; if verification is needed first, configure the environment fallback.
 If neither source is configured, authentication email delivery fails explicitly.
+For SMTP delivery failures, the server logs a fixed failure category as a
+diagnostic hint without logging provider responses or message details. The
+client-facing delivery error remains generic.
 
 Other mail, including newsletter confirmations and campaigns, uses the selected
 provider. Local and staging require `MESSAGE_PROVIDER=mailtrap` and
@@ -262,6 +269,9 @@ Mailtrap API token or sandbox ID is needed. Mailtrap Sandbox messages do not
 reach real recipients unless forwarding is enabled. These settings are also the
 authentication fallback when no `SMTP_*` override or admin settings exist;
 admin settings affect authentication emails only.
+Setting only `SMTP_*` configures authentication, not newsletters: configure the
+complete `MAILTRAP_*` set separately for newsletter delivery. If any value in
+either SMTP set is supplied, all five values in that set are required.
 
 Production requires `MESSAGE_PROVIDER=sendgrid` or `resend`, `MESSAGE_FROM`
 as a verified sender, and `SENDGRID_API_KEY` or `RESEND_API_KEY` for non-auth

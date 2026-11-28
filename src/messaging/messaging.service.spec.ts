@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configuration } from '../config/configuration';
@@ -38,6 +39,7 @@ describe('MessagingService', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -118,6 +120,71 @@ describe('MessagingService', () => {
       'SMTP authentication email delivery failed',
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['EAUTH', 'authentication'],
+    ['ETLS', 'TLS'],
+    ['ETIMEDOUT', 'timeout'],
+    ['ECONNECTION', 'connection'],
+    ['EDNS', 'connection'],
+    ['EENVELOPE', 'sender/recipient'],
+    ['EMESSAGE', 'message delivery'],
+    ['private provider response', 'unknown'],
+  ])('logs a fixed category for SMTP error %s', async (code, category) => {
+    vi.stubEnv('APP_ENV', 'local');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'access');
+    vi.stubEnv('JWT_REFRESH_SECRET', 'refresh');
+    vi.stubEnv('AUTH_CODE_SECRET', 'code');
+    vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
+    vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    smtp.sendMail.mockRejectedValueOnce(
+      Object.assign(new Error('private password and message'), {
+        code,
+        response: 'private provider response',
+      }),
+    );
+    await expect(
+      makeService().sendAuth({
+        to: 'recipient@example.test',
+        subject: 'Secret subject',
+        text: 'Secret code',
+      }),
+    ).rejects.toThrow('SMTP authentication email delivery failed');
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      `SMTP authentication email failure category: ${category}`,
+    );
+  });
+
+  it('categorizes rejected recipients without logging their addresses', async () => {
+    vi.stubEnv('APP_ENV', 'local');
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+    vi.stubEnv('JWT_ACCESS_SECRET', 'access');
+    vi.stubEnv('JWT_REFRESH_SECRET', 'refresh');
+    vi.stubEnv('AUTH_CODE_SECRET', 'code');
+    vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
+    vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    smtp.sendMail.mockResolvedValueOnce({
+      accepted: [],
+      rejected: ['recipient@example.test'],
+    });
+    await expect(
+      makeService().sendAuth({
+        to: 'recipient@example.test',
+        subject: 'Secret subject',
+        text: 'Secret code',
+      }),
+    ).rejects.toThrow('SMTP authentication email delivery failed');
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'SMTP authentication email failure category: sender/recipient',
+    );
   });
 
   it.each(['sendgrid', 'resend'] as const)(

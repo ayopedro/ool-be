@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createTransport } from 'nodemailer';
 import type { AppConfig } from '../config/configuration';
@@ -19,6 +20,41 @@ interface MessageSender {
 export type PreparedMessageSender = (message: Message) => Promise<void>;
 
 export class MessageConfigurationError extends Error {}
+
+class SmtpRecipientRejectedError extends Error {}
+
+function smtpFailureCategory(error: unknown): string {
+  if (error instanceof SmtpRecipientRejectedError) return 'sender/recipient';
+  const code =
+    error && typeof error === 'object' && 'code' in error
+      ? error.code
+      : undefined;
+  switch (code) {
+    case 'EAUTH':
+    case 'ENOAUTH':
+    case 'EOAUTH2':
+      return 'authentication';
+    case 'ETLS':
+    case 'EREQUIRETLS':
+      return 'TLS';
+    case 'ETIMEDOUT':
+      return 'timeout';
+    case 'ECONNECTION':
+    case 'ESOCKET':
+    case 'EDNS':
+    case 'ECONNREFUSED':
+    case 'ECONNRESET':
+    case 'ENOTFOUND':
+    case 'EAI_AGAIN':
+      return 'connection';
+    case 'EENVELOPE':
+      return 'sender/recipient';
+    case 'EMESSAGE':
+      return 'message delivery';
+    default:
+      return 'unknown';
+  }
+}
 
 function smtpTransport(settings: SmtpConfiguration) {
   return createTransport({
@@ -126,6 +162,7 @@ class ResendProvider implements MessageSender {
 }
 
 export class MessagingService {
+  private readonly logger = new Logger(MessagingService.name);
   private readonly provider: MessageSender;
   private readonly messaging: AppConfig['messaging'];
 
@@ -195,9 +232,12 @@ export class MessagingService {
         ...message,
       });
       if (!result.accepted?.length || result.rejected?.length) {
-        throw new Error('SMTP recipient was not accepted');
+        throw new SmtpRecipientRejectedError();
       }
-    } catch {
+    } catch (error) {
+      this.logger.error(
+        `SMTP authentication email failure category: ${smtpFailureCategory(error)}`,
+      );
       throw new Error('SMTP authentication email delivery failed');
     }
   }
