@@ -17,7 +17,7 @@ export function configuration() {
     },
     auth: {
       codeSecret: env.require('AUTH_CODE_SECRET'),
-      googleClientId: env.require('GOOGLE_CLIENT_ID'),
+      googleClientId: env('GOOGLE_CLIENT_ID'),
     },
     newsletter: {
       frontendUrl: env('NEWSLETTER_FRONTEND_URL', ''),
