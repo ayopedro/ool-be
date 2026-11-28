@@ -48,6 +48,7 @@ import { GroupsModule } from './groups/groups.module';
 import { FellowshipsModule } from './fellowships/fellowships.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
+import { NewsletterModule } from './newsletter/newsletter.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { ContentController } from './content/content.controller';
 import { ContentService } from './content/content.service';
@@ -75,6 +76,7 @@ import { UploadService } from './uploads/upload.service';
     AuditModule,
     GroupsModule,
     FellowshipsModule,
+    NewsletterModule,
     NotificationsModule,
   ],
   controllers: [

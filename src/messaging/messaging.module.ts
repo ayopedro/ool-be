@@ -31,6 +31,6 @@ import { AuthTokenStore } from '../auth/auth-token.store';
     },
     AuthEmailProcessor,
   ],
-  exports: [MessageQueueService, AuthTokenStore],
+  exports: [MessageQueueService, AuthTokenStore, MessagingService],
 })
 export class MessagingModule {}

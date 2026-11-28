@@ -45,7 +45,7 @@ at startup and connects when the first query is made.
 Run `npm run db:migrate` to create and apply migrations during development, or
 `npm run db:migrate:deploy` to apply committed migrations. Run
 `npm run db:seed` to idempotently create the `member` and `admin` roles, the
-department scopes listed below, and `manuals:manage`. The seed
+department scopes listed below, `manuals:manage`, and `newsletter:send`. The seed
 creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
@@ -159,6 +159,66 @@ per minute per account and purpose. Signup and code-request endpoints return
 the same accepted response for eligible and ineligible accounts. Existing
 accounts, including bootstrapped admins, must verify their email before login.
 Redis must be available to queue and deliver authentication emails.
+
+## Newsletter
+
+Set `NEWSLETTER_FRONTEND_URL` to the public frontend origin (HTTPS, or HTTP on
+localhost) and `NEWSLETTER_TOKEN_SECRET` to a stable, unique random secret of at
+least 32 characters. Keep that secret: rotating it invalidates existing
+unsubscribe links. Configure the frontend not to log tokens or send them in
+referrers. Apply the migration and grant `newsletter:send` to authorized admins;
+the seed creates the scope but grants it to nobody. Set `SANITY_PROJECT_ID` and
+`SANITY_DATASET` to the frontend's Sanity project and dataset; for a private
+dataset, also configure `SANITY_READ_TOKEN` with read access.
+
+- `POST /newsletter/subscribe` accepts `{ "email": "..." }` publicly and
+  returns 202 for both new and existing addresses. Confirmation is queued in
+  Redis and retried up to three times. Queue acceptance is not email delivery;
+  failed jobs are logged and removed. Queue data temporarily contains the email.
+- Confirmation emails link to `/newsletter/confirm?token=...` on the frontend.
+  The frontend must explicitly submit the token to `POST /newsletter/confirm`
+  with `{ "token": "..." }`. Tokens expire after 24 hours and are single-use.
+- Each newsletter includes a link to `/newsletter/unsubscribe?token=...`.
+  The frontend explicitly submits it to `POST /newsletter/unsubscribe` with
+  `{ "token": "..." }`. Unsubscribing removes consent; resubscribing requires
+  a new confirmation. Public endpoints are rate-limited.
+- `POST /newsletter/send` requires an admin with `newsletter:send` and accepts
+  `{ "documentId": "...", "revision": "...", "requestId": "uuid-v4" }` for a published Sanity
+  `newsletter` document. A changed revision returns 409 and a missing published
+  document returns 404. Persist and reuse the request ID across retries; the
+  same ID and document/revision return the existing campaign, while a different
+  document/revision with the same ID returns 409. A 409 or network failure can
+  race with another request, so check the campaign using the request ID before
+  starting a new one. Creating a campaign snapshots recipients in one database
+  transaction; if that request times out, retry with the same ID. Documents require a nonblank
+  `subject` (maximum 200 characters) and Portable Text `body` (maximum 50,000
+  characters): normal, h2, h3 and blockquote blocks; single-level bullet and
+  numbered lists; strong, em and http/https/mailto links. Other formatting,
+  images and embedded objects are rejected. It returns 202 and
+  `{ "message": "Success", "data": { "campaignId": "uuid-v4" } }`.
+- `GET /newsletter/campaigns/:id` (admin and `newsletter:send`) returns the
+  document ID, revision, `status` (`processing`, `completed`, or
+  `completed_with_unknown`) and aggregate `counts` for `pending`, `sending`,
+  `accepted`, `unknown` and `skipped`, never addresses. `accepted` means the
+  provider accepted the message, not that it was delivered.
+- `POST /newsletter/campaigns/:id/retry` (admin and `newsletter:send`) accepts
+  `{ "requestId": "uuid-v4", "acknowledgePossibleDuplicates": true }` and
+  returns 202 with `data.retried`. Persist and reuse the retry request ID on
+  uncertain responses. Only `unknown` recipients are retried; accepted and
+  skipped recipients are not. Unknown means the provider may already have
+  accepted the message, so an explicit retry can duplicate it.
+
+Campaign content and recipient consent snapshots are stored in PostgreSQL.
+Each running app instance polls for pending deliveries; at least one instance
+must remain running. Consent is checked again under a database lock immediately
+before delivery. Recipients who unsubscribe or reconfirm after the snapshot are
+skipped. A provider error, timeout, or interrupted in-flight attempt is marked
+unknown and never retried automatically; interrupted attempts are recovered
+after at least one minute. No provider-side exactly-once or inbox-delivery
+guarantee is claimed. Provider rate limits and sender verification still apply.
+
+Local and staging Mailtrap sandbox messages do not reach real subscribers.
+Production providers and Redis must be operational for real confirmations.
 
 In production, signup and password or Google sign-in reject addresses on the
 offline `disposable-domains` list, including its subdomains. Pending signups
