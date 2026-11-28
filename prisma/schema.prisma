@@ -20,6 +20,34 @@ model CounsellingRequest {
   @@map("counselling_requests")
 }
 
+enum RecognitionRecipientType {
+  MEMBER
+  GROUP
+}
+
+model Recognition {
+  id            String                   @id @default(uuid())
+  content       String
+  authorName    String?
+  recipientType RecognitionRecipientType
+  recipientId   String
+  recipientName String
+  createdAt     DateTime                 @default(now())
+
+  @@index([createdAt, id])
+  @@map("recognitions")
+}
+
+model Feedback {
+  id         String   @id @default(uuid())
+  content    String
+  authorName String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt, id])
+  @@map("feedback")
+}
+
 model NewsletterSubscriber {
   id                    String    @id @default(uuid())
   email                 String    @unique
@@ -290,12 +318,14 @@ enum NotificationType {
   EVENT_REMINDER
   FELLOWSHIP_POST
   FELLOWSHIP_REPLY
+  RECOGNITION
 }
 
 enum NotificationTargetKind {
   ANNOUNCEMENT
   EVENT
   FELLOWSHIP_POST
+  RECOGNITION
 }
 
 model Notification {

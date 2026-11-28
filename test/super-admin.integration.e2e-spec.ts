@@ -18,12 +18,15 @@ describe.skipIf(!databaseUrl)('super admin bootstrap with PostgreSQL', () => {
     prisma = new PrismaClient({
       adapter: new PrismaPg({ connectionString: databaseUrl! }),
     });
+    const scopes = await prisma.scope.findMany({ select: { name: true } });
     if (
       (await prisma.user.count()) !== 0 ||
       (await prisma.role.count()) !== 0 ||
-      (await prisma.scope.count()) !== 0
+      scopes.some((scope) => scope.name !== 'feedback:read')
     ) {
-      throw new Error('Use an empty, dedicated super-admin test database');
+      throw new Error(
+        'Use a dedicated super-admin test database with no users, roles, or non-migration scopes',
+      );
     }
   });
 

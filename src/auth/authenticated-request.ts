@@ -27,6 +27,7 @@ export interface RefreshRequest extends RequestWithUser {
 }
 
 export const COUNSELLING_READ_SCOPE = 'counselling:read';
+export const FEEDBACK_READ_SCOPE = 'feedback:read';
 
 export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
   if (user.isSuperAdmin && user.role.name === 'admin') {
@@ -38,12 +39,15 @@ export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
   }
   return user.role.name === 'admin' && user.permissionProfile
     ? user.permissionProfile.scopes
-    : user.role.scopes.filter((scope) => scope.name !== COUNSELLING_READ_SCOPE);
+    : user.role.scopes.filter(
+        (scope) =>
+          scope.name !== COUNSELLING_READ_SCOPE &&
+          scope.name !== FEEDBACK_READ_SCOPE,
+      );
 }
 
 export function hasScope(user: AuthenticatedUser, name: string): boolean {
-  if (user.isSuperAdmin && user.role.name === 'admin')
-    return true;
+  if (user.isSuperAdmin && user.role.name === 'admin') return true;
   return effectiveScopes(user).some((scope) => scope.name === name);
 }
 

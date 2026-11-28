@@ -59,6 +59,11 @@ import { CounsellingController } from './counselling/counselling.controller';
 import { CounsellingService } from './counselling/counselling.service';
 import { TestimoniesController } from './testimonies/testimonies.controller';
 import { TestimoniesService } from './testimonies/testimonies.service';
+import {
+  RecognitionFeedbackController,
+  FeedbackController,
+} from './recognition-feedback/recognition-feedback.controller';
+import { RecognitionFeedbackService } from './recognition-feedback/recognition-feedback.service';
 
 @Module({
   imports: [
@@ -95,6 +100,8 @@ import { TestimoniesService } from './testimonies/testimonies.service';
     UploadController,
     CounsellingController,
     TestimoniesController,
+    RecognitionFeedbackController,
+    FeedbackController,
   ],
   providers: [
     AppService,
@@ -105,6 +112,7 @@ import { TestimoniesService } from './testimonies/testimonies.service';
     UploadService,
     CounsellingService,
     TestimoniesService,
+    RecognitionFeedbackService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,
