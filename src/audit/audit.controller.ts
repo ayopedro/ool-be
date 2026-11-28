@@ -6,15 +6,18 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { AuditService } from './audit.service';
 
+@ApiTags('Audit')
 @Controller('audit')
 @Scopes('audit:read')
 export class AuditController {
   constructor(@Inject(AuditService) private readonly audit: AuditService) {}
 
   @Get()
+  @ApiOperation({ summary: 'List audit events' })
   list(
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe)
     limit: number | undefined,

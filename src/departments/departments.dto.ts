@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/swagger';
+import { ApiProperty, PartialType } from '@nestjs/swagger';
 import {
   ArrayMaxSize,
   IsArray,
@@ -38,6 +38,11 @@ export class CreateDepartmentDto {
   @MaxLength(200)
   leaderName: string;
 
+  @ApiProperty({
+    type: 'array',
+    maxItems: 100,
+    items: { type: 'string', maxLength: 500 },
+  })
   @IsArray()
   @ArrayMaxSize(100)
   @IsString({ each: true })

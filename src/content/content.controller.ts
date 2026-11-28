@@ -10,6 +10,7 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   effectiveScopes,
   type RequestWithUser,
@@ -35,18 +36,28 @@ export class ContentController {
   ) {}
 
   @Get('events')
+  @ApiTags('Events')
+  @ApiOperation({ summary: 'List events' })
   @IsPublic()
   events() {
     return this.content.events();
   }
 
   @Get('events/:id')
+  @ApiTags('Events')
+  @ApiOperation({ summary: 'Get an event' })
   @IsPublic()
   event(@Param('id', ParseUUIDPipe) id: string) {
     return this.content.event(id);
   }
 
   @Post('events')
+  @ApiTags('Events')
+  @ApiOperation({
+    summary: 'Create an event',
+    description:
+      'Requires the admin role. Creating an announcement also requires announcements:write.',
+  })
   @Scopes('events:write')
   createEvent(@Req() req: RequestWithUser, @Body() dto: CreateEventRequestDto) {
     requireAdmin(req);
@@ -60,6 +71,11 @@ export class ContentController {
   }
 
   @Patch('events/:id')
+  @ApiTags('Events')
+  @ApiOperation({
+    summary: 'Update an event',
+    description: 'Requires the admin role.',
+  })
   @Scopes('events:write')
   updateEvent(
     @Req() req: RequestWithUser,
@@ -71,12 +87,19 @@ export class ContentController {
   }
 
   @Get('announcements')
+  @ApiTags('Announcements')
+  @ApiOperation({ summary: 'List published announcements' })
   @IsPublic()
   announcements() {
     return this.content.announcements();
   }
 
   @Get('announcements/drafts')
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'List announcement drafts',
+    description: 'Requires the admin role.',
+  })
   @Scopes('announcements:write')
   drafts(@Req() req: RequestWithUser) {
     requireAdmin(req);
@@ -84,6 +107,11 @@ export class ContentController {
   }
 
   @Post('announcements')
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'Create an announcement draft',
+    description: 'Requires the admin role.',
+  })
   @Scopes('announcements:write')
   createAnnouncement(
     @Req() req: RequestWithUser,
@@ -94,6 +122,11 @@ export class ContentController {
   }
 
   @Patch('announcements/:id')
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'Update an announcement draft',
+    description: 'Requires the admin role.',
+  })
   @Scopes('announcements:write')
   updateAnnouncement(
     @Req() req: RequestWithUser,
@@ -105,6 +138,11 @@ export class ContentController {
   }
 
   @Post('announcements/:id/publish')
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'Publish an announcement',
+    description: 'Requires the admin role.',
+  })
   @Scopes('announcements:write')
   publish(@Req() req: RequestWithUser, @Param('id', ParseUUIDPipe) id: string) {
     requireAdmin(req);

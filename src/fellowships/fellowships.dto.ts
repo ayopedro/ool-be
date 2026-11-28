@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
   IsInt,
@@ -70,6 +71,10 @@ export class CreateFellowshipDto {
   @IsEnum(FellowshipMeetingMode)
   meetingMode: FellowshipMeetingMode;
 
+  @ApiPropertyOptional({
+    description:
+      'Required for ONLINE and HYBRID meetings; optional for IN_PERSON meetings.',
+  })
   @ValidateIf(
     (dto: CreateFellowshipDto, value: unknown) =>
       dto.meetingMode !== 'IN_PERSON' ||
