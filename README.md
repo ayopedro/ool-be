@@ -44,8 +44,9 @@ at startup and connects when the first query is made.
 
 Run `npm run db:migrate` to create and apply migrations during development, or
 `npm run db:migrate:deploy` to apply committed migrations. Run
-`npm run db:seed` to idempotently create the `member` and `admin` roles and the
-department scopes listed below. The seed creates no users or role grants.
+`npm run db:seed` to idempotently create the `member` and `admin` roles, the
+department scopes listed below, and `manuals:manage`. The seed
+creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
 stored temporarily in Redis rather than PostgreSQL.
@@ -202,6 +203,25 @@ address? }`. Day is 0–6 (Sunday is 0), time is `HH:mm`, timezone is an IANA
 
 All fellowship subroutes use the fellowship ID, not its slug. The standard
 response envelope applies to every route.
+
+### Shared manuals
+
+The house fellowship manual is shared by all fellowships; Sunday school has a
+separate manual. Both are publicly readable and use the same API under
+`/fellowship-manual` and `/sunday-school-manual`. `GET /years` lists years with
+lessons, newest first, as `{ startYear, endYear, label }`. A year runs from
+September of `startYear` through August of the following year. `GET
+/lessons?startYear=2025` filters lessons by year; without the filter it returns
+all years, newest first. Within a year, lessons are ordered by `position`,
+creation time, then ID. Each lesson has `id`, `title`, plain-text `content`,
+`startYear`, `position`, `createdAt`, and `updatedAt`.
+
+Administrators with the `manuals:manage` scope may create lessons with
+`POST /lessons` and `{ title, content, startYear, position }`, edit them with
+`PATCH /lessons/:id`, or delete them with `DELETE /lessons/:id`. Titles and
+content must be nonblank and at most 200 and 50,000 characters, respectively;
+`startYear` is an integer from 1 to 9998 and `position` is a nonnegative
+integer. The scope must be granted explicitly; seeding does not grant permissions.
 
 ## Departments
 
