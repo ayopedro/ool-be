@@ -78,6 +78,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
     let createdScopes: string[] = [];
     const memberEmail = `member-${suffix}@example.test`;
     const adminEmail = `admin-${suffix}@example.test`;
+    const firstName = `Alex-${suffix}`;
     const dob = `${new Date().getUTCFullYear() - 30}-01-01`;
 
     beforeAll(async () => {
@@ -142,7 +143,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
           passwordHash: await argon2.hash(password, PASSWORD_HASH_OPTIONS),
           member: {
             create: {
-              firstName: 'Alex',
+              firstName,
               lastName: 'Example',
               gender: 'FEMALE',
               ageBand: 'AGE_55_PLUS',
@@ -241,7 +242,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .set('Authorization', auth(guestToken))
         .expect(403);
       const list = await request(server)
-        .get('/members?search=Alex%20Example')
+        .get(`/members?search=${firstName}%20Example`)
         .set('Authorization', auth(memberToken))
         .expect(200);
       expect(list.body.data.data).toHaveLength(1);
@@ -318,7 +319,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .send({ ageVisible: true, phone: '123' })
         .expect(200);
       const adminList = await request(server)
-        .get('/members/admin?status=ACTIVE&search=Alex%20Example')
+        .get(`/members/admin?status=ACTIVE&search=${firstName}%20Example`)
         .set('Authorization', auth(adminToken))
         .expect(200);
       expect(adminList.body.data.data[0]).toMatchObject({
