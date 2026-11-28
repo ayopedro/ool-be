@@ -15,6 +15,19 @@ async function seed() {
       create: { name },
     });
   }
+  for (const name of [
+    'departments:view',
+    'departments:create',
+    'departments:edit',
+    'departments:archive',
+    'departments:manage-members',
+  ]) {
+    await prisma.scope.upsert({
+      where: { name },
+      update: {},
+      create: { name },
+    });
+  }
 }
 
 seed()

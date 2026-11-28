@@ -7,6 +7,7 @@ export interface AuthenticatedUser {
   emailVerified: boolean;
   tokenVersion: number;
   role: { name: string; scopes: { name: string }[] };
+  permissionProfile?: { scopes: { name: string }[] } | null;
   member: { firstName: string; lastName: string } | null;
 }
 
@@ -23,12 +24,18 @@ export interface RefreshRequest extends RequestWithUser {
   refreshSession: { id: string; tokenHash: string };
 }
 
+export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
+  return user.role.name === 'admin' && user.permissionProfile
+    ? user.permissionProfile.scopes
+    : user.role.scopes;
+}
+
 export function presentUser(user: AuthenticatedUser) {
   return {
     id: user.id,
     email: user.email,
     role: user.role.name,
-    scopes: user.role.scopes.map((scope) => scope.name),
+    scopes: effectiveScopes(user).map((scope) => scope.name),
     profile: user.member,
   };
 }

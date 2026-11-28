@@ -53,9 +53,11 @@ export class AuthService implements OnModuleInit {
         email: true,
         isActive: true,
         emailVerified: true,
+        isSuspended: true,
         tokenVersion: true,
         passwordHash: true,
         role: { select: { name: true, scopes: { select: { name: true } } } },
+        permissionProfile: { select: { scopes: { select: { name: true } } } },
         member: { select: { firstName: true, lastName: true } },
       },
     });
@@ -66,6 +68,7 @@ export class AuthService implements OnModuleInit {
     if (
       !user?.isActive ||
       !user.emailVerified ||
+      user.isSuspended ||
       !user.passwordHash ||
       !valid ||
       this.isBlockedEmail(user.email)
@@ -100,8 +103,10 @@ export class AuthService implements OnModuleInit {
       email: true,
       isActive: true,
       emailVerified: true,
+      isSuspended: true,
       tokenVersion: true,
       role: { select: { name: true, scopes: { select: { name: true } } } },
+      permissionProfile: { select: { scopes: { select: { name: true } } } },
       member: { select: { firstName: true, lastName: true } },
     } as const;
     let user = await this.prisma.user.findUnique({
@@ -148,6 +153,7 @@ export class AuthService implements OnModuleInit {
     if (
       !user.isActive ||
       !user.emailVerified ||
+      user.isSuspended ||
       this.isBlockedEmail(user.email)
     )
       throw new UnauthorizedException();
@@ -173,6 +179,24 @@ export class AuthService implements OnModuleInit {
       sessionId,
       AppUtilities.hashRefreshToken(tokens.refreshToken),
     );
+    const updated = await this.prisma.user.updateMany({
+      where: {
+        id: user.id,
+        tokenVersion: user.tokenVersion,
+        isActive: true,
+        emailVerified: true,
+        isSuspended: false,
+      },
+      data: { lastLogin: new Date() },
+    });
+    if (updated.count !== 1) {
+      await this.tokens.deleteSession(
+        user.id,
+        sessionId,
+        AppUtilities.hashRefreshToken(tokens.refreshToken),
+      );
+      throw new UnauthorizedException();
+    }
     await this.audit.record('login', user.id);
     return {
       accessToken: tokens.accessToken,

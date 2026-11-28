@@ -32,6 +32,7 @@ describe('authentication audit events', () => {
     vi.clearAllMocks();
     findUnique.mockReset();
     appEnvironment = 'local';
+    updateMany.mockReset().mockResolvedValue({ count: 1 });
     const module = await Test.createTestingModule({
       providers: [
         {
@@ -214,6 +215,11 @@ describe('authentication audit events', () => {
     createSession.mockResolvedValue(undefined);
     await expect(
       auth.login({ email: user.email, password: 'wrong-password' }),
+    ).rejects.toThrow();
+    expect(record).not.toHaveBeenCalled();
+    updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      auth.login({ email: user.email, password: 'correct-password' }),
     ).rejects.toThrow();
     expect(record).not.toHaveBeenCalled();
     await auth.login({ email: user.email, password: 'correct-password' });

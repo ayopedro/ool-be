@@ -44,8 +44,8 @@ at startup and connects when the first query is made.
 
 Run `npm run db:migrate` to create and apply migrations during development, or
 `npm run db:migrate:deploy` to apply committed migrations. Run
-`npm run db:seed` to idempotently create the `member` and `admin` roles. The
-seed creates no users, scopes or role grants.
+`npm run db:seed` to idempotently create the `member` and `admin` roles and the
+department scopes listed below. The seed creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
 stored temporarily in Redis rather than PostgreSQL.
@@ -70,15 +70,43 @@ or `refresh`), `ver` (token version) and `exp`. Configure distinct `JWT_ACCESS_S
 `JWT_REFRESH_SECRET` values; both are required at startup. Access tokens are
 required by default; `@AuthStrategy('refresh')` selects refresh tokens instead.
 Each request checks that the user is active, email-verified and has the current
-token version, and loads current role scopes. Tokens issued before the token
+token version, and loads current permissions. Tokens issued before the token
 version claim was introduced are invalid.
 On protected routes, `RequestWithUser` provides a typed `request.user` with the
-database user and role scopes; it does not contain the password hash.
+database user, role and permission profile; it does not contain the password
+hash. Use `effectiveScopes(user)` for programmatic permission checks.
 
 `@Scopes('scope:one', 'scope:two')` declares alternative required scopes: a
 caller needs at least one. Route metadata overrides controller metadata. Scope
-checks use CASL. No scopes are granted by the seed. Token issuance and
-refresh-token sessions use the following endpoints. All request bodies are JSON.
+checks use CASL. No scopes are granted by the seed. All request bodies are JSON.
+
+Admins can have a named permission profile. Its scopes replace the shared admin
+role scopes; an existing admin without a profile retains the shared role scopes.
+Member permissions continue to come from the member role. Profiles do not
+automatically protect product features: those features must enforce their scopes.
+
+Access management endpoints require the `admin` role plus `access:read` for
+reads or `access:manage` for changes. Provision these and product scopes
+explicitly; this API neither creates scopes nor grants them automatically.
+Responses use the standard `{ message, data }` envelope.
+
+- `GET /access/scopes` lists existing `{ id, name }` scopes.
+- `GET /access/profiles` lists `{ id, name, description, scopes }` profiles.
+- `POST /access/profiles` and `PATCH /access/profiles/:id` accept
+  `{ "name", "description": "optional", "scopeIds": ["uuid"] }`.
+- `DELETE /access/profiles/:id` deletes an unassigned profile.
+- `GET /access/users/:id` returns the user's system role and profile.
+- `PATCH /access/users/:id/role` accepts
+  `{ "role": "admin", "permissionProfileId": "uuid" }` or
+  `{ "role": "member" }`. Demotion clears the profile.
+
+Managers may only grant scopes they hold and must also hold all existing scopes
+on a profile or user they change. They cannot change their own assignment or
+edit their own profile; the last admin and last active, verified admin cannot be
+demoted. Writes use serializable transactions and may return a conflict on
+concurrent changes; retry such requests.
+
+Token issuance and refresh-token sessions use the following endpoints.
 
 - `POST /auth/signup` accepts `{ "email", "firstName", "lastName" }` and queues
   an email verification code.
@@ -135,6 +163,38 @@ dependency regularly. No email addresses are sent to a checking service.
 Existing sessions remain valid and can be refreshed until they expire or are
 otherwise revoked; the restriction is enforced at the next sign-in.
 
+## Departments
+
+Departments are serving teams separate from fellowship groups. All endpoints
+require an access token. Department members can view their own active
+departments and rosters; `departments:view` allows viewing all departments and
+rosters, including archived departments. Other callers cannot discover a
+department by ID or slug. The seed creates the scopes below but does not grant
+them; provision grants explicitly for authorized users.
+
+- `GET /departments` lists visible active departments. `?archived=true` lists
+  archived departments and requires `departments:view`.
+- `GET /departments/:id` and `GET /departments/by-slug/:slug` return the
+  department and its roster, containing member profile IDs and names.
+- `POST /departments` requires `departments:create` and accepts `slug`, `name`,
+  `tagline`, `description`, `leaderName`, `activities` (an array of strings),
+  and optional `image` (an HTTP(S) URL). Slugs are unique lowercase
+  hyphen-separated identifiers.
+- `PATCH /departments/:id` requires `departments:edit`; it accepts the same
+  fields and optional `leaderMemberId`, a member profile ID or null. A linked
+  leader must be a member of that department. `leaderName` is the fallback
+  display name when no member is linked; `leader` in responses is the
+  effective display name.
+- `PUT /departments/:id/members/:memberId` and
+  `DELETE /departments/:id/members/:memberId` require
+  `departments:manage-members`. A linked leader cannot be removed until the
+  leader link is changed or cleared. This also applies when deleting the
+  linked member profile or its account.
+- `PUT /departments/:id/archive` and `PUT /departments/:id/restore` require
+  `departments:archive`. Archived departments cannot be edited or have
+  memberships changed until restored; members cannot view them. Departments
+  are not deleted.
+
 ## Audit
 
 Successful password and Google logins, logouts, password changes and password
@@ -144,6 +204,31 @@ Audit write failures are logged and do not block the action; records are retaine
 until manually deleted. `GET /audit` requires the `audit:read` scope and accepts
 `limit` (1–100, default 50) and `offset` (default 0). The seed does not grant
 this scope; grant it explicitly to authorized roles.
+
+## Groups
+
+`GET /groups` and `GET /groups/:id` are public and exclude archived groups.
+Groups are independent of departments. Each group has `name`, `tagline`,
+`description`, `leader`, `activities`, optional `image`, `audience` and `hue`,
+and an `access` value of `open`, `closed`, or `information-only`. The
+`groups:write` scope permits `POST /groups`, `PATCH /groups/:id` and
+`DELETE /groups/:id` (archive). Group IDs are UUIDs.
+
+Authenticated members can use `GET /groups/mine`, `GET /groups/my-requests`,
+`POST /groups/:id/join`, and `DELETE /groups/:id/join` to list their
+memberships and pending requests, join or leave. Joining an open group is
+immediate; joining a closed group creates a pending request.
+The delete endpoint also cancels a pending request. Information-only groups
+do not accept members. Membership uses the member profile ID, not the user ID.
+
+`GET /groups/:id/members` is restricted to that group's members or holders of
+`groups:members:read`. The `groups:members:write` scope permits
+`PUT`/`DELETE /groups/:id/members/:memberId`, `GET /groups/:id/requests`,
+`POST /groups/:id/requests/:memberId/approve`, and
+`DELETE /groups/:id/requests/:memberId` to reject a request. Pending requests
+must be resolved before changing a closed group to open; all members and
+requests must be removed before changing to information-only. No group scopes
+are granted by the seed.
 
 Redis entries expire automatically. Losing or evicting Redis data invalidates
 refresh sessions and pending codes and tokens; users must sign in or request a
@@ -163,6 +248,48 @@ To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
 `npm run db:bootstrap-admin`. It creates missing scopes and grants exactly the
 listed scopes to the admin role. It refuses to run if an admin user exists.
 Supply the password securely and remove it from the environment afterward.
+
+## Member directory
+
+All routes require an active, verified, unsuspended account. `GET /members`
+lists active members, with optional `search` (name), `page` and `pageSize`
+(maximum 100). It returns `data`, `total`, `page`, `pageSize` and `totalPages`
+inside the standard response envelope. Members can see names, email, phone and
+gender; last login is restricted to authorized admins. Age bands are only
+visible when the profile owner opts in. Directory IDs are member profile IDs.
+
+`GET /members/me` returns the caller's profile, including their own date of birth,
+calculated age band and visibility setting. `PATCH /members/me` accepts any of
+`firstName`, `lastName`, `phone`, `gender`, `dateOfBirth`, and `ageVisible`;
+supply both names when creating a previously absent profile. Date of birth is an
+optional `YYYY-MM-DD` calendar date, cannot be in the future, and is readable
+and editable only by the profile owner. Phone and date of birth may be set to
+null. Email changes are not supported here. Gender values are `MALE`, `FEMALE`,
+and `UNSPECIFIED`.
+
+Age bands are calculated from date of birth on each request using the UTC calendar:
+`UNDER_18`, `AGE_18_24`, `AGE_25_34`, `AGE_35_44`, `AGE_45_54`, and
+`AGE_55_PLUS`. February 29 birthdays advance on March 1 in non-leap years.
+When no date of birth is supplied, the age band is null. Previously stored
+age-band values are retained in the database but are not used; members must
+provide a date of birth to calculate their age band. `ageVisible` defaults to
+false.
+
+Admins with `member:read` or `member:manage` can use `GET /members/admin`,
+which also searches email and accepts a `status` filter (`ACTIVE`, `INACTIVE`,
+or `SUSPENDED`), and `GET /members/admin/overview` for status and demographic
+counts. Age-band counts include only profiles whose owners opted in. Admins with
+`member:edit` or `member:manage` can `PATCH /members/admin/:id` with the same
+profile fields except `dateOfBirth` and `ageVisible`, or `PATCH /members/admin/:id/suspension`
+with `{ "isSuspended": true }` to suspend and `false` to reinstate. Only the
+profile owner can change age visibility. These routes also require the `admin`
+role; scopes are not granted automatically by the seed.
+
+Suspension takes precedence over active/inactive status, prevents sign-in and
+protected requests, and invalidates existing tokens even after reinstatement.
+Otherwise a member is active when their account is active and email-verified,
+and inactive when either condition is false. Last login records successful
+password or Google sign-ins, not refreshes. Groups are not part of this API.
 
 `@ApiResponseMetadata({ message: 'Created' })` sets the success envelope's
 message on a controller or route. Route metadata takes precedence, and the

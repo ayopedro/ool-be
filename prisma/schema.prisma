@@ -19,36 +19,145 @@ model Role {
 }
 
 model Scope {
-  id    String @id @default(uuid())
-  name  String @unique
-  roles Role[]
+  id                 String              @id @default(uuid())
+  name               String              @unique
+  roles              Role[]
+  permissionProfiles PermissionProfile[]
 
   @@map("scopes")
 }
 
-model User {
-  id            String  @id @default(uuid())
-  email         String  @unique
-  passwordHash  String?
-  isActive      Boolean @default(true)
-  emailVerified Boolean @default(false)
-  googleSubject String? @unique
-  tokenVersion  Int     @default(0)
-  roleId        String
-  role          Role    @relation(fields: [roleId], references: [id])
-  member        Member?
+model PermissionProfile {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  scopes      Scope[]
+  users       User[]
 
+  @@map("permission_profiles")
+}
+
+model User {
+  id                  String             @id @default(uuid())
+  email               String             @unique
+  passwordHash        String?
+  isActive            Boolean            @default(true)
+  emailVerified       Boolean            @default(false)
+  isSuspended         Boolean            @default(false)
+  lastLogin           DateTime?
+  googleSubject       String?            @unique
+  tokenVersion        Int                @default(0)
+  roleId              String
+  role                Role               @relation(fields: [roleId], references: [id])
+  permissionProfileId String?
+  permissionProfile   PermissionProfile? @relation(fields: [permissionProfileId], references: [id], onDelete: Restrict)
+  member              Member?
+
+  @@index([permissionProfileId])
   @@map("users")
 }
 
 model Member {
-  id        String @id @default(uuid())
-  userId    String @unique
-  firstName String
-  lastName  String
-  user      User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String                 @id @default(uuid())
+  userId        String                 @unique
+  firstName     String
+  lastName      String
+  phone         String?
+  gender        MemberGender           @default(UNSPECIFIED)
+  ageBand       AgeBand?
+  dateOfBirth   DateTime?              @db.Date
+  ageVisible    Boolean                @default(false)
+  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments   DepartmentMembership[]
+  groups        GroupMember[]
+  groupRequests GroupJoinRequest[]
 
   @@map("members")
+}
+
+enum MemberGender {
+  MALE
+  FEMALE
+  UNSPECIFIED
+}
+
+enum AgeBand {
+  UNDER_18
+  AGE_18_24
+  AGE_25_34
+  AGE_35_44
+  AGE_45_54
+  AGE_55_PLUS
+}
+
+model Group {
+  id          String             @id @default(uuid())
+  name        String
+  tagline     String
+  description String
+  leader      String
+  activities  String
+  image       String?
+  audience    String?
+  hue         String?
+  access      String
+  archivedAt  DateTime?
+  members     GroupMember[]
+  requests    GroupJoinRequest[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  groupId  String
+  memberId String
+  group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, memberId])
+  @@index([memberId])
+  @@map("group_members")
+}
+
+model GroupJoinRequest {
+  groupId   String
+  memberId  String
+  createdAt DateTime @default(now())
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, memberId])
+  @@index([memberId])
+  @@map("group_join_requests")
+}
+
+model Department {
+  id             String                 @id @default(uuid())
+  slug           String                 @unique
+  name           String
+  tagline        String
+  description    String
+  leaderName     String
+  leaderMemberId String?
+  activities     String[]
+  image          String?
+  archived       Boolean                @default(false)
+  memberships    DepartmentMembership[] @relation("DepartmentMemberships")
+  leader         DepartmentMembership?  @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
+
+  @@map("departments")
+}
+
+model DepartmentMembership {
+  departmentId   String
+  memberId       String
+  department     Department   @relation("DepartmentMemberships", fields: [departmentId], references: [id], onDelete: Cascade)
+  member         Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  ledDepartments Department[] @relation("DepartmentLeader")
+
+  @@id([departmentId, memberId])
+  @@index([memberId])
+  @@map("department_memberships")
 }
 
 model AuditEvent {
