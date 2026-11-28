@@ -433,6 +433,48 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       ).rejects.toThrow();
     });
 
+    it('starts the code lifetime when a delayed job generates it', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/password/forgot')
+        .send({ email })
+        .expect(202);
+      const id = queued.at(-1)!;
+      const challengeKey = `auth:challenge:${AUTH_PURPOSE.PASSWORD_RESET}:${userId}`;
+      const idKey = `auth:challenge-id:${id}`;
+      await redis.pexpire(challengeKey, 2_000);
+      await redis.pexpire(idKey, 2_000);
+      const code = await deliverLatestCode();
+      expect(await redis.pttl(challengeKey)).toBeGreaterThan(590_000);
+      expect(await redis.pttl(idKey)).toBeGreaterThan(590_000);
+      await request(app.getHttpServer())
+        .post('/auth/password/verify')
+        .send({ email, code })
+        .expect(200);
+    });
+
+    it('does not deliver an older queued challenge after a resend', async () => {
+      await request(app.getHttpServer())
+        .post('/auth/password/forgot')
+        .send({ email })
+        .expect(202);
+      const oldId = queued.at(-1)!;
+      await redis.del(`auth:cooldown:${AUTH_PURPOSE.PASSWORD_RESET}:${userId}`);
+      await request(app.getHttpServer())
+        .post('/auth/password/forgot')
+        .send({ email })
+        .expect(202);
+      const code = await deliverLatestCode();
+      const calls = send.mock.calls.length;
+      await processor.process({ data: { challengeId: oldId } } as Job<{
+        challengeId: string;
+      }>);
+      expect(send).toHaveBeenCalledTimes(calls);
+      await request(app.getHttpServer())
+        .post('/auth/password/verify')
+        .send({ email, code })
+        .expect(200);
+    });
+
     it('expires codes and invalidates previous codes when resending', async () => {
       await request(app.getHttpServer())
         .post('/auth/password/forgot')

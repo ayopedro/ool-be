@@ -274,17 +274,30 @@ export class NotificationsService {
       },
       select: { userId: true },
     });
-    await tx.notification.createMany({
-      data: members.map(({ userId }) => ({
-        userId,
-        type,
-        title: target.title,
-        body: target.body,
-        targetKind: target.targetKind,
-        targetId: target.id,
-      })),
-      skipDuplicates: true,
-    });
+    const data = members.map(({ userId }) => ({
+      userId,
+      type,
+      title: target.title,
+      body: target.body,
+      targetKind: target.targetKind,
+      targetId: target.id,
+    }));
+    await tx.notification.createMany({ data, skipDuplicates: true });
+    if (type === 'EVENT_REMINDER') {
+      await tx.notification.updateMany({
+        where: {
+          userId: { in: members.map(({ userId }) => userId) },
+          type,
+          targetId: target.id,
+        },
+        data: {
+          title: target.title,
+          body: target.body,
+          createdAt: new Date(),
+          readAt: null,
+        },
+      });
+    }
   }
 
   @Cron(CronExpression.EVERY_MINUTE)

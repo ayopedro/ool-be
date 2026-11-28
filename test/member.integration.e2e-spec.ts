@@ -225,6 +225,46 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       vi.unstubAllEnvs();
     });
 
+    it('rejects suspending self or another admin, but permits reinstatement', async () => {
+      const own = await prisma.member.create({
+        data: { userId: adminUserId, firstName: 'Admin', lastName: 'Self' },
+      });
+      const other = await prisma.user.create({
+        data: {
+          email: `other-admin-${suffix}@example.test`,
+          roleId: adminRoleId,
+          emailVerified: true,
+          member: { create: { firstName: 'Other', lastName: 'Admin' } },
+        },
+        include: { member: true },
+      });
+      try {
+        for (const id of [own.id, other.member!.id]) {
+          await request(app.getHttpServer())
+            .patch(`/members/admin/${id}/suspension`)
+            .set('Authorization', `Bearer ${adminToken}`)
+            .send({ isSuspended: true })
+            .expect(403);
+        }
+        await prisma.user.update({
+          where: { id: other.id },
+          data: { isSuspended: true },
+        });
+        await request(app.getHttpServer())
+          .patch(`/members/admin/${other.member!.id}/suspension`)
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({ isSuspended: false })
+          .expect(200);
+        expect(
+          (await prisma.user.findUniqueOrThrow({ where: { id: other.id } }))
+            .isSuspended,
+        ).toBe(false);
+      } finally {
+        await prisma.user.delete({ where: { id: other.id } });
+        await prisma.member.delete({ where: { id: own.id } });
+      }
+    });
+
     it('enforces projection, consent, scopes, self-editing and suspension', async () => {
       const server = app.getHttpServer();
       const auth = (token: string) => `Bearer ${token}`;

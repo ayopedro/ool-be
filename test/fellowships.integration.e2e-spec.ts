@@ -20,6 +20,7 @@ for (const [method, types] of Object.entries({
   list: [FellowshipDirectoryQueryDto, Object],
   create: [CreateFellowshipDto, Object],
   posts: [String, FellowshipDirectoryQueryDto],
+  replies: [String, String, FellowshipDirectoryQueryDto],
   createPost: [String, CreateFellowshipPostDto, Object],
   reply: [String, String, CreateFellowshipPostDto, Object],
 })) {
@@ -334,6 +335,44 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
       .expect(200);
     expect(pageTwo.body.data.items[0].content).toBe('Another post');
     expect(pageTwo.body.data.nextCursor).toBeNull();
+    const author = await prisma.member.findUniqueOrThrow({
+      where: { userId: leaderId },
+    });
+    await prisma.fellowshipPost.createMany({
+      data: Array.from({ length: 25 }, (_, index) => ({
+        fellowshipId,
+        parentId: post.body.data.id,
+        authorId: author.id,
+        content: `Reply ${index}`,
+      })),
+    });
+    const preview = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts`)
+      .query({ limit: 1 })
+      .expect(200);
+    const firstPost = preview.body.data.items[0];
+    expect(firstPost.replies).toHaveLength(20);
+    expect(firstPost.repliesNextCursor).toBeTruthy();
+    const remaining = await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts/${post.body.data.id}/replies`)
+      .query({ cursor: firstPost.repliesNextCursor, limit: 50 })
+      .expect(200);
+    expect(remaining.body.data.items).toHaveLength(6);
+    expect(remaining.body.data.nextCursor).toBeNull();
+    expect(
+      new Set(
+        [...firstPost.replies, ...remaining.body.data.items].map(
+          (item: { id: string }) => item.id,
+        ),
+      ).size,
+    ).toBe(26);
+    await request(app.getHttpServer())
+      .get(`/fellowships/${secondId}/posts/${post.body.data.id}/replies`)
+      .expect(404);
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts/${post.body.data.id}/replies`)
+      .query({ limit: 51 })
+      .expect(400);
     await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
       .query({ cursor: 'invalid' })

@@ -56,7 +56,9 @@ stored temporarily in Redis rather than PostgreSQL.
 Queues and the shared cache use `REDIS_URL`, defaulting to
 `redis://localhost:6379`. Authentication emails are delivered by a BullMQ
 worker with up to three attempts. Failed jobs are logged; only challenge IDs,
-not codes or passwords, are placed in the queue.
+not codes or passwords, are placed in the queue. Pending challenges expire after
+24 hours; a code expires 10 minutes after the worker generates it, including
+any time spent delivering the email. A newer request invalidates the older code.
 Nest's scheduler is enabled, but scheduled tasks run in every app instance.
 
 Inject `CacheService` to use `get`, `set`, and `delete`. Cache TTL values are
@@ -234,10 +236,11 @@ Authenticated members receive notifications for published announcements, event
 reminders and new fellowship wall posts and replies. An event with an exact
 start is eligible from 24 hours before it starts; events without one have no
 reminder. The scheduler checks every minute and catches up while the event is
-still upcoming. A PostgreSQL transaction ensures each event is processed once
-across instances; changing the start after delivery does not send another
-reminder. Members are selected at delivery time, excluding muted types and
-inactive, suspended or unverified users.
+still upcoming. A PostgreSQL transaction ensures each event start is processed
+once across instances. Changing the start resets the reminder; a subsequent
+delivery refreshes the existing event notification and marks it unread instead
+of retaining a separate history entry. Members are selected at delivery time,
+excluding muted types and inactive, suspended or unverified users.
 
 - `GET /notifications?cursor=&limit=` returns `{ items, nextCursor }`, newest
   first, with a default limit of 20 and maximum of 50. Items contain `id`,
@@ -286,7 +289,10 @@ address? }`. Day is 0–6 (Sunday is 0), time is `HH:mm`, timezone is an IANA
   the member profile ID. `GET /fellowships/mine` and `/fellowships/my-requests`
   list the signed-in user's memberships and requests.
 - `GET /fellowships/:id/posts?cursor=&limit=` returns `{ items, nextCursor }`
-  with each root post's `replies`. `POST /fellowships/:id/posts` and
+  with each root post's first 20 `replies` and `repliesNextCursor`. Use
+  `GET /fellowships/:id/posts/:postId/replies?cursor=&limit=` to page through
+  replies (default 20, maximum 50), including the remainder after a preview.
+  `POST /fellowships/:id/posts` and
   `POST /fellowships/:id/posts/:postId/replies` accept `{ content }`. Replies
   can only target root posts in the same fellowship. Cursor pagination applies
   to root posts.
@@ -432,7 +438,9 @@ counts. Age-band counts include only profiles whose owners opted in. Admins with
 `member:edit` or `member:manage` can `PATCH /members/admin/:id` with the same
 profile fields except `dateOfBirth` and `ageVisible`, or `PATCH /members/admin/:id/suspension`
 with `{ "isSuspended": true }` to suspend and `false` to reinstate. Only the
-profile owner can change age visibility. These routes also require the `admin`
+profile owner can change age visibility. Admin accounts cannot be suspended
+through this endpoint; previously suspended admins can still be reinstated.
+These routes also require the `admin`
 role; scopes are not granted automatically by the seed.
 
 Suspension takes precedence over active/inactive status, prevents sign-in and
