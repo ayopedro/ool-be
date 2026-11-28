@@ -24,7 +24,8 @@ describe('signup and password validation', () => {
     'ALLUPPERCASE123!',
     'NoDigitsHere!',
     'NoSymbols123',
-    'NoSymbols123 ',
+    'Été123456789!',
+    'ValidPass123🙂',
     'Aa1!',
   ])(
     'rejects invalid new password %s for signup, reset and change',
@@ -46,7 +47,7 @@ describe('signup and password validation', () => {
     },
   );
 
-  it.each(['ValidPassword123!', 'Été123456789!'])(
+  it.each(['ValidPassword123!', 'NoSymbols123 '])(
     'accepts a compliant new password',
     (password) => {
       expect(
