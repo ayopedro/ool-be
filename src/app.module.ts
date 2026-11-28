@@ -38,6 +38,8 @@ import { OAuth2Client } from 'google-auth-library';
 import { MessageQueueService } from './messaging/message-queue.service';
 import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
 import { MessagingModule } from './messaging/messaging.module';
+import { AuditModule } from './audit/audit.module';
+import { AuditService } from './audit/audit.service';
 
 @Module({
   imports: [
@@ -57,6 +59,7 @@ import { MessagingModule } from './messaging/messaging.module';
     MessagingModule,
     LoggingModule,
     DatabaseModule,
+    AuditModule,
   ],
   controllers: [AppController, AuthController],
   providers: [
@@ -69,12 +72,14 @@ import { MessagingModule } from './messaging/messaging.module';
         messages: MessageQueueService,
         config: ConfigService<AppConfig, true>,
         tokens: AuthTokenStore,
-      ) => new AuthFlowService(prisma, messages, config, tokens),
+        audit: AuditService,
+      ) => new AuthFlowService(prisma, messages, config, tokens, audit),
       inject: [
         PrismaService,
         MessageQueueService,
         ConfigService,
         AuthTokenStore,
+        AuditService,
       ],
     },
     {
@@ -85,13 +90,15 @@ import { MessagingModule } from './messaging/messaging.module';
         config: ConfigService<AppConfig, true>,
         google: OAuth2Client,
         tokens: AuthTokenStore,
-      ) => new AuthService(prisma, jwt, config, google, tokens),
+        audit: AuditService,
+      ) => new AuthService(prisma, jwt, config, google, tokens, audit),
       inject: [
         PrismaService,
         JwtService,
         ConfigService,
         OAuth2Client,
         AuthTokenStore,
+        AuditService,
       ],
     },
     DocumentUploadInterceptor,

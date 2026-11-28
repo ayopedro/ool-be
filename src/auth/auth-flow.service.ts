@@ -17,6 +17,7 @@ import {
   type AuthPurpose,
 } from './auth.constants';
 import { AuthTokenStore } from './auth-token.store';
+import { AuditService } from '../audit/audit.service';
 import type {
   ChangePasswordDto,
   CompletePasswordDto,
@@ -32,6 +33,7 @@ export class AuthFlowService {
     private readonly messages: MessageQueueService,
     private readonly config: ConfigService<AppConfig, true>,
     private readonly tokens: AuthTokenStore,
+    private readonly audit: AuditService,
   ) {}
 
   async signup(dto: SignupDto): Promise<void> {
@@ -220,6 +222,8 @@ export class AuthFlowService {
     });
     if (updated.count !== 1)
       throw new UnauthorizedException('Invalid or expired token');
+    if (purpose === AUTH_PURPOSE.PASSWORD_RESET)
+      await this.audit.record('password_reset', continuation.userId);
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
@@ -247,6 +251,7 @@ export class AuthFlowService {
       data: { passwordHash, tokenVersion: { increment: 1 } },
     });
     if (updated.count !== 1) throw new UnauthorizedException();
+    await this.audit.record('password_change', userId);
   }
 
   private async queueChallenge(
