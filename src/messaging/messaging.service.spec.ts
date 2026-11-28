@@ -9,6 +9,42 @@ describe('MessagingService', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(['mailtrap', 'sendgrid', 'resend'] as const)(
+    'sends both HTML and text through %s',
+    async (provider) => {
+      vi.stubEnv('APP_ENV', provider === 'mailtrap' ? 'local' : 'production');
+      vi.stubEnv('DATABASE_URL', 'postgresql://localhost/test');
+      vi.stubEnv('JWT_ACCESS_SECRET', 'access');
+      vi.stubEnv('JWT_REFRESH_SECRET', 'refresh');
+      vi.stubEnv('AUTH_CODE_SECRET', 'code');
+      vi.stubEnv('GOOGLE_CLIENT_ID', 'client');
+      vi.stubEnv('MESSAGE_PROVIDER', provider);
+      vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
+      vi.stubEnv('MAILTRAP_API_TOKEN', 'token');
+      vi.stubEnv('MAILTRAP_SANDBOX_ID', '123');
+      vi.stubEnv('SENDGRID_API_KEY', 'token');
+      vi.stubEnv('RESEND_API_KEY', 'token');
+      const fetch = vi.fn().mockResolvedValue({ ok: true });
+      vi.stubGlobal('fetch', fetch);
+      const service = new MessagingService(new ConfigService(configuration()));
+      await service.send({
+        to: 'recipient@example.test',
+        subject: 'News',
+        text: 'Hello',
+        html: '<p>Hello</p>',
+      });
+      const body = JSON.parse(fetch.mock.calls[0][1].body);
+      if (provider === 'sendgrid') {
+        expect(body.content).toEqual([
+          { type: 'text/plain', value: 'Hello' },
+          { type: 'text/html', value: '<p>Hello</p>' },
+        ]);
+      } else {
+        expect(body).toMatchObject({ text: 'Hello', html: '<p>Hello</p>' });
+      }
+    },
+  );
+
   it.each(['sendgrid', 'resend'] as const)(
     'sends through %s and surfaces failures',
     async (provider) => {

@@ -19,6 +19,13 @@ export function configuration() {
       codeSecret: env.require('AUTH_CODE_SECRET'),
       googleClientId: env.require('GOOGLE_CLIENT_ID'),
     },
+    newsletter: {
+      frontendUrl: env('NEWSLETTER_FRONTEND_URL', ''),
+      tokenSecret: env('NEWSLETTER_TOKEN_SECRET', ''),
+      sanityProjectId: env('SANITY_PROJECT_ID', ''),
+      sanityDataset: env('SANITY_DATASET', ''),
+      sanityReadToken: env('SANITY_READ_TOKEN', ''),
+    },
     messaging,
   };
 }

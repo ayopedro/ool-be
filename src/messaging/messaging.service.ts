@@ -6,6 +6,7 @@ interface Message {
   to: string;
   subject: string;
   text: string;
+  html?: string;
 }
 
 interface MessageSender {
@@ -33,6 +34,7 @@ class MailtrapProvider implements MessageSender {
           to: [{ email: message.to }],
           subject: message.subject,
           text: message.text,
+          ...(message.html && { html: message.html }),
         }),
         signal: AbortSignal.timeout(10_000),
       },
@@ -59,7 +61,10 @@ class SendGridProvider implements MessageSender {
         personalizations: [{ to: [{ email: message.to }] }],
         from: { email: this.from },
         subject: message.subject,
-        content: [{ type: 'text/plain', value: message.text }],
+        content: [
+          { type: 'text/plain', value: message.text },
+          ...(message.html ? [{ type: 'text/html', value: message.html }] : []),
+        ],
       }),
       signal: AbortSignal.timeout(10_000),
     });

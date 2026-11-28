@@ -48,6 +48,7 @@ import { GroupsModule } from './groups/groups.module';
 import { FellowshipsModule } from './fellowships/fellowships.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
+import { NewsletterModule } from './newsletter/newsletter.module';
 
 @Module({
   imports: [
@@ -70,6 +71,7 @@ import { DepartmentsService } from './departments/departments.service';
     AuditModule,
     GroupsModule,
     FellowshipsModule,
+    NewsletterModule,
   ],
   controllers: [
     AppController,
