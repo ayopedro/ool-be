@@ -116,10 +116,7 @@ Token issuance and refresh-token sessions use the following endpoints.
   `data.token`; for an existing account it returns `data: null`.
 - `POST /auth/signup/complete` accepts `{ "token", "password" }` using the
   token returned by verification. New passwords must be 12–1024 characters
-  and contain an ASCII uppercase letter, ASCII lowercase letter, digit and a
-  symbol recognized by `IsStrongPassword` (which includes a space). Supported
-  symbols are ``- # ! $ @ £ % ^ & * ( ) _ + | ~ = ` { } [ ] : " ; ' < > ? , . / \``
-  and space.
+  and contain an uppercase letter, lowercase letter, number and symbol.
 - `POST /auth/password/forgot` accepts `{ "email" }`.
   `POST /auth/password/verify` accepts `{ "email", "code" }` and returns
   `data.token`. `POST /auth/password/reset` accepts `{ "token", "password" }`.
