@@ -58,19 +58,23 @@ model User {
 }
 
 model Member {
-  id            String                 @id @default(uuid())
-  userId        String                 @unique
-  firstName     String
-  lastName      String
-  phone         String?
-  gender        MemberGender           @default(UNSPECIFIED)
-  ageBand       AgeBand?
-  dateOfBirth   DateTime?              @db.Date
-  ageVisible    Boolean                @default(false)
-  user          User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  departments   DepartmentMembership[]
-  groups        GroupMember[]
-  groupRequests GroupJoinRequest[]
+  id                 String                        @id @default(uuid())
+  userId             String                        @unique
+  firstName          String
+  lastName           String
+  phone              String?
+  gender             MemberGender                  @default(UNSPECIFIED)
+  ageBand            AgeBand?
+  dateOfBirth        DateTime?                     @db.Date
+  ageVisible         Boolean                       @default(false)
+  user               User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments        DepartmentMembership[]
+  groups             GroupMember[]
+  groupRequests      GroupJoinRequest[]
+  ledFellowships     Fellowship[]                  @relation("FellowshipLeader")
+  fellowships        FellowshipMembership[]
+  fellowshipRequests FellowshipMembershipRequest[]
+  fellowshipPosts    FellowshipPost[]
 
   @@map("members")
 }
@@ -88,6 +92,78 @@ enum AgeBand {
   AGE_35_44
   AGE_45_54
   AGE_55_PLUS
+}
+
+enum FellowshipMeetingMode {
+  ONLINE
+  IN_PERSON
+  HYBRID
+}
+
+model Fellowship {
+  id                 String                        @id @default(uuid())
+  slug               String                        @unique
+  name               String
+  description        String
+  area               String
+  meetingDayOfWeek   Int
+  meetingStartTime   String
+  timezone           String
+  meetingMode        FellowshipMeetingMode
+  onlineMeetingUrl   String?
+  venueName          String?
+  address            String?
+  leaderMemberId     String
+  createdAt          DateTime                      @default(now())
+  leader             Member                        @relation("FellowshipLeader", fields: [leaderMemberId], references: [id], onDelete: Restrict)
+  memberships        FellowshipMembership[]
+  membershipRequests FellowshipMembershipRequest[]
+  posts              FellowshipPost[]
+
+  @@index([name, id])
+  @@index([area, name, id])
+  @@map("fellowships")
+}
+
+model FellowshipMembership {
+  fellowshipId String
+  memberId     String
+  createdAt    DateTime   @default(now())
+  fellowship   Fellowship @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+  member       Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([fellowshipId, memberId])
+  @@index([memberId])
+  @@map("fellowship_memberships")
+}
+
+model FellowshipMembershipRequest {
+  fellowshipId String
+  memberId     String
+  createdAt    DateTime   @default(now())
+  fellowship   Fellowship @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+  member       Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([fellowshipId, memberId])
+  @@index([memberId])
+  @@map("fellowship_membership_requests")
+}
+
+model FellowshipPost {
+  id           String           @id @default(uuid())
+  fellowshipId String
+  authorId     String
+  parentId     String?
+  content      String
+  createdAt    DateTime         @default(now())
+  fellowship   Fellowship       @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+  author       Member           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent       FellowshipPost?  @relation("FellowshipPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies      FellowshipPost[] @relation("FellowshipPostReplies")
+
+  @@index([fellowshipId, parentId, createdAt, id])
+  @@index([authorId])
+  @@map("fellowship_posts")
 }
 
 model Group {

@@ -14,6 +14,7 @@ import {
   type AuthStrategyType,
 } from '../common/decorators/auth-strategy.decorator';
 import { IS_PUBLIC_KEY } from '../common/decorators/is-public.decorator';
+import { OPTIONAL_AUTH_KEY } from '../common/decorators/optional-auth.decorator';
 import { AppUtilities } from '../common/app.utilities';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest } from './authenticated-request';
@@ -32,7 +33,14 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets)) {
+    const optionalAuth = this.reflector.getAllAndOverride<boolean>(
+      OPTIONAL_AUTH_KEY,
+      targets,
+    );
+    if (
+      this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, targets) &&
+      !optionalAuth
+    ) {
       return true;
     }
 
@@ -45,7 +53,10 @@ export class AuthGuard implements CanActivate {
     const token = /^Bearer\s+(\S+)$/i.exec(
       request.headers.authorization ?? '',
     )?.[1];
-    if (!token) throw new UnauthorizedException();
+    if (!token) {
+      if (optionalAuth && !request.headers.authorization) return true;
+      throw new UnauthorizedException();
+    }
 
     let payload: unknown;
     try {

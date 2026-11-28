@@ -45,6 +45,7 @@ import { AuditService } from './audit/audit.service';
 import { AccessController } from './access/access.controller';
 import { AccessService } from './access/access.service';
 import { GroupsModule } from './groups/groups.module';
+import { FellowshipsModule } from './fellowships/fellowships.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
 
@@ -68,6 +69,7 @@ import { DepartmentsService } from './departments/departments.service';
     DatabaseModule,
     AuditModule,
     GroupsModule,
+    FellowshipsModule,
   ],
   controllers: [
     AppController,
