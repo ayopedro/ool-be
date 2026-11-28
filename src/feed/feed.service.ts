@@ -7,16 +7,22 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
+import { FeedReactionType } from '../generated/prisma/enums';
 import type { CreateMemberPostDto, FeedQueryDto } from './feed.dto';
 
-const feedTypes = [
-  'ANNOUNCEMENT',
-  'FELLOWSHIP_POST',
-  'MEMBER_POST',
-  'RECOGNITION',
-] as const;
-
-type FeedType = (typeof feedTypes)[number];
+export enum FeedType {
+  ANNOUNCEMENT = 'ANNOUNCEMENT',
+  FELLOWSHIP_POST = 'FELLOWSHIP_POST',
+  MEMBER_POST = 'MEMBER_POST',
+  RECOGNITION = 'RECOGNITION',
+}
+const feedTypes = Object.values(FeedType);
+const reactionSource = {
+  ANNOUNCEMENT: 'announcementId',
+  FELLOWSHIP_POST: 'fellowshipPostId',
+  MEMBER_POST: 'memberPostId',
+  RECOGNITION: 'recognitionId',
+} as const;
 type FeedCursor = {
   createdAt: string;
   type: FeedType;
@@ -41,12 +47,22 @@ type FeedItem = {
   fellowshipName?: string;
   recipientName?: string;
 };
+type ReactionSource = {
+  announcementId: string | null;
+  fellowshipPostId: string | null;
+  memberPostId: string | null;
+  recognitionId: string | null;
+};
 
 const activeUser = {
   isActive: true,
   isSuspended: false,
   emailVerified: true,
 };
+
+function emptyReactionCounts(): Record<FeedReactionType, number> {
+  return { LIKE: 0, LOVE: 0, PRAY: 0, CELEBRATE: 0, LAUGH: 0 };
+}
 
 @Injectable()
 export class FeedService {
@@ -63,14 +79,14 @@ export class FeedService {
         this.prisma.announcement.findMany({
           where: {
             status: 'PUBLISHED',
-            ...(cursor ? this.cursorWhere(cursor, 'ANNOUNCEMENT') : {}),
+            ...(cursor ? this.cursorWhere(cursor, FeedType.ANNOUNCEMENT) : {}),
           },
           select: { id: true, title: true, body: true, createdAt: true },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: limit + 1,
         }),
         this.prisma.recognition.findMany({
-          where: cursor ? this.cursorWhere(cursor, 'RECOGNITION') : {},
+          where: cursor ? this.cursorWhere(cursor, FeedType.RECOGNITION) : {},
           select: {
             id: true,
             content: true,
@@ -84,7 +100,7 @@ export class FeedService {
         this.prisma.memberPost.findMany({
           where: {
             author: { user: activeUser },
-            ...(cursor ? this.cursorWhere(cursor, 'MEMBER_POST') : {}),
+            ...(cursor ? this.cursorWhere(cursor, FeedType.MEMBER_POST) : {}),
           },
           select: {
             id: true,
@@ -107,7 +123,9 @@ export class FeedService {
                 fellowshipId: { in: fellowshipIds },
                 parentId: null,
                 author: { user: activeUser },
-                ...(cursor ? this.cursorWhere(cursor, 'FELLOWSHIP_POST') : {}),
+                ...(cursor
+                  ? this.cursorWhere(cursor, FeedType.FELLOWSHIP_POST)
+                  : {}),
               },
               select: {
                 id: true,
@@ -132,7 +150,7 @@ export class FeedService {
       ...announcements.map((item): FeedItem => ({
         id: `ANNOUNCEMENT:${item.id}`,
         sourceId: item.id,
-        type: 'ANNOUNCEMENT',
+        type: FeedType.ANNOUNCEMENT,
         createdAt: item.createdAt,
         text: item.body,
         title: item.title,
@@ -142,7 +160,7 @@ export class FeedService {
       ...recognitions.map((item): FeedItem => ({
         id: `RECOGNITION:${item.id}`,
         sourceId: item.id,
-        type: 'RECOGNITION',
+        type: FeedType.RECOGNITION,
         createdAt: item.createdAt,
         text: item.content,
         author: item.authorName
@@ -154,7 +172,7 @@ export class FeedService {
       ...memberPosts.map((item): FeedItem => ({
         id: `MEMBER_POST:${item.id}`,
         sourceId: item.id,
-        type: 'MEMBER_POST',
+        type: FeedType.MEMBER_POST,
         createdAt: item.createdAt,
         text: item.content,
         author: {
@@ -167,7 +185,7 @@ export class FeedService {
       ...fellowshipPosts.map((item): FeedItem => ({
         id: `FELLOWSHIP_POST:${item.id}`,
         sourceId: item.id,
-        type: 'FELLOWSHIP_POST',
+        type: FeedType.FELLOWSHIP_POST,
         createdAt: item.createdAt,
         text: item.content,
         author: {
@@ -188,6 +206,44 @@ export class FeedService {
     });
 
     const page = items.slice(0, limit);
+    const sources = page.map((item) => ({
+      [reactionSource[item.type]]: item.sourceId,
+    }));
+    const [counts, mine] = sources.length
+      ? await Promise.all([
+          this.prisma.feedReaction.groupBy({
+            by: [
+              'announcementId',
+              'recognitionId',
+              'memberPostId',
+              'fellowshipPostId',
+              'reaction',
+            ],
+            where: { OR: sources },
+            _count: { _all: true },
+          }),
+          this.prisma.feedReaction.findMany({
+            where: { memberId: member.id, OR: sources },
+            select: {
+              announcementId: true,
+              recognitionId: true,
+              memberPostId: true,
+              fellowshipPostId: true,
+              reaction: true,
+            },
+          }),
+        ])
+      : [[], []];
+    const countById = new Map<string, Record<FeedReactionType, number>>();
+    for (const reaction of counts) {
+      const id = this.reactionId(reaction);
+      const itemCounts = countById.get(id) ?? emptyReactionCounts();
+      itemCounts[reaction.reaction] = reaction._count._all;
+      countById.set(id, itemCounts);
+    }
+    const mineById = new Map(
+      mine.map((reaction) => [this.reactionId(reaction), reaction.reaction]),
+    );
     const hasMore =
       items.length > limit ||
       announcements.length > limit ||
@@ -196,7 +252,11 @@ export class FeedService {
       fellowshipPosts.length > limit;
     const last = page[page.length - 1];
     return {
-      items: page,
+      items: page.map((item) => ({
+        ...item,
+        reactionCounts: countById.get(item.id) ?? emptyReactionCounts(),
+        myReaction: mineById.get(item.id) ?? null,
+      })),
       nextCursor:
         hasMore && last
           ? this.encodeCursor({
@@ -236,7 +296,97 @@ export class FeedService {
         displayName: `${post.author.firstName} ${post.author.lastName}`.trim(),
       },
       isOwner: true,
+      reactionCounts: emptyReactionCounts(),
+      myReaction: null,
     };
+  }
+
+  async setReaction(
+    userId: string,
+    type: FeedType,
+    sourceId: string,
+    reaction: FeedReactionType | null,
+  ) {
+    const member = await this.requireMember(userId);
+    let visible: { id: string } | null;
+    switch (type) {
+      case FeedType.ANNOUNCEMENT:
+        visible = await this.prisma.announcement.findFirst({
+          where: { id: sourceId, status: 'PUBLISHED' },
+          select: { id: true },
+        });
+        break;
+      case FeedType.RECOGNITION:
+        visible = await this.prisma.recognition.findUnique({
+          where: { id: sourceId },
+          select: { id: true },
+        });
+        break;
+      case FeedType.MEMBER_POST:
+        visible = await this.prisma.memberPost.findFirst({
+          where: { id: sourceId, author: { user: activeUser } },
+          select: { id: true },
+        });
+        break;
+      case FeedType.FELLOWSHIP_POST:
+        visible = await this.prisma.fellowshipPost.findFirst({
+          where: {
+            id: sourceId,
+            fellowshipId: { in: await this.memberFellowshipIds(member.id) },
+            parentId: null,
+            author: { user: activeUser },
+          },
+          select: { id: true },
+        });
+        break;
+    }
+    if (!visible) throw new NotFoundException('Feed item not found');
+    const source = { [reactionSource[type]]: sourceId };
+    if (reaction !== null) {
+      const where = {
+        ANNOUNCEMENT: {
+          memberId_announcementId: {
+            memberId: member.id,
+            announcementId: sourceId,
+          },
+        },
+        RECOGNITION: {
+          memberId_recognitionId: {
+            memberId: member.id,
+            recognitionId: sourceId,
+          },
+        },
+        MEMBER_POST: {
+          memberId_memberPostId: {
+            memberId: member.id,
+            memberPostId: sourceId,
+          },
+        },
+        FELLOWSHIP_POST: {
+          memberId_fellowshipPostId: {
+            memberId: member.id,
+            fellowshipPostId: sourceId,
+          },
+        },
+      }[type];
+      await this.prisma.feedReaction.upsert({
+        where,
+        create: { memberId: member.id, ...source, reaction },
+        update: { reaction },
+      });
+    } else {
+      await this.prisma.feedReaction.deleteMany({
+        where: { memberId: member.id, ...source },
+      });
+    }
+  }
+
+  private reactionId(reaction: ReactionSource) {
+    for (const type of feedTypes) {
+      const sourceId = reaction[reactionSource[type]];
+      if (sourceId) return `${type}:${sourceId}`;
+    }
+    throw new Error('Feed reaction has no source');
   }
 
   async deletePost(userId: string, sourceId: string) {

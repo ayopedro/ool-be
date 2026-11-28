@@ -1,7 +1,9 @@
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { FeedReactionType } from '../generated/prisma/enums';
 import {
   IsInt,
+  IsEnum,
   IsOptional,
   IsString,
   Matches,
@@ -40,4 +42,10 @@ export class CreateMemberPostDto {
   @Matches(/\S/)
   @MaxLength(5000)
   content: string;
+}
+
+export class SetReactionDto {
+  @ApiProperty({ enum: FeedReactionType })
+  @IsEnum(FeedReactionType)
+  reaction: FeedReactionType;
 }

@@ -76,6 +76,14 @@ announcements, recognitions, member posts, and posts from the signed-in member's
 approved fellowships. Members can create text posts with `POST /feed/posts`
 (`content` is 1–5000 characters) and delete their own posts with
 `DELETE /feed/posts/:sourceId`.
+Each feed item includes `reactionCounts`, keyed by `LIKE`, `LOVE`, `PRAY`,
+`CELEBRATE`, and `LAUGH`, and `myReaction`, which is one of those values or
+null. Members can add, switch, or remove their single reaction on any visible item with
+`PUT /feed/items/:type/:sourceId/reaction` or
+`DELETE /feed/items/:type/:sourceId/reaction` respectively. Both operations
+are idempotent and return a null data envelope. PUT accepts
+`{"reaction":"LIKE"}` (or another listed value); DELETE accepts no body. `type` and
+`sourceId` are the values returned by the feed; inaccessible items return 404.
 
 The legacy group slugs are `mens-fellowship` (Priest of the Lord),
 `womens-ministry` (Kingdom Builder), `youth` (Real & Righteous), `children`

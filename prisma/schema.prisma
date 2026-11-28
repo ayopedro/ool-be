@@ -61,6 +61,7 @@ model Recognition {
   recipientId   String
   recipientName String
   createdAt     DateTime                 @default(now())
+  reactions     FeedReaction[]
 
   @@index([createdAt, id])
   @@map("recognitions")
@@ -211,6 +212,7 @@ model Member {
   fellowshipRequests FellowshipMembershipRequest[]
   fellowshipPosts    FellowshipPost[]
   memberPosts        MemberPost[]
+  feedReactions      FeedReaction[]
   testimonies        Testimony[]
 
   @@map("members")
@@ -338,6 +340,7 @@ model FellowshipPost {
   author       Member           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent       FellowshipPost?  @relation("FellowshipPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies      FellowshipPost[] @relation("FellowshipPostReplies")
+  reactions    FeedReaction[]
 
   @@index([fellowshipId, parentId, createdAt, id])
   @@index([authorId])
@@ -350,10 +353,44 @@ model MemberPost {
   authorId  String
   createdAt DateTime @default(now())
   author    Member   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions FeedReaction[]
 
   @@index([createdAt, id])
   @@index([authorId])
   @@map("member_posts")
+}
+
+enum FeedReactionType {
+  LIKE
+  LOVE
+  PRAY
+  CELEBRATE
+  LAUGH
+}
+
+model FeedReaction {
+  id               String          @id @default(uuid())
+  memberId         String
+  reaction         FeedReactionType
+  announcementId   String?
+  recognitionId    String?
+  memberPostId     String?
+  fellowshipPostId String?
+  member           Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  announcement     Announcement?   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  recognition      Recognition?    @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  memberPost       MemberPost?     @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
+  fellowshipPost   FellowshipPost? @relation(fields: [fellowshipPostId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, announcementId])
+  @@unique([memberId, recognitionId])
+  @@unique([memberId, memberPostId])
+  @@unique([memberId, fellowshipPostId])
+  @@index([announcementId])
+  @@index([recognitionId])
+  @@index([memberPostId])
+  @@index([fellowshipPostId])
+  @@map("feed_reactions")
 }
 
 enum NotificationType {
@@ -538,6 +575,7 @@ model Announcement {
   eventId   String?
   event     Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
   createdAt DateTime           @default(now())
+  reactions FeedReaction[]
 
   @@index([status, createdAt])
   @@index([eventId])

@@ -1,7 +1,8 @@
 import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
-import { FeedService } from './feed.service';
+import { FeedReactionType } from '../generated/prisma/enums';
+import { FeedService, FeedType } from './feed.service';
 
 const userId = '8d1ba26f-d08f-4f4f-9f8c-f2f58ce914a1';
 const memberId = '5eafc615-c73c-450f-82dc-3ed431948124';
@@ -19,19 +20,43 @@ describe('FeedService', () => {
   const memberPostsCreate = vi.fn();
   const fellowshipPostsFindMany = vi.fn();
   const memberPostsDeleteMany = vi.fn();
+  const announcementsFindFirst = vi.fn();
+  const recognitionsFindUnique = vi.fn();
+  const memberPostsFindFirst = vi.fn();
+  const fellowshipPostsFindFirst = vi.fn();
+  const reactionsGroupBy = vi.fn();
+  const reactionsFindMany = vi.fn();
+  const reactionsUpsert = vi.fn();
+  const reactionsDeleteMany = vi.fn();
 
   const prisma = {
     member: { findUnique: memberFindUnique },
     fellowshipMembership: { findMany: membershipsFindMany },
     fellowship: { findMany: fellowshipsFindMany },
-    announcement: { findMany: announcementsFindMany },
-    recognition: { findMany: recognitionsFindMany },
+    announcement: {
+      findMany: announcementsFindMany,
+      findFirst: announcementsFindFirst,
+    },
+    recognition: {
+      findMany: recognitionsFindMany,
+      findUnique: recognitionsFindUnique,
+    },
     memberPost: {
       findMany: memberPostsFindMany,
+      findFirst: memberPostsFindFirst,
       create: memberPostsCreate,
       deleteMany: memberPostsDeleteMany,
     },
-    fellowshipPost: { findMany: fellowshipPostsFindMany },
+    fellowshipPost: {
+      findMany: fellowshipPostsFindMany,
+      findFirst: fellowshipPostsFindFirst,
+    },
+    feedReaction: {
+      groupBy: reactionsGroupBy,
+      findMany: reactionsFindMany,
+      upsert: reactionsUpsert,
+      deleteMany: reactionsDeleteMany,
+    },
   } as unknown as PrismaService;
 
   let service: FeedService;
@@ -51,6 +76,8 @@ describe('FeedService', () => {
       author: { userId, firstName: 'Alex', lastName: 'Member' },
     });
     fellowshipPostsFindMany.mockResolvedValue([]);
+    reactionsGroupBy.mockResolvedValue([]);
+    reactionsFindMany.mockResolvedValue([]);
     service = new FeedService(prisma);
   });
 
@@ -146,9 +173,145 @@ describe('FeedService', () => {
       type: 'MEMBER_POST',
       author: { id: userId, displayName: 'Alex Member' },
       isOwner: true,
+      reactionCounts: { LIKE: 0, LOVE: 0, PRAY: 0, CELEBRATE: 0, LAUGH: 0 },
+      myReaction: null,
     });
   });
 
+  it('returns counts and the viewer reaction only for the selected page', async () => {
+    memberPostsFindMany.mockResolvedValue([
+      {
+        id: postId,
+        content: 'Hello',
+        createdAt,
+        author: { userId, firstName: 'Alex', lastName: 'Member' },
+      },
+    ]);
+    const source = {
+      announcementId: null,
+      recognitionId: null,
+      memberPostId: postId,
+      fellowshipPostId: null,
+    };
+    reactionsGroupBy.mockResolvedValue([
+      { ...source, reaction: FeedReactionType.LIKE, _count: { _all: 2 } },
+      { ...source, reaction: FeedReactionType.LOVE, _count: { _all: 1 } },
+    ]);
+    reactionsFindMany.mockResolvedValue([
+      { ...source, reaction: FeedReactionType.LOVE },
+    ]);
+    const result = await service.list(userId, {});
+    expect(result.items[0]).toMatchObject({
+      reactionCounts: { LIKE: 2, LOVE: 1, PRAY: 0, CELEBRATE: 0, LAUGH: 0 },
+      myReaction: FeedReactionType.LOVE,
+    });
+    expect(reactionsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { memberId, OR: [{ memberPostId: postId }] },
+      }),
+    );
+  });
+
+  it.each([
+    [FeedType.ANNOUNCEMENT, 'announcementId', announcementsFindFirst],
+    [FeedType.RECOGNITION, 'recognitionId', recognitionsFindUnique],
+    [FeedType.MEMBER_POST, 'memberPostId', memberPostsFindFirst],
+    [FeedType.FELLOWSHIP_POST, 'fellowshipPostId', fellowshipPostsFindFirst],
+  ])(
+    'adds and removes reactions on visible %s items',
+    async (type, field, find) => {
+      find.mockResolvedValue({ id: postId });
+      await service.setReaction(userId, type, postId, FeedReactionType.LOVE);
+      await service.setReaction(userId, type, postId, null);
+      expect(reactionsUpsert).toHaveBeenCalledWith({
+        where: { [`memberId_${field}`]: { memberId, [field]: postId } },
+        create: { memberId, [field]: postId, reaction: FeedReactionType.LOVE },
+        update: { reaction: FeedReactionType.LOVE },
+      });
+      expect(reactionsDeleteMany).toHaveBeenCalledWith({
+        where: { memberId, [field]: postId },
+      });
+    },
+  );
+
+  it.each([
+    [FeedType.ANNOUNCEMENT, announcementsFindFirst],
+    [FeedType.RECOGNITION, recognitionsFindUnique],
+    [FeedType.MEMBER_POST, memberPostsFindFirst],
+    [FeedType.FELLOWSHIP_POST, fellowshipPostsFindFirst],
+  ])('does not react to an inaccessible %s item', async (type, find) => {
+    find.mockResolvedValue(null);
+    await expect(
+      service.setReaction(userId, type, postId, FeedReactionType.LIKE),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    await expect(
+      service.setReaction(userId, type, postId, null),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(reactionsUpsert).not.toHaveBeenCalled();
+    expect(reactionsDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it('requires a member profile to change reactions', async () => {
+    memberFindUnique.mockResolvedValue(null);
+    await expect(
+      service.setReaction(
+        userId,
+        FeedType.MEMBER_POST,
+        postId,
+        FeedReactionType.LIKE,
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(reactionsUpsert).not.toHaveBeenCalled();
+  });
+
+  it('enforces the feed visibility predicates when reacting', async () => {
+    announcementsFindFirst.mockResolvedValue({ id: postId });
+    memberPostsFindFirst.mockResolvedValue({ id: postId });
+    fellowshipPostsFindFirst.mockResolvedValue({ id: postId });
+    await service.setReaction(
+      userId,
+      FeedType.ANNOUNCEMENT,
+      postId,
+      FeedReactionType.LIKE,
+    );
+    await service.setReaction(
+      userId,
+      FeedType.MEMBER_POST,
+      postId,
+      FeedReactionType.LIKE,
+    );
+    await service.setReaction(
+      userId,
+      FeedType.FELLOWSHIP_POST,
+      postId,
+      FeedReactionType.LIKE,
+    );
+    expect(announcementsFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: postId, status: 'PUBLISHED' } }),
+    );
+    expect(memberPostsFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: postId,
+          author: {
+            user: { isActive: true, isSuspended: false, emailVerified: true },
+          },
+        },
+      }),
+    );
+    expect(fellowshipPostsFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: postId,
+          fellowshipId: { in: [fellowshipId] },
+          parentId: null,
+          author: {
+            user: { isActive: true, isSuspended: false, emailVerified: true },
+          },
+        },
+      }),
+    );
+  });
   it('includes fellowship identifiers only for fellowships the member belongs to', async () => {
     fellowshipPostsFindMany.mockResolvedValue([
       {
@@ -204,10 +367,7 @@ describe('FeedService', () => {
       expect.objectContaining({
         where: {
           status: 'PUBLISHED',
-          OR: [
-            { createdAt: { lt: createdAt } },
-            { createdAt },
-          ],
+          OR: [{ createdAt: { lt: createdAt } }, { createdAt }],
         },
       }),
     );
