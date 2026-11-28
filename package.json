@@ -58,6 +58,7 @@
     "dotenv": "^18.0.10",
     "gaxios": "^8.3.3",
     "google-auth-library": "^11.3.4",
+    "handlebars": "^4.7.10",
     "ioredis": "^5.11.1",
     "jsonwebtoken": "^9.0.3",
     "keyv": "^5.6.0",

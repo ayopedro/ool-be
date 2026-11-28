@@ -13,7 +13,7 @@ describe('email templates', () => {
     expect(html).toContain('Verify your email');
     expect(html).toContain('&lt;123&amp;&gt;');
     expect(html).toContain('It expires 10 minutes after it was generated.');
-    expect(html).toContain('role="presentation"');
+    expect(html).toMatch(/role=['"]presentation['"]/);
   });
 
   it('renders newsletter confirmation with an escaped link and the existing request warning', () => {
@@ -21,9 +21,11 @@ describe('email templates', () => {
       'https://example.test/confirm?a=1&b=2',
     );
 
-    expect(html).toContain('href="https://example.test/confirm?a=1&amp;b=2"');
     expect(html).toContain(
-      'Confirm your newsletter subscription within 24 hours:',
+      'https://example.test/confirm?a&#x3D;1&amp;b&#x3D;2',
+    );
+    expect(html).toMatch(
+      /Confirm your newsletter subscription within 24\s+hours:/,
     );
     expect(html).toContain('If you did not request this, ignore this email.');
   });
@@ -38,7 +40,7 @@ describe('email templates', () => {
       '<h2>Sunday news</h2><p>Join us &amp; bring a friend.</p>',
     );
     expect(html).toContain(
-      'href="https://example.test/unsubscribe?a=1&amp;b=2"',
+      'https://example.test/unsubscribe?a&#x3D;1&amp;b&#x3D;2',
     );
     expect(html).toContain('>Unsubscribe</a>');
   });

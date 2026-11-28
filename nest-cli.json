@@ -4,6 +4,8 @@
   "sourceRoot": "src",
   "compilerOptions": {
     "deleteOutDir": true,
+    "assets": ["messaging/templates/**/*.hbs"],
+    "watchAssets": true,
     "plugins": [
       {
         "name": "@nestjs/swagger",
