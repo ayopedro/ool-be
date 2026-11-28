@@ -35,6 +35,7 @@ describe.skipIf(!redisUrl)('Redis infrastructure', () => {
     vi.stubEnv('JWT_REFRESH_SECRET', 'test-refresh-secret');
     vi.stubEnv('AUTH_CODE_SECRET', 'test-code-secret');
     vi.stubEnv('GOOGLE_CLIENT_ID', 'test-google-client');
+    vi.stubEnv('APP_ENV', 'production');
     vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
     vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
     vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');

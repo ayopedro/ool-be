@@ -11,6 +11,36 @@ interface MessageProvider {
   send(message: Message): Promise<void>;
 }
 
+class MailtrapProvider implements MessageProvider {
+  constructor(
+    private readonly apiKey: string,
+    private readonly from: string,
+    private readonly sandboxId: string,
+  ) {}
+
+  async send(message: Message): Promise<void> {
+    const response = await fetch(
+      `https://sandbox.api.mailtrap.io/api/send/${this.sandboxId}`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${this.apiKey}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: { email: this.from },
+          to: [{ email: message.to }],
+          subject: message.subject,
+          text: message.text,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    if (!response.ok)
+      throw new Error(`Mailtrap returned HTTP ${response.status}`);
+  }
+}
+
 class SendGridProvider implements MessageProvider {
   constructor(
     private readonly apiKey: string,
@@ -62,11 +92,18 @@ export class MessagingService {
   private readonly provider: MessageProvider;
 
   constructor(config: ConfigService<AppConfig, true>) {
-    const { provider, apiKey, from } = config.get('messaging', { infer: true });
-    this.provider =
-      provider === 'sendgrid'
-        ? new SendGridProvider(apiKey, from)
-        : new ResendProvider(apiKey, from);
+    const messaging = config.get('messaging', { infer: true });
+    if (messaging.provider === 'mailtrap') {
+      this.provider = new MailtrapProvider(
+        messaging.apiKey,
+        messaging.from,
+        messaging.sandboxId,
+      );
+    } else if (messaging.provider === 'sendgrid') {
+      this.provider = new SendGridProvider(messaging.apiKey, messaging.from);
+    } else {
+      this.provider = new ResendProvider(messaging.apiKey, messaging.from);
+    }
   }
 
   send(message: Message): Promise<void> {

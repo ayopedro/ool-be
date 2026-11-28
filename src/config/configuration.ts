@@ -1,9 +1,45 @@
 import { env } from './env';
 
 export function configuration() {
+  const appEnv = env.require('APP_ENV');
+  if (!['local', 'staging', 'production'].includes(appEnv)) {
+    throw new Error('APP_ENV must be local, staging, or production');
+  }
+
   const provider = env.require('MESSAGE_PROVIDER');
-  if (provider !== 'sendgrid' && provider !== 'resend') {
-    throw new Error('MESSAGE_PROVIDER must be sendgrid or resend');
+  if (appEnv === 'production') {
+    if (provider !== 'sendgrid' && provider !== 'resend') {
+      throw new Error('Production MESSAGE_PROVIDER must be sendgrid or resend');
+    }
+  } else if (provider !== 'mailtrap') {
+    throw new Error('Local and staging MESSAGE_PROVIDER must be mailtrap');
+  }
+
+  const from = env.require('MESSAGE_FROM');
+  let messaging:
+    | { provider: 'mailtrap'; from: string; apiKey: string; sandboxId: string }
+    | { provider: 'sendgrid' | 'resend'; from: string; apiKey: string };
+  if (provider === 'mailtrap') {
+    const sandboxId = env.require('MAILTRAP_SANDBOX_ID');
+    if (!/^\d+$/.test(sandboxId)) {
+      throw new Error('MAILTRAP_SANDBOX_ID must be numeric');
+    }
+    messaging = {
+      provider,
+      from,
+      apiKey: env.require('MAILTRAP_API_TOKEN'),
+      sandboxId,
+    };
+  } else if (provider === 'sendgrid' || provider === 'resend') {
+    messaging = {
+      provider,
+      from,
+      apiKey: env.require(
+        provider === 'sendgrid' ? 'SENDGRID_API_KEY' : 'RESEND_API_KEY',
+      ),
+    };
+  } else {
+    throw new Error('Invalid MESSAGE_PROVIDER');
   }
 
   return {
@@ -18,13 +54,7 @@ export function configuration() {
       codeSecret: env.require('AUTH_CODE_SECRET'),
       googleClientId: env.require('GOOGLE_CLIENT_ID'),
     },
-    messaging: {
-      provider,
-      from: env.require('MESSAGE_FROM'),
-      apiKey: env.require(
-        provider === 'sendgrid' ? 'SENDGRID_API_KEY' : 'RESEND_API_KEY',
-      ),
-    },
+    messaging,
   };
 }
 
