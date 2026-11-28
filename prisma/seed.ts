@@ -46,6 +46,7 @@ async function seed() {
     'groups:members:write',
     'events:write',
     'announcements:write',
+    'fellowships:create',
     'manuals:manage',
     'newsletter:send',
     'email-settings:manage',

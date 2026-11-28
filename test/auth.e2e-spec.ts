@@ -19,6 +19,7 @@ import { AuthEmailSettingsDto } from '../src/messaging/auth-email-settings.dto';
 import { NewsletterEmailSettingsController } from '../src/messaging/newsletter-email-settings.controller';
 import { NewsletterEmailSettingsDto } from '../src/messaging/newsletter-email-settings.dto';
 import { NewsletterController } from '../src/newsletter/newsletter.controller';
+import { FellowshipsService } from '../src/fellowships/fellowships.service';
 import {
   ChangePasswordDto,
   CompletePasswordDto,
@@ -151,6 +152,7 @@ describe('authentication and scopes (e2e)', () => {
   const newsletterUpsert = vi.fn();
   const campaignFindMany = vi.fn();
   const campaignFindFirst = vi.fn();
+  const createFellowship = vi.fn();
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -183,6 +185,7 @@ describe('authentication and scopes (e2e)', () => {
     });
     campaignFindMany.mockReset().mockResolvedValue([]);
     campaignFindFirst.mockReset().mockResolvedValue(null);
+    createFellowship.mockReset().mockResolvedValue({ id: 'fellowship-1' });
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -212,11 +215,74 @@ describe('authentication and scopes (e2e)', () => {
       })
       .overrideProvider(AuthEmailProcessor)
       .useValue({})
+      .overrideProvider(FellowshipsService)
+      .useValue({ create: createFellowship })
       .overrideProvider(AuthTokenStore)
       .useValue({ hasSession: findSession })
       .compile();
     app = module.createNestApplication();
     await app.init();
+  });
+
+  it('only lets admins with the fellowship creation scope create fellowships', async () => {
+    const server = app.getHttpServer();
+    const bearer = `Bearer ${token()}`;
+    const scope = { name: 'fellowships:create' };
+    const body = {
+      name: 'Fellowship',
+      description: 'Weekly gathering',
+      area: 'North',
+      meetingDayOfWeek: 2,
+      meetingStartTime: '18:30',
+      timezone: 'Europe/London',
+      meetingMode: 'IN_PERSON',
+    };
+
+    await request(server).post('/fellowships').send(body).expect(401);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'member', scopes: [scope] },
+    });
+    await request(server)
+      .post('/fellowships')
+      .set('Authorization', bearer)
+      .send(body)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: { scopes: [] },
+    });
+    await request(server)
+      .post('/fellowships')
+      .set('Authorization', bearer)
+      .send(body)
+      .expect(403);
+    expect(createFellowship).not.toHaveBeenCalled();
+
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: { scopes: [scope] },
+    });
+    await request(server)
+      .post('/fellowships')
+      .set('Authorization', bearer)
+      .send(body)
+      .expect(201);
+    expect(createFellowship).toHaveBeenCalledWith(body, activeUser.id);
+
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      isSuperAdmin: true,
+    });
+    await request(server)
+      .post('/fellowships')
+      .set('Authorization', bearer)
+      .send(body)
+      .expect(201);
+    expect(createFellowship).toHaveBeenCalledTimes(2);
   });
 
   it('restricts email settings to explicitly authorized admins and never returns keys', async () => {

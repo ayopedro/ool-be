@@ -70,6 +70,12 @@ name is `Department leader`. Existing leader names and member links are retained
 Seeded groups with unspecified access require users to contact the church rather
 than creating a membership or request.
 
+Creating a fellowship with `POST /fellowships` requires the `admin` role and
+the `fellowships:create` scope. The migration registers the scope without
+granting it to existing profiles. An access manager with this scope can add it
+to an admin permission profile and assign the profile; super admins have all
+scopes. `GET /auth/me` returns the current role and effective scopes.
+
 The authenticated member feed is available at `GET /feed` with cursor-based
 pagination (`limit` defaults to 20 and is capped at 50). It combines published
 announcements, recognitions, member posts, and posts from the signed-in member's
