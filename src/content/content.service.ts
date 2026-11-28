@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
@@ -11,6 +12,7 @@ import {
   UpdateAnnouncementDto,
   UpdateEventDto,
 } from './content.dto';
+import { validateEventStart } from './event-start';
 
 @Injectable()
 export class ContentService {
@@ -29,7 +31,14 @@ export class ContentService {
   }
 
   createEvent(dto: CreateEventRequestDto) {
-    const { createAnnouncement, ...data } = dto;
+    const { createAnnouncement, startsAt, startTimezone, ...fields } = dto;
+    const start = startsAt == null ? null : new Date(startsAt);
+    validateEventStart(dto.date, start, startTimezone ?? null, startsAt);
+    const data = {
+      ...fields,
+      startsAt: start,
+      startTimezone: startTimezone ?? null,
+    };
     return this.prisma.$transaction(async (tx) => {
       const event = await tx.event.create({ data });
       const announcement = createAnnouncement
@@ -47,10 +56,33 @@ export class ContentService {
     });
   }
 
-  async updateEvent(id: string, data: UpdateEventDto) {
-    const result = await this.prisma.event.updateMany({ where: { id }, data });
-    if (!result.count) throw new NotFoundException('Event not found');
-    return this.event(id);
+  async updateEvent(id: string, dto: UpdateEventDto) {
+    const { startsAt, startTimezone, ...fields } = dto;
+    if ((startsAt === undefined) !== (startTimezone === undefined)) {
+      throw new BadRequestException(
+        'startsAt and startTimezone must be updated together',
+      );
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const current = await tx.event.findUnique({ where: { id } });
+        if (!current) throw new NotFoundException('Event not found');
+        const start =
+          startsAt === undefined
+            ? current.startsAt
+            : startsAt === null
+              ? null
+              : new Date(startsAt);
+        const timezone =
+          startTimezone === undefined ? current.startTimezone : startTimezone;
+        validateEventStart(dto.date ?? current.date, start, timezone, startsAt);
+        return tx.event.update({
+          where: { id },
+          data: { ...fields, startsAt: start, startTimezone: timezone },
+        });
+      },
+      { isolationLevel: 'Serializable' },
+    );
   }
 
   announcements() {

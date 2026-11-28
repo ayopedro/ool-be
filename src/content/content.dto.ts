@@ -30,6 +30,18 @@ export class CreateEventDto {
   times: string;
 
   @IsOptional()
+  @IsDateString({ strict: true })
+  @Matches(
+    /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/,
+  )
+  startsAt?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  startTimezone?: string | null;
+
+  @IsOptional()
   @IsString()
   @MaxLength(500)
   location?: string | null;

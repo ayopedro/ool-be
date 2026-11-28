@@ -198,6 +198,45 @@ describe.skipIf(!databaseUrl)(
         .set('Authorization', bearer(adminId))
         .send({ ...input, date: '2027-02-30' })
         .expect(400);
+      for (const startsAt of [
+        '2027-01-02T10:00:00',
+        '2027-02-30T10:00:00Z',
+        '2027-01-02T10:00:00+14:30',
+      ]) {
+        await request(server)
+          .post('/events')
+          .set('Authorization', bearer(adminId))
+          .send({ ...input, startsAt })
+          .expect(400);
+      }
+      for (const timing of [
+        { startsAt: '2027-01-02T10:00:00+01:00' },
+        { startsAt: '2027-01-02T10:00:00+01:00', startTimezone: 'Not/A_Zone' },
+        {
+          startsAt: '2027-01-02T10:00:00+02:00',
+          startTimezone: 'Europe/Paris',
+        },
+        {
+          startsAt: '2027-01-03T10:00:00+01:00',
+          startTimezone: 'Europe/Paris',
+        },
+      ]) {
+        await request(server)
+          .post('/events')
+          .set('Authorization', bearer(adminId))
+          .send({ ...input, ...timing })
+          .expect(400);
+      }
+      await request(server)
+        .post('/events')
+        .set('Authorization', bearer(adminId))
+        .send({
+          ...input,
+          date: '2027-03-28',
+          startsAt: '2027-03-28T01:30:00+00:00',
+          startTimezone: 'Europe/London',
+        })
+        .expect(400);
 
       const eventOnly = await request(server)
         .post('/events')
@@ -220,9 +259,43 @@ describe.skipIf(!databaseUrl)(
       const created = await request(server)
         .post('/events')
         .set('Authorization', bearer(adminId))
-        .send(input)
+        .send({
+          ...input,
+          startsAt: '2027-01-02T10:00:00+01:00',
+          startTimezone: 'Europe/Paris',
+        })
         .expect(201);
       eventId = created.body.data.event.id;
+      expect(created.body.data.event.startsAt).toBe('2027-01-02T09:00:00.000Z');
+      expect(created.body.data.event.startTimezone).toBe('Europe/Paris');
+      await request(server)
+        .patch(`/events/${eventId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ date: '2027-01-03' })
+        .expect(400);
+      await request(server)
+        .patch(`/events/${eventId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ startsAt: null })
+        .expect(400);
+      const edited = await request(server)
+        .patch(`/events/${eventId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ location: 'Updated hall' })
+        .expect(200);
+      expect(edited.body.data).toMatchObject({
+        startsAt: '2027-01-02T09:00:00.000Z',
+        startTimezone: 'Europe/Paris',
+      });
+      const cleared = await request(server)
+        .patch(`/events/${eventId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ startsAt: null, startTimezone: null })
+        .expect(200);
+      expect(cleared.body.data).toMatchObject({
+        startsAt: null,
+        startTimezone: null,
+      });
       const draft = created.body.data.announcement;
       announcementId = draft.id;
       expect(draft).toMatchObject({

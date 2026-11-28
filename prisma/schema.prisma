@@ -176,6 +176,8 @@ model Event {
   description     String?
   date            String
   times           String
+  startsAt        DateTime?
+  startTimezone   String?
   location        String?
   imageUrl        String?
   imageAlt        String?

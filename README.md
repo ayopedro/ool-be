@@ -306,7 +306,12 @@ timezone; event `times` is display text.
 
 Administrators with `events:write` can `POST /events` with `title`, `date`,
 `times`, and optional `description`, `location`, `imageUrl`, `imageAlt`,
-`calendarUrl`, and `registrationUrl`. `PATCH /events/:id` updates these fields.
+`calendarUrl`, `registrationUrl`, `startsAt`, and `startTimezone`. `startsAt`
+is an ISO 8601 date-time with an explicit `Z` or numeric offset matching the
+IANA `startTimezone`; it is stored and returned as UTC. The local start date
+must match the event date. Both fields must be set or cleared together and may
+be null, in which case timed reminders cannot be scheduled.
+`PATCH /events/:id` updates these fields.
 Set `createAnnouncement: true` on creation to atomically create an editable
 draft, prefilled from the event's title, description, date and location. This
 also requires `announcements:write`. Creation returns
