@@ -47,7 +47,7 @@ at startup and connects when the first query is made.
 Run `npm run db:migrate` to create and apply migrations during development, or
 `npm run db:migrate:deploy` to apply committed migrations. Run
 `npm run db:seed` to idempotently create the `member` and `admin` roles, the
-department scopes listed below, `manuals:manage`, and `newsletter:send`. The seed
+department scopes listed below, `manuals:manage`, `newsletter:send`, and `testimonies:moderate`. The seed
 creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
@@ -486,6 +486,29 @@ password or Google sign-ins, not refreshes. Groups are not part of this API.
 `@ApiResponseMetadata({ message: 'Created' })` sets the success envelope's
 message on a controller or route. Route metadata takes precedence, and the
 default message remains `Success`. This does not change Swagger documentation.
+
+## Testimonies
+
+Authenticated users with a member profile can submit a testimony using
+`POST /testimonies` with `{ "content": "text", "anonymous": true }`.
+`content` must contain a non-whitespace character and be at most 5000
+characters; `anonymous` is required. The 201 response data contains `id`,
+`content`, `anonymous`, `status` (`PENDING`), and `createdAt`. A missing
+member profile returns 404.
+
+`GET /testimonies` is public and returns only approved items, each with `id`,
+`content`, `authorName`, and `createdAt`. `authorName` is null for anonymous
+testimonies; public responses never include an author ID or other author details.
+Submitted text itself is public after approval, so members should not include
+identifying information in it if they wish to remain anonymous.
+
+Administrators with `testimonies:moderate` can `GET /testimonies/pending` and
+`POST /testimonies/:id/approve` or `POST /testimonies/:id/reject`. Moderation
+items contain `id`, `content`, `anonymous`, `status`, `createdAt`, and
+`author: { id, firstName, lastName }`, even when public attribution is
+anonymous. Only pending items can be reviewed; an unknown ID returns 404 and
+an already-reviewed item returns 409. The seed creates the moderation scope
+but does not grant it.
 
 ## Events and announcements
 

@@ -1,0 +1,253 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
+import { sign } from 'jsonwebtoken';
+import request from 'supertest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { AuthGuard } from '../auth/auth.guard';
+import { ScopesGuard } from '../auth/scopes.guard';
+import type { AuthTokenStore } from '../auth/auth-token.store';
+import type { AppConfig } from '../config/configuration';
+import type { PrismaService } from '../database/prisma.service';
+import { TestimoniesController } from './testimonies.controller';
+import { SubmitTestimonyDto } from './testimonies.dto';
+import { TestimoniesService } from './testimonies.service';
+
+Reflect.defineMetadata(
+  'design:paramtypes',
+  [Object, SubmitTestimonyDto],
+  TestimoniesController.prototype,
+  'submit',
+);
+
+describe('testimony HTTP authorization and validation', () => {
+  let app: INestApplication;
+  const service = {
+    submit: vi.fn().mockResolvedValue({ id: 'submitted' }),
+    publicList: vi.fn().mockResolvedValue([]),
+    pending: vi.fn().mockResolvedValue([]),
+    review: vi.fn().mockResolvedValue({}),
+  };
+  const users = {
+    member: {
+      role: { name: 'member', scopes: [{ name: 'testimonies:moderate' }] },
+    },
+    admin: {
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: { scopes: [{ name: 'testimonies:moderate' }] },
+    },
+    unscoped: {
+      role: { name: 'admin', scopes: [{ name: 'testimonies:moderate' }] },
+      permissionProfile: { scopes: [] },
+    },
+  };
+  const secret = 'test-secret';
+  const token = (id: string) =>
+    `Bearer ${sign({ sub: id, type: 'access', ver: 0 }, secret, { expiresIn: '5m' })}`;
+  const id = 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11';
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({
+      controllers: [TestimoniesController],
+      providers: [{ provide: TestimoniesService, useValue: service }],
+    }).compile();
+    app = module.createNestApplication();
+    const reflector = app.get(Reflector);
+    const prisma = {
+      user: {
+        findUnique: ({ where }: { where: { id: keyof typeof users } }) => {
+          const user = users[where.id];
+          return (
+            user && {
+              id: where.id,
+              email: 'user@example.test',
+              isActive: true,
+              emailVerified: true,
+              isSuspended: false,
+              tokenVersion: 0,
+              ...user,
+            }
+          );
+        },
+      },
+    } as unknown as PrismaService;
+    const config = new ConfigService<AppConfig, true>({
+      jwt: { accessSecret: secret },
+    });
+    app.useGlobalGuards(
+      new AuthGuard(
+        reflector,
+        new JwtService(),
+        config,
+        prisma,
+        {} as AuthTokenStore,
+      ),
+      new ScopesGuard(reflector),
+    );
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }),
+    );
+    await app.init();
+  });
+
+  afterAll(async () => app.close());
+  beforeEach(() => vi.clearAllMocks());
+
+  it('requires authentication and validates submission content and attribution', async () => {
+    const server = app.getHttpServer();
+    await request(server)
+      .post('/testimonies')
+      .send({ content: 'Story', anonymous: true })
+      .expect(401);
+    for (const body of [
+      { content: '  ', anonymous: true },
+      { content: 'x'.repeat(5001), anonymous: true },
+      { content: 'Story' },
+      { content: 'Story', anonymous: 'true' },
+      { content: 'Story', anonymous: true, status: 'APPROVED' },
+    ]) {
+      await request(server)
+        .post('/testimonies')
+        .set('Authorization', token('member'))
+        .send(body)
+        .expect(400);
+    }
+    await request(server)
+      .post('/testimonies')
+      .set('Authorization', token('member'))
+      .send({ content: 'Story', anonymous: true })
+      .expect(201);
+    expect(service.submit).toHaveBeenCalledWith('member', {
+      content: 'Story',
+      anonymous: true,
+    });
+  });
+
+  it('allows public listing but restricts both moderation routes to scoped admins', async () => {
+    const server = app.getHttpServer();
+    await request(server).get('/testimonies').expect(200);
+    for (const endpoint of [
+      '/testimonies/pending',
+      `/testimonies/${id}/approve`,
+      `/testimonies/${id}/reject`,
+    ]) {
+      const call = () =>
+        endpoint.endsWith('pending')
+          ? request(server).get(endpoint)
+          : request(server).post(endpoint);
+      await call().expect(401);
+      await call().set('Authorization', token('member')).expect(403);
+      await call().set('Authorization', token('unscoped')).expect(403);
+      await call()
+        .set('Authorization', token('admin'))
+        .expect(endpoint.endsWith('pending') ? 200 : 201);
+    }
+    await request(server)
+      .post('/testimonies/not-a-uuid/approve')
+      .set('Authorization', token('admin'))
+      .expect(400);
+    expect(service.review).toHaveBeenCalledWith(id, 'APPROVED');
+    expect(service.review).toHaveBeenCalledWith(id, 'REJECTED');
+  });
+});
+
+describe('testimony service', () => {
+  const member = { findUnique: vi.fn() };
+  const testimony = {
+    create: vi.fn(),
+    findMany: vi.fn(),
+    updateMany: vi.fn(),
+    findUnique: vi.fn(),
+    findUniqueOrThrow: vi.fn(),
+  };
+  const transaction = vi.fn((fn) => fn({ testimony }));
+  const service = new TestimoniesService({
+    member,
+    testimony,
+    $transaction: transaction,
+  } as unknown as PrismaService);
+
+  beforeEach(() => vi.resetAllMocks());
+
+  it('requires a member profile and always creates a pending submission', async () => {
+    member.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'member-id' });
+    await expect(
+      service.submit('user-id', { content: 'Story', anonymous: true }),
+    ).rejects.toMatchObject({ status: 404 });
+    testimony.create.mockResolvedValue({ id: 'story', status: 'PENDING' });
+    await service.submit('user-id', { content: 'Story', anonymous: true });
+    expect(testimony.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { authorId: 'member-id', content: 'Story', anonymous: true },
+        select: expect.not.objectContaining({ authorId: true, author: true }),
+      }),
+    );
+  });
+
+  it('queries only approved testimonies and never exposes anonymous identity', async () => {
+    const date = new Date();
+    testimony.findMany.mockResolvedValue([
+      {
+        id: '1',
+        content: 'A',
+        anonymous: true,
+        createdAt: date,
+        author: { firstName: 'Secret', lastName: 'Person' },
+      },
+      {
+        id: '2',
+        content: 'B',
+        anonymous: false,
+        createdAt: date,
+        author: { firstName: 'Jane', lastName: 'Doe' },
+      },
+    ]);
+    expect(await service.publicList()).toEqual([
+      { id: '1', content: 'A', authorName: null, createdAt: date },
+      { id: '2', content: 'B', authorName: 'Jane Doe', createdAt: date },
+    ]);
+    expect(testimony.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { status: 'APPROVED' } }),
+    );
+    await service.pending();
+    expect(testimony.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({ where: { status: 'PENDING' } }),
+    );
+  });
+
+  it('atomically decides only pending submissions and distinguishes missing from reviewed', async () => {
+    transaction.mockImplementation((fn) => fn({ testimony }));
+    testimony.updateMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValue({ count: 0 });
+    testimony.findUniqueOrThrow.mockResolvedValue({ status: 'APPROVED' });
+    await expect(service.review('id', 'APPROVED')).resolves.toEqual({
+      status: 'APPROVED',
+    });
+    expect(testimony.updateMany).toHaveBeenCalledWith({
+      where: { id: 'id', status: 'PENDING' },
+      data: { status: 'APPROVED' },
+    });
+    testimony.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'id' });
+    await expect(service.review('id', 'REJECTED')).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(service.review('id', 'REJECTED')).rejects.toMatchObject({
+      status: 409,
+    });
+  });
+});
