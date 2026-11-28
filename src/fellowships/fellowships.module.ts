@@ -6,8 +6,10 @@ import {
   SundaySchoolManualController,
 } from './manual.controller';
 import { ManualService } from './manual.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
+  imports: [NotificationsModule],
   controllers: [
     FellowshipsController,
     FellowshipManualController,

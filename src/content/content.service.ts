@@ -13,10 +13,15 @@ import {
   UpdateEventDto,
 } from './content.dto';
 import { validateEventStart } from './event-start';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class ContentService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+  ) {}
 
   events() {
     return this.prisma.event.findMany({
@@ -113,16 +118,25 @@ export class ContentService {
   }
 
   async publish(id: string) {
-    const result = await this.prisma.announcement.updateMany({
-      where: { id, status: 'DRAFT' },
-      data: { status: 'PUBLISHED' },
+    return this.prisma.$transaction(async (tx) => {
+      const result = await tx.announcement.updateMany({
+        where: { id, status: 'DRAFT' },
+        data: { status: 'PUBLISHED' },
+      });
+      if (!result.count) return this.draftUnavailable(id, tx);
+      const announcement = await tx.announcement.findUniqueOrThrow({
+        where: { id },
+      });
+      await this.notifications.announcementPublished(tx, announcement);
+      return announcement;
     });
-    if (!result.count) return this.draftUnavailable(id);
-    return this.prisma.announcement.findUniqueOrThrow({ where: { id } });
   }
 
-  private async draftUnavailable(id: string): Promise<never> {
-    const announcement = await this.prisma.announcement.findUnique({
+  private async draftUnavailable(
+    id: string,
+    db: Pick<PrismaService, 'announcement'> = this.prisma,
+  ): Promise<never> {
+    const announcement = await db.announcement.findUnique({
       where: { id },
     });
     if (!announcement) throw new NotFoundException('Announcement not found');

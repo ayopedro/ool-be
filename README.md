@@ -168,6 +168,36 @@ dependency regularly. No email addresses are sent to a checking service.
 Existing sessions remain valid and can be refreshed until they expire or are
 otherwise revoked; the restriction is enforced at the next sign-in.
 
+## In-app notifications
+
+Authenticated members receive notifications for published announcements, event
+reminders and new fellowship wall posts and replies. An event with an exact
+start is eligible from 24 hours before it starts; events without one have no
+reminder. The scheduler checks every minute and catches up while the event is
+still upcoming. A PostgreSQL transaction ensures each event is processed once
+across instances; changing the start after delivery does not send another
+reminder. Members are selected at delivery time, excluding muted types and
+inactive, suspended or unverified users.
+
+- `GET /notifications?cursor=&limit=` returns `{ items, nextCursor }`, newest
+  first, with a default limit of 20 and maximum of 50. Items contain `id`,
+  `type`, `title`, `body`, `createdAt`, nullable `readAt`, and `target`
+  (`{ kind, id, fellowshipId? }`). Target kinds are `ANNOUNCEMENT`, `EVENT`,
+  and `FELLOWSHIP_POST`.
+- `PATCH /notifications/:id/read` marks an owned notification read.
+- `GET /notifications/preferences` returns `{ mutedTypes,
+  mutedFellowshipIds }`. `PUT /notifications/preferences/types/:type` and
+  `PUT /notifications/preferences/fellowships/:fellowshipId` accept
+  `{ "muted": true }` or `{ "muted": false }` and return the updated
+  preferences. Types are `ANNOUNCEMENT`, `EVENT_REMINDER`, `FELLOWSHIP_POST`,
+  and `FELLOWSHIP_REPLY`.
+
+Fellowship notifications go only to approved members other than the author;
+per-fellowship mutes require membership. Mutes prevent future deliveries but do
+not remove existing notifications. Fellowship notifications are no longer
+visible if membership is revoked. `GET /fellowships/mine` lists the current
+member's fellowship options.
+
 ## House fellowships
 
 House fellowships are separate from groups and departments. Any signed-in user
