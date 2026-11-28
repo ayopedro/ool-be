@@ -57,6 +57,7 @@ export class AuthService implements OnModuleInit {
         emailVerified: true,
         isSuspended: true,
         tokenVersion: true,
+        isSuperAdmin: true,
         passwordHash: true,
         role: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfile: { select: { scopes: { select: { name: true } } } },
@@ -107,6 +108,7 @@ export class AuthService implements OnModuleInit {
       emailVerified: true,
       isSuspended: true,
       tokenVersion: true,
+      isSuperAdmin: true,
       role: { select: { name: true, scopes: { select: { name: true } } } },
       permissionProfile: { select: { scopes: { select: { name: true } } } },
       member: { select: { firstName: true, lastName: true } },
@@ -211,7 +213,16 @@ export class AuthService implements OnModuleInit {
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
-      user: presentUser(user),
+      user: presentUser(
+        user.isSuperAdmin
+          ? {
+              ...user,
+              availableScopes: await this.prisma.scope.findMany({
+                select: { name: true },
+              }),
+            }
+          : user,
+      ),
     };
   }
 

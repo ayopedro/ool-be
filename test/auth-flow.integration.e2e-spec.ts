@@ -561,6 +561,88 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       ).toBe(false);
     });
 
+    it('returns the same super-admin counselling capabilities from password, Google and me', async () => {
+      const previousAdmin = await prisma.role.findUnique({
+        where: { name: 'admin' },
+      });
+      const previousScope = await prisma.scope.findUnique({
+        where: { name: 'counselling:read' },
+      });
+      const admin = await prisma.role.upsert({
+        where: { name: 'admin' },
+        create: { name: 'admin' },
+        update: {},
+      });
+      const counselling = await prisma.scope.upsert({
+        where: { name: 'counselling:read' },
+        create: { name: 'counselling:read' },
+        update: {},
+      });
+      const profile = await prisma.permissionProfile.create({
+        data: { name: `counselling-${randomUUID()}` },
+      });
+      const originalRole = await prisma.role.findUniqueOrThrow({
+        where: { name: roleName },
+      });
+      try {
+        await prisma.user.update({
+          where: { id: userId },
+          data: {
+            roleId: admin.id,
+            isSuperAdmin: true,
+            googleSubject: `google-${userId}`,
+            permissionProfileId: profile.id,
+          },
+        });
+        verifyGoogle.mockResolvedValue({
+          getPayload: () => ({
+            sub: `google-${userId}`,
+            email,
+            email_verified: true,
+          }),
+        });
+        for (const authorized of [false, true]) {
+          await prisma.permissionProfile.update({
+            where: { id: profile.id },
+            data: {
+              scopes: { set: authorized ? [{ id: counselling.id }] : [] },
+            },
+          });
+          const login = await request(app.getHttpServer())
+            .post('/auth/login')
+            .send({ email, password })
+            .expect(200);
+          const google = await request(app.getHttpServer())
+            .post('/auth/google')
+            .send({ idToken: 'token' })
+            .expect(200);
+          const me = await request(app.getHttpServer())
+            .get('/auth/me')
+            .set('Authorization', `Bearer ${login.body.data.accessToken}`)
+            .expect(200);
+          expect(login.body.data.user).toEqual(google.body.data.user);
+          expect(login.body.data.user).toEqual(me.body.data);
+          expect(login.body.data.user.isSuperAdmin).toBe(true);
+          expect(login.body.data.user.scopes).toContain('counselling:read');
+        }
+      } finally {
+        await prisma.user.update({
+          where: { id: userId },
+          data: {
+            roleId: originalRole.id,
+            isSuperAdmin: false,
+            permissionProfileId: null,
+            googleSubject: null,
+          },
+        });
+        await prisma.permissionProfile.delete({ where: { id: profile.id } });
+        if (!previousScope)
+          await prisma.scope.delete({ where: { id: counselling.id } });
+        if (!previousAdmin)
+          await prisma.role.delete({ where: { id: admin.id } });
+      }
+    });
+
     it('rejects invalid and unverified Google credentials', async () => {
       verifyGoogle.mockRejectedValueOnce(new Error('Invalid token'));
       await request(app.getHttpServer())
@@ -613,6 +695,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         id: expect.any(String),
         email,
         role: roleName,
+        isSuperAdmin: false,
         scopes: [scopeName],
         profile: null,
       });

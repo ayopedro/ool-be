@@ -11,10 +11,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import {
-  effectiveScopes,
-  type RequestWithUser,
-} from '../auth/authenticated-request';
+import { hasScope, type RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
@@ -73,10 +70,7 @@ export class ContentController {
   @Scopes('events:write')
   createEvent(@Req() req: RequestWithUser, @Body() dto: CreateEventRequestDto) {
     requireAdmin(req);
-    if (
-      dto.createAnnouncement &&
-      !effectiveScopes(req.user).some((s) => s.name === 'announcements:write')
-    ) {
+    if (dto.createAnnouncement && !hasScope(req.user, 'announcements:write')) {
       throw new ForbiddenException();
     }
     return this.content.createEvent(dto);

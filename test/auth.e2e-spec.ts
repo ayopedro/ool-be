@@ -12,6 +12,8 @@ import { PrismaService } from '../src/database/prisma.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { AuthTokenStore } from '../src/auth/auth-token.store';
 import { AuthController } from '../src/auth/auth.controller';
+import { AccessController } from '../src/access/access.controller';
+import { AssignRoleDto } from '../src/access/access.dto';
 import {
   ChangePasswordDto,
   CompletePasswordDto,
@@ -31,6 +33,12 @@ for (const [method, types] of Object.entries({
     method,
   );
 }
+Reflect.defineMetadata(
+  'design:paramtypes',
+  [Object, String, AssignRoleDto],
+  AccessController.prototype,
+  'assign',
+);
 
 const accessSecret = 'test-access-secret';
 const refreshSecret = 'test-refresh-secret';
@@ -145,6 +153,7 @@ describe('authentication and scopes (e2e)', () => {
         refreshSession: { findFirst: findSession },
         auditEvent: { findMany: findAuditEvents },
         permissionProfile: { findMany: findProfiles },
+        scope: { findMany: vi.fn().mockResolvedValue([]) },
         $transaction: transaction,
       })
       .overrideProvider(AuthEmailProcessor)
@@ -173,6 +182,30 @@ describe('authentication and scopes (e2e)', () => {
       .get('/auth-public/private')
       .set('Authorization', `Bearer ${token()}`)
       .expect(200);
+  });
+
+  it('grants future scoped routes to the super admin without accepting escalation input', async () => {
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      isSuperAdmin: true,
+    });
+    const bearer = `Bearer ${token()}`;
+    await request(app.getHttpServer())
+      .get('/auth-test/controller-scope')
+      .set('Authorization', bearer)
+      .expect(200);
+    for (const body of [
+      { role: 'super_admin' },
+      { role: 'member', isSuperAdmin: true },
+    ]) {
+      await request(app.getHttpServer())
+        .patch('/access/users/0473eec5-241e-47cf-b924-c7b61492782a/role')
+        .set('Authorization', bearer)
+        .send(body)
+        .expect(400);
+    }
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('uses admin profile scopes instead of shared role scopes and requires admin for access management', async () => {

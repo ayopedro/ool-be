@@ -12,6 +12,7 @@ import { IS_PUBLIC_KEY } from '../common/decorators/is-public.decorator';
 import { SCOPES_KEY } from '../common/decorators/scopes.decorator';
 import {
   effectiveScopes,
+  hasScope,
   type AuthenticatedRequest,
 } from './authenticated-request';
 
@@ -42,7 +43,12 @@ export class ScopesGuard implements CanActivate {
         action: 'access',
         subject: 'Scope',
         conditions: {
-          name: { $in: effectiveScopes(user).map((scope) => scope.name) },
+          name: {
+            $in: [
+              ...effectiveScopes(user).map((scope) => scope.name),
+              ...scopes.filter((scope) => hasScope(user, scope)),
+            ],
+          },
         },
       },
     ]);

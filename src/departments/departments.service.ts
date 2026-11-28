@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  effectiveScopes,
+  hasScope,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
@@ -52,9 +52,7 @@ export class DepartmentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private canViewAll(user: AuthenticatedUser) {
-    return effectiveScopes(user).some(
-      (scope) => scope.name === 'departments:view',
-    );
+    return hasScope(user, 'departments:view');
   }
 
   async list(user: AuthenticatedUser, archived: boolean) {
