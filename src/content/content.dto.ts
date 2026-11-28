@@ -1,0 +1,101 @@
+import { PartialType } from '@nestjs/swagger';
+import {
+  IsBoolean,
+  IsDateString,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Matches,
+  MaxLength,
+} from 'class-validator';
+
+export class CreateEventDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(200)
+  title: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(5000)
+  description?: string | null;
+
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date: string;
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(200)
+  times: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  location?: string | null;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  imageUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageAlt?: string | null;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  calendarUrl?: string | null;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  registrationUrl?: string | null;
+}
+
+export class CreateEventRequestDto extends CreateEventDto {
+  @IsOptional()
+  @IsBoolean()
+  createAnnouncement?: boolean;
+}
+
+export class UpdateEventDto extends PartialType(CreateEventDto, {
+  skipNullProperties: false,
+}) {}
+
+export class CreateAnnouncementDto {
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(200)
+  title: string;
+
+  @IsString()
+  @MaxLength(5000)
+  body: string;
+
+  @IsOptional()
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  location?: string | null;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  imageUrl?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  imageAlt?: string | null;
+}
+
+export class UpdateAnnouncementDto extends PartialType(CreateAnnouncementDto, {
+  skipNullProperties: false,
+}) {}

@@ -297,6 +297,42 @@ password or Google sign-ins, not refreshes. Groups are not part of this API.
 message on a controller or route. Route metadata takes precedence, and the
 default message remains `Success`. This does not change Swagger documentation.
 
+## Events and announcements
+
+`GET /events`, `GET /events/:id`, and `GET /announcements` are public and
+return events or published announcements. Lists return arrays in the usual
+`data` response envelope. Dates are calendar dates (`YYYY-MM-DD`), without a
+timezone; event `times` is display text.
+
+Administrators with `events:write` can `POST /events` with `title`, `date`,
+`times`, and optional `description`, `location`, `imageUrl`, `imageAlt`,
+`calendarUrl`, and `registrationUrl`. `PATCH /events/:id` updates these fields.
+Set `createAnnouncement: true` on creation to atomically create an editable
+draft, prefilled from the event's title, description, date and location. This
+also requires `announcements:write`. Creation returns
+`data: { event, announcement }`, with `announcement: null` if not requested.
+The event image is not copied into the draft.
+
+Administrators with `announcements:write` can `GET /announcements/drafts`,
+`POST /announcements`, `PATCH /announcements/:id`, and
+`POST /announcements/:id/publish`. Creation requires `title` and `body`, and
+accepts optional `date`, `location`, `imageUrl`, and `imageAlt`; optional
+fields may be cleared with null. Drafts are not included in the public list.
+Only drafts can be edited or published. The seed creates the two write scopes
+but does not grant them; grant them to authorized administrator profiles.
+
+`POST /uploads/images` accepts multipart field `file` from administrators
+holding either write scope, and returns `data: { url }`. It accepts JPEG, PNG,
+and WebP files up to 5 MiB and re-encodes them without metadata. This service
+does not upload arbitrary files. Configure `IMAGE_STORAGE_PROVIDER` to `s3`,
+`r2`, or `cloudinary` and the corresponding settings in `.env.example`.
+For S3, supply bucket, region, access key, secret key and an HTTPS public base
+URL. For R2, supply bucket, HTTPS endpoint, access key, secret key and HTTPS
+public base URL. For Cloudinary, supply cloud name, API key and API secret.
+The bucket/CDN must already be configured for public reads; no resources are
+provisioned. Uploaded image URLs are publicly accessible immediately, including
+images attached to drafts. Without configuration, uploads return 503.
+
 ## Document uploads
 
 Use `new DocumentUploadInterceptor().createInterceptor(fieldName, mimeTypes,
