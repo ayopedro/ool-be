@@ -22,6 +22,8 @@ async function seed() {
     'departments:archive',
     'departments:manage-members',
     'manuals:manage',
+    'events:write',
+    'announcements:write',
   ]) {
     await prisma.scope.upsert({
       where: { name },
