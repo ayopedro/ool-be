@@ -118,6 +118,16 @@ the same accepted response for eligible and ineligible accounts. Existing
 accounts, including bootstrapped admins, must verify their email before login.
 Redis must be available to queue and deliver authentication emails.
 
+## Audit
+
+Successful password and Google logins, logouts, password changes and password
+resets are recorded in PostgreSQL with an action, timestamp and user ID only.
+Request bodies, credentials, tokens and email addresses are not recorded.
+Audit write failures are logged and do not block the action; records are retained
+until manually deleted. `GET /audit` requires the `audit:read` scope and accepts
+`limit` (1–100, default 50) and `offset` (default 0). The seed does not grant
+this scope; grant it explicitly to authorized roles.
+
 Redis entries expire automatically. Losing or evicting Redis data invalidates
 refresh sessions and pending codes and tokens; users must sign in or request a
 new code. The migration to Redis removes existing database-backed sessions and

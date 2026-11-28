@@ -15,6 +15,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { presentUser, type AuthenticatedUser } from './authenticated-request';
 import { AuthTokenStore } from './auth-token.store';
+import { AuditService } from '../audit/audit.service';
 import type { LoginDto } from './login.dto';
 import {
   ACCESS_TTL_SECONDS,
@@ -33,6 +34,7 @@ export class AuthService implements OnModuleInit {
     private readonly config: ConfigService<AppConfig, true>,
     private readonly google: OAuth2Client,
     private readonly tokens: AuthTokenStore,
+    private readonly audit: AuditService,
   ) {}
 
   async onModuleInit() {
@@ -156,6 +158,7 @@ export class AuthService implements OnModuleInit {
       sessionId,
       AppUtilities.hashRefreshToken(tokens.refreshToken),
     );
+    await this.audit.record('login', user.id);
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -186,6 +189,7 @@ export class AuthService implements OnModuleInit {
   async logout(userId: string, sessionId: string, tokenHash: string) {
     if (!(await this.tokens.deleteSession(userId, sessionId, tokenHash)))
       throw new UnauthorizedException();
+    await this.audit.record('logout', userId);
   }
 
   private async createTokens(
