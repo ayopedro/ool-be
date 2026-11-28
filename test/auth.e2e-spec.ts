@@ -14,6 +14,8 @@ import { AuthTokenStore } from '../src/auth/auth-token.store';
 import { AuthController } from '../src/auth/auth.controller';
 import { AccessController } from '../src/access/access.controller';
 import { AssignRoleDto } from '../src/access/access.dto';
+import { AuthEmailSettingsController } from '../src/messaging/auth-email-settings.controller';
+import { AuthEmailSettingsDto } from '../src/messaging/auth-email-settings.dto';
 import {
   ChangePasswordDto,
   CompletePasswordDto,
@@ -31,6 +33,12 @@ for (const [method, types] of Object.entries({
     types,
     AuthController.prototype,
     method,
+  );
+  Reflect.defineMetadata(
+    'design:paramtypes',
+    [AuthEmailSettingsDto],
+    AuthEmailSettingsController.prototype,
+    'save',
   );
 }
 Reflect.defineMetadata(
@@ -122,6 +130,8 @@ describe('authentication and scopes (e2e)', () => {
   const findAuditEvents = vi.fn();
   const findProfiles = vi.fn();
   const transaction = vi.fn();
+  const settingsFind = vi.fn();
+  const settingsUpsert = vi.fn();
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -133,6 +143,15 @@ describe('authentication and scopes (e2e)', () => {
     vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
     vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
     vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
+    vi.stubEnv(
+      'SMTP_SETTINGS_ENCRYPTION_KEY',
+      Buffer.alloc(32, 1).toString('base64'),
+    );
+    settingsFind.mockReset().mockResolvedValue(null);
+    settingsUpsert.mockReset().mockImplementation(async ({ create }) => {
+      settingsFind.mockResolvedValue(create);
+      return create;
+    });
     findUnique.mockReset().mockResolvedValue(activeUser);
     findSession.mockReset().mockResolvedValue({ id: 'session-1' });
     findAuditEvents.mockReset().mockResolvedValue([]);
@@ -154,6 +173,7 @@ describe('authentication and scopes (e2e)', () => {
         auditEvent: { findMany: findAuditEvents },
         permissionProfile: { findMany: findProfiles },
         scope: { findMany: vi.fn().mockResolvedValue([]) },
+        authEmailSettings: { findUnique: settingsFind, upsert: settingsUpsert },
         $transaction: transaction,
       })
       .overrideProvider(AuthEmailProcessor)
@@ -163,6 +183,79 @@ describe('authentication and scopes (e2e)', () => {
       .compile();
     app = module.createNestApplication();
     await app.init();
+  });
+
+  it('restricts email settings to explicitly authorized admins and never returns passwords', async () => {
+    const bearer = `Bearer ${token()}`;
+    const url = '/settings/auth-email';
+    await request(app.getHttpServer()).get(url).expect(401);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'member', scopes: [{ name: 'email-settings:manage' }] },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: { scopes: [] },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: { scopes: [{ name: 'email-settings:manage' }] },
+    });
+    const dto = {
+      from: 'admin@example.test',
+      host: 'smtp.example.test',
+      port: 587,
+      secure: false,
+      username: 'admin',
+      password: 'a-secret',
+    };
+    await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send({ ...dto, port: 0 })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send({ ...dto, from: 'Admin <admin@example.test>' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send({ ...dto, password: null })
+      .expect(400);
+    const response = await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send(dto)
+      .expect(200);
+    expect(response.body.data).toEqual({
+      source: 'saved',
+      from: dto.from,
+      host: dto.host,
+      port: dto.port,
+      secure: dto.secure,
+      username: dto.username,
+      passwordConfigured: true,
+    });
+    expect(JSON.stringify(response.body)).not.toContain(dto.password);
+    expect(JSON.stringify(settingsUpsert.mock.calls)).not.toContain(
+      dto.password,
+    );
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(200);
   });
 
   afterEach(async () => {

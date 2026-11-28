@@ -73,7 +73,10 @@ describe.skipIf(!databaseUrl)(
     let profileId: string | undefined;
     const campaignIds: string[] = [];
     const queue = { add: vi.fn().mockResolvedValue(undefined) };
-    const messaging = { send: vi.fn().mockResolvedValue(undefined) };
+    const messaging = {
+      send: vi.fn().mockResolvedValue(undefined),
+      prepare: vi.fn(async () => messaging.send),
+    };
     const email = `newsletter-${randomUUID()}@example.test`;
     const bearer = (id: string) =>
       `Bearer ${sign({ sub: id, type: 'access', ver: 0 }, secret, { expiresIn: '5m' })}`;

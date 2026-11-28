@@ -48,7 +48,8 @@ at startup and connects when the first query is made.
 Run `pnpm run db:migrate` to create and apply migrations during development, or
 `pnpm run db:migrate:deploy` to apply committed migrations. Run
 `pnpm run db:seed` to idempotently create the `member` and `admin` roles, the
-department scopes listed below, `manuals:manage`, `newsletter:send`, and `testimonies:moderate`. The seed
+department scopes listed below, `manuals:manage`, `newsletter:send`,
+`email-settings:manage`, and `testimonies:moderate`. The seed
 creates no users or role grants.
 Users have one role and may have a member profile with first and last names.
 Account verification codes, password recovery tokens and refresh sessions are
@@ -220,15 +221,55 @@ Token issuance and refresh-token sessions use the following endpoints.
 
 Set `AUTH_CODE_SECRET` to a separate, strong random secret. Set `APP_ENV` to
 `local`, `staging`, or `production`; it is required in every deployment.
-Local and staging require `MESSAGE_PROVIDER=mailtrap`, `MESSAGE_FROM`,
-`MAILTRAP_API_TOKEN`, and the numeric `MAILTRAP_SANDBOX_ID` from the Mailtrap
-Email Sandbox. Messages go to the sandbox, not real recipients; ensure sandbox
-forwarding is disabled to prevent real delivery. Use separate sandboxes for
-local and staging if isolation is needed.
+Authentication emails use SMTP. Configure the initial fallback with
+`MESSAGE_FROM` and all of `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
+`SMTP_USERNAME`, and `SMTP_PASSWORD`, or use the Mailtrap SMTP settings below
+when `MESSAGE_PROVIDER=mailtrap`.
+Use `SMTP_SECURE=true` for implicit TLS (typically port 465), or `false` for
+mandatory STARTTLS; plaintext delivery is not allowed. The SMTP credentials
+can be from Mailtrap Sandbox (its SMTP host, port, username and password;
+no sandbox ID needed), SendGrid (`smtp.sendgrid.net`, username `apikey` and
+an API key as password), or Resend (`smtp.resend.com`, username `resend` and
+an API key as password). Use a verified `from` address where required.
+See your provider for current connection details and permitted ports.
+
+Administrators can configure authentication SMTP using `GET /settings/auth-email`
+and `PUT /settings/auth-email`, requiring the admin role and `email-settings:manage`
+scope. The seed creates but does not grant this scope. The GET response's `data`
+contains `source` (`saved`, `environment`, or `none`), `from`, `host`, `port`,
+`secure`, `username`, and `passwordConfigured`; values are null when no settings
+exist. PUT accepts those fields except `source` and `passwordConfigured`, plus
+`password`; the password is required for the first save, and omitted to retain
+the saved password on later updates. `from` must be a plain email address.
+The SMTP username and password are encrypted at rest; passwords are never
+returned. Saved settings immediately override environment
+SMTP settings on every instance; errors never cause fallback to environment
+credentials. Set `SMTP_SETTINGS_ENCRYPTION_KEY` to a stable, secret,
+base64-encoded random 32-byte key on every instance before saving settings.
+For example, generate it with `openssl rand -base64 32`. Back up the key
+securely: losing or changing it makes saved passwords unreadable, and an admin
+must enter a replacement password. Apply the migration and run the seed before
+using these endpoints. Provision a verified admin who can sign in to configure
+SMTP; if verification is needed first, configure the environment fallback.
+If neither source is configured, authentication email delivery fails explicitly.
+
+Other mail, including newsletter confirmations and campaigns, uses the selected
+provider. Local and staging require `MESSAGE_PROVIDER=mailtrap` and
+`MAILTRAP_HOST`, `MAILTRAP_PORT`, `MAILTRAP_SECURE`, `MAILTRAP_USERNAME`, and
+`MAILTRAP_PASSWORD` from the Mailtrap Sandbox SMTP integration. Use
+`MAILTRAP_SECURE=true` for implicit TLS or `false` for mandatory STARTTLS. No
+Mailtrap API token or sandbox ID is needed. Mailtrap Sandbox messages do not
+reach real recipients unless forwarding is enabled. These settings are also the
+authentication fallback when no `SMTP_*` override or admin settings exist;
+admin settings affect authentication emails only.
 
 Production requires `MESSAGE_PROVIDER=sendgrid` or `resend`, `MESSAGE_FROM`
-as a verified sender, and the corresponding `SENDGRID_API_KEY` or
-`RESEND_API_KEY`. Existing production deployments must set `APP_ENV=production`
+as a verified sender, and `SENDGRID_API_KEY` or `RESEND_API_KEY` for non-auth
+mail; authentication SMTP still needs `SMTP_*` or saved admin settings.
+Mailtrap SMTP is verified before a newsletter delivery is claimed: a connection,
+TLS, authentication, or missing-configuration failure leaves it pending.
+Failures after SMTP submission starts are conservatively marked unknown to avoid
+duplicate sends. Existing production deployments must set `APP_ENV=production`
 before upgrading. Invalid environment/provider combinations fail at startup.
 Codes expire after ten minutes, have five attempts, and can be requested once
 per minute per account and purpose. Signup and code-request endpoints return

@@ -50,7 +50,8 @@ describe('configuration', () => {
       'SANITY_PROJECT_ID',
       'SANITY_DATASET',
       'SANITY_READ_TOKEN',
-    ]) vi.stubEnv(name, undefined);
+    ])
+      vi.stubEnv(name, undefined);
 
     expect(configuration()).toEqual({
       app: { port: 3000, environment: 'production' },
@@ -75,6 +76,14 @@ describe('configuration', () => {
         provider: 'sendgrid',
         from: 'sender@example.test',
         apiKey: 'test-provider-key',
+        encryptionKey: '',
+        smtp: {
+          host: 'smtp.example.test',
+          port: 587,
+          secure: false,
+          user: 'test-user',
+          password: 'test-password',
+        },
       },
     });
   });
@@ -111,28 +120,69 @@ describe('configuration', () => {
   );
 
   it.each(['local', 'staging'])(
-    'requires Mailtrap credentials and sandbox in %s',
+    'allows SMTP-only Mailtrap configuration in %s',
     (appEnv) => {
       vi.stubEnv('APP_ENV', appEnv);
       vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
       vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
-      vi.stubEnv('MAILTRAP_API_TOKEN', 'sandbox-token');
-      vi.stubEnv('MAILTRAP_SANDBOX_ID', '12345');
-      expect(configuration().messaging).toEqual({
+      vi.stubEnv('MAILTRAP_HOST', 'sandbox.smtp.mailtrap.io');
+      vi.stubEnv('MAILTRAP_PORT', '2525');
+      vi.stubEnv('MAILTRAP_SECURE', 'false');
+      vi.stubEnv('MAILTRAP_USERNAME', 'sandbox-user');
+      vi.stubEnv('MAILTRAP_PASSWORD', 'sandbox-password');
+      expect(configuration().messaging).toMatchObject({
         provider: 'mailtrap',
         from: 'sender@example.test',
-        apiKey: 'sandbox-token',
-        sandboxId: '12345',
+        mailtrapSmtp: {
+          host: 'sandbox.smtp.mailtrap.io',
+          port: 2525,
+          secure: false,
+          user: 'sandbox-user',
+          password: 'sandbox-password',
+        },
       });
-      vi.stubEnv('MAILTRAP_API_TOKEN', '');
-      expect(configuration).toThrow('MAILTRAP_API_TOKEN');
-      vi.stubEnv('MAILTRAP_API_TOKEN', 'sandbox-token');
-      vi.stubEnv('MAILTRAP_SANDBOX_ID', undefined);
-      expect(configuration).toThrow('MAILTRAP_SANDBOX_ID');
-      vi.stubEnv('MAILTRAP_SANDBOX_ID', '../send');
-      expect(configuration).toThrow('MAILTRAP_SANDBOX_ID must be numeric');
+      vi.stubEnv('MAILTRAP_PORT', '0');
+      expect(configuration).toThrow('MAILTRAP_PORT');
     },
   );
+
+  it('uses Mailtrap SMTP as the auth fallback when generic SMTP is absent', () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
+    vi.stubEnv('APP_ENV', 'local');
+    vi.stubEnv('MESSAGE_PROVIDER', 'mailtrap');
+    for (const name of [
+      'SMTP_HOST',
+      'SMTP_PORT',
+      'SMTP_SECURE',
+      'SMTP_USERNAME',
+      'SMTP_PASSWORD',
+    ]) {
+      vi.stubEnv(name, undefined);
+    }
+    vi.stubEnv('MAILTRAP_HOST', 'sandbox.smtp.mailtrap.io');
+    vi.stubEnv('MAILTRAP_PORT', '2525');
+    vi.stubEnv('MAILTRAP_SECURE', 'false');
+    vi.stubEnv('MAILTRAP_USERNAME', 'sandbox-user');
+    vi.stubEnv('MAILTRAP_PASSWORD', 'sandbox-password');
+    const messaging = configuration().messaging;
+    expect(messaging.provider).toBe('mailtrap');
+    if (messaging.provider !== 'mailtrap') throw new Error('Expected Mailtrap');
+    expect(messaging.smtp).toEqual(messaging.mailtrapSmtp);
+  });
+
+  it.each([
+    ['SMTP_HOST', 'https://smtp.example.test'],
+    ['SMTP_HOST', ''],
+    ['SMTP_PORT', '0'],
+    ['SMTP_PORT', '65536'],
+    ['SMTP_PORT', '587.5'],
+    ['SMTP_SECURE', 'yes'],
+    ['SMTP_USERNAME', ''],
+    ['SMTP_PASSWORD', ''],
+  ])('rejects invalid %s', (name, value) => {
+    vi.stubEnv(name, value);
+    expect(configuration).toThrow(name);
+  });
 
   it.each([
     ['local', 'sendgrid'],
