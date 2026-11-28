@@ -353,10 +353,46 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .set('Authorization', auth(memberToken))
         .send({ ageBand: 'AGE_55_PLUS' })
         .expect(400);
+      await prisma.member.update({
+        where: { id: memberId },
+        data: { phone: '123' },
+      });
+      const legacy = await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ ageVisible: true })
+        .expect(200);
+      expect(legacy.body.data.phone).toBe('123');
+      for (const [path, token] of [
+        ['/members/me', memberToken],
+        [`/members/admin/${memberId}`, adminToken],
+      ]) {
+        const invalid = await request(server)
+          .patch(path)
+          .set('Authorization', auth(token))
+          .send({ phone: '123' })
+          .expect(400);
+        expect(invalid.body.error).toMatchObject({
+          message: 'Validation failed',
+          errors: { phone: ['phone must be a valid phone number'] },
+        });
+      }
+      const international = await request(server)
+        .patch(`/members/admin/${memberId}`)
+        .set('Authorization', auth(adminToken))
+        .send({ phone: '+1 (202) 555-0123' })
+        .expect(200);
+      expect(international.body.data.phone).toBe('+12025550123');
+      const clearedPhone = await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ phone: null })
+        .expect(200);
+      expect(clearedPhone.body.data.phone).toBeNull();
       await request(server)
         .patch('/members/me')
         .set('Authorization', auth(memberToken))
-        .send({ ageVisible: true, phone: '123' })
+        .send({ ageVisible: true, phone: '07911 123456' })
         .expect(200);
       const adminList = await request(server)
         .get(`/members/admin?status=ACTIVE&search=${firstName}%20Example`)
@@ -367,7 +403,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         ageBand: 'AGE_25_34',
         status: 'ACTIVE',
         lastLogin: null,
-        phone: '123',
+        phone: '+447911123456',
       });
       expect(adminList.body.data.data[0]).not.toHaveProperty('dateOfBirth');
       const visibleSummary = await request(server)

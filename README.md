@@ -146,6 +146,13 @@ The server listens on port 3000 unless `PORT` is set. Once it is running:
 
 Access and refresh tokens use separate bearer schemes in Swagger.
 
+Member profile phone numbers can be updated via `PATCH /members/me` or
+`PATCH /members/admin/:id`. Submit a valid international number or a UK
+national number (maximum 40 characters); extensions are not supported. New
+values are stored and returned in E.164 format. Omit `phone` to leave it
+unchanged or send `null` to clear it; blank or invalid values return a 400
+validation error. Existing stored values are not changed until updated.
+
 ## Testing
 
 ```sh

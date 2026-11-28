@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
@@ -11,9 +11,11 @@ import {
   Matches,
   Min,
   MinLength,
+  ValidateBy,
   ValidateIf,
 } from 'class-validator';
 import { MemberGender } from '../generated/prisma/enums';
+import { normalizePhoneNumber } from './phone-number';
 
 export enum MemberStatus {
   ACTIVE = 'ACTIVE',
@@ -67,9 +69,23 @@ export class UpdateMemberDto {
   @MaxLength(100)
   lastName?: string;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Valid international or UK national number, stored in E.164 format. Null clears it.',
+    maxLength: 40,
+  })
+  @Transform(
+    ({ value }: { value: unknown }) => normalizePhoneNumber(value) ?? value,
+  )
   @IsOptional()
-  @IsString()
-  @MaxLength(40)
+  @ValidateBy({
+    name: 'isPhoneNumber',
+    validator: {
+      validate: (value: unknown) => normalizePhoneNumber(value) !== undefined,
+      defaultMessage: () => 'phone must be a valid phone number',
+    },
+  })
   phone?: string | null;
 
   @ValidateIf((_, value) => value !== undefined)
