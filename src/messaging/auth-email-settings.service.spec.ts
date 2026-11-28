@@ -40,23 +40,23 @@ describe('authentication email settings', () => {
   });
 
   it('encrypts the key, preserves it on updates, and prioritizes saved settings', async () => {
-    expect(await service.read()).toEqual({
+    expect(await service.read()).toMatchObject({
       source: 'environment',
       from: environment.from,
       apiKeyConfigured: true,
     });
-    expect(await service.resolve()).toEqual({
+    expect(await service.resolve()).toMatchObject({
       from: environment.from,
       apiKey: environment.resendApiKey,
     });
-    expect(await service.save(dto)).toEqual({
+    expect(await service.save(dto)).toMatchObject({
       source: 'saved',
       from: dto.from,
       apiKeyConfigured: true,
     });
     expect(JSON.stringify(saved)).not.toContain(dto.apiKey);
     await service.save({ from: 'new@example.test' });
-    expect(await service.resolve()).toEqual({
+    expect(await service.resolve()).toMatchObject({
       from: 'new@example.test',
       apiKey: dto.apiKey,
     });
@@ -77,7 +77,7 @@ describe('authentication email settings', () => {
       encryptedPassword: 'old-password',
       encryptedApiKey: null,
     };
-    expect(await service.read()).toEqual({
+    expect(await service.read()).toMatchObject({
       source: 'reconfiguration_required',
       from: 'old@example.test',
       apiKeyConfigured: false,
@@ -93,7 +93,7 @@ describe('authentication email settings', () => {
       encryptedUsername: 'old-user',
       encryptedPassword: 'old-password',
     });
-    expect(await service.resolve()).toEqual(dto);
+    expect(await service.resolve()).toMatchObject(dto);
   });
 
   it('never falls back when a saved key cannot be decrypted', async () => {
@@ -116,6 +116,49 @@ describe('authentication email settings', () => {
     );
   });
 
+  it('does not silently reactivate legacy SMTP credentials', async () => {
+    saved = {
+      id: 'auth',
+      provider: 'resend',
+      from: 'old@example.test',
+      host: 'old.example.test',
+      port: 587,
+      secure: false,
+      encryptedUsername: 'legacy-user',
+      encryptedPassword: 'legacy-password',
+      encryptedApiKey: null,
+    };
+    const smtp = {
+      provider: 'smtp' as const,
+      from: 'new@example.test',
+      host: 'smtp.example.test',
+      port: 587,
+      secure: false,
+    };
+    await expect(service.save(smtp)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await service.save({
+      ...smtp,
+      username: 'new-user',
+      password: 'new-password',
+    });
+    expect(await service.read()).toMatchObject({
+      provider: 'smtp',
+      source: 'saved',
+      usernameConfigured: true,
+      passwordConfigured: true,
+    });
+    expect(JSON.stringify(await service.read())).not.toContain('new-password');
+    expect(await service.resolve()).toMatchObject({
+      username: 'new-user',
+      password: 'new-password',
+    });
+    await expect(service.save({ from: smtp.from })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+  });
+
   it('reports absent credentials and encryption key explicitly', async () => {
     const empty = new ConfigService({
       messaging: { ...environment, resendApiKey: '', encryptionKey: '' },
@@ -124,7 +167,7 @@ describe('authentication email settings', () => {
       prisma as unknown as PrismaService,
       empty,
     );
-    expect(await other.read()).toEqual({
+    expect(await other.read()).toMatchObject({
       source: 'none',
       from: null,
       apiKeyConfigured: false,

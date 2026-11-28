@@ -10,6 +10,7 @@ import {
 import { NewsletterContentService } from './newsletter-content.service';
 import type { RetryNewsletterDto, SendNewsletterDto } from './newsletter.dto';
 import { NewsletterService } from './newsletter.service';
+import { lockNewsletterSettings } from '../messaging/newsletter-settings-lock';
 
 const STALE_ATTEMPT_MS = 60_000;
 
@@ -47,10 +48,11 @@ export class NewsletterCampaignService {
       return { campaignId: existing.id };
     }
     this.newsletter.validateCampaignConfiguration();
-    await this.messaging.prepare();
     const content = await this.content.load(dto);
     await this.prisma.$transaction(
       async (tx) => {
+        await lockNewsletterSettings(tx);
+        await this.messaging.prepare(tx);
         const inserted = await tx.$executeRaw`
         INSERT INTO "newsletter_campaigns" ("id", "documentId", "revision", "subject", "text", "html")
         VALUES (${dto.requestId}, ${dto.documentId}, ${dto.revision}, ${content.subject}, ${content.text}, ${content.html})
@@ -78,7 +80,7 @@ export class NewsletterCampaignService {
   async status(id: string) {
     const campaign = await this.prisma.newsletterCampaign.findUnique({
       where: { id },
-      select: { id: true, documentId: true, revision: true },
+      select: { id: true, documentId: true, revision: true, cancelledAt: true },
     });
     if (!campaign) throw new NotFoundException('Newsletter campaign not found');
     const groups = await this.prisma.newsletterDelivery.groupBy({
@@ -98,9 +100,12 @@ export class NewsletterCampaignService {
         group._count._all;
     }
     return {
-      ...campaign,
-      status:
-        counts.pending || counts.sending
+      id: campaign.id,
+      documentId: campaign.documentId,
+      revision: campaign.revision,
+      status: campaign.cancelledAt
+        ? 'cancelled'
+        : counts.pending || counts.sending
           ? 'processing'
           : counts.unknown
             ? 'completed_with_unknown'
@@ -114,12 +119,17 @@ export class NewsletterCampaignService {
     dto: RetryNewsletterDto,
   ): Promise<{ retried: number }> {
     return this.prisma.$transaction(async (tx) => {
+      await lockNewsletterSettings(tx);
       const campaign = await tx.newsletterCampaign.findUnique({
         where: { id },
-        select: { id: true },
+        select: { id: true, cancelledAt: true },
       });
       if (!campaign)
         throw new NotFoundException('Newsletter campaign not found');
+      if (campaign.cancelledAt)
+        throw new ConflictException(
+          'Cancelled newsletter campaigns cannot be retried',
+        );
       const inserted = await tx.$executeRaw`
         INSERT INTO "newsletter_retries" ("id", "campaignId") VALUES (${dto.requestId}, ${id})
         ON CONFLICT ("id") DO NOTHING
@@ -146,6 +156,36 @@ export class NewsletterCampaignService {
     });
   }
 
+  async cancel(id: string): Promise<{ cancelled: true }> {
+    return this.prisma.$transaction(async (tx) => {
+      await lockNewsletterSettings(tx);
+      const campaign = await tx.newsletterCampaign.findUnique({
+        where: { id },
+        select: { cancelledAt: true },
+      });
+      if (!campaign)
+        throw new NotFoundException('Newsletter campaign not found');
+      if (campaign.cancelledAt) return { cancelled: true };
+      const sending = await tx.newsletterDelivery.findFirst({
+        where: { campaignId: id, status: 'SENDING' },
+        select: { id: true },
+      });
+      if (sending)
+        throw new ConflictException(
+          'Wait for in-flight newsletter deliveries before cancelling',
+        );
+      await tx.newsletterDelivery.updateMany({
+        where: { campaignId: id, status: 'PENDING' },
+        data: { status: 'SKIPPED', attemptId: null },
+      });
+      await tx.newsletterCampaign.update({
+        where: { id },
+        data: { cancelledAt: new Date() },
+      });
+      return { cancelled: true };
+    });
+  }
+
   @Interval(5000)
   async processPending(): Promise<void> {
     if (this.running) return;
@@ -165,28 +205,32 @@ export class NewsletterCampaignService {
           select: { id: true },
         });
         if (!pending) break;
-        let send: PreparedMessageSender;
+        const attemptId = randomUUID();
+        let claim: { send: PreparedMessageSender; id: string } | undefined;
         try {
-          send = await this.messaging.prepare();
+          claim = await this.prisma.$transaction(async (tx) => {
+            await lockNewsletterSettings(tx);
+            const send = await this.messaging.prepare(tx);
+            const claimed = await tx.$queryRaw<{ id: string }[]>`
+              UPDATE "newsletter_deliveries"
+              SET "status" = 'SENDING', "attemptId" = ${attemptId}, "updatedAt" = NOW()
+              WHERE "id" = (
+                SELECT "id" FROM "newsletter_deliveries"
+                WHERE "status" = 'PENDING'
+                ORDER BY "updatedAt", "id"
+                FOR UPDATE SKIP LOCKED LIMIT 1
+              )
+              RETURNING "id"
+            `;
+            return claimed.length ? { send, id: claimed[0].id } : undefined;
+          });
         } catch (error) {
           if (!(error instanceof MessageConfigurationError)) throw error;
           this.logger.error(error.message);
           return;
         }
-        const attemptId = randomUUID();
-        const claimed = await this.prisma.$queryRaw<{ id: string }[]>`
-          UPDATE "newsletter_deliveries"
-          SET "status" = 'SENDING', "attemptId" = ${attemptId}, "updatedAt" = NOW()
-          WHERE "id" = (
-            SELECT "id" FROM "newsletter_deliveries"
-            WHERE "status" = 'PENDING'
-            ORDER BY "updatedAt", "id"
-            FOR UPDATE SKIP LOCKED LIMIT 1
-          )
-          RETURNING "id"
-        `;
-        if (!claimed.length) break;
-        if (!(await this.deliver(claimed[0].id, attemptId, send))) break;
+        if (!claim) break;
+        if (!(await this.deliver(claim.id, attemptId, claim.send))) break;
       }
     } catch (error) {
       this.logger.error(

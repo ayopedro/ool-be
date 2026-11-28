@@ -253,7 +253,7 @@ export const campaignStatus = object({
   revision: text,
   status: {
     type: 'string',
-    enum: ['processing', 'completed_with_unknown', 'completed'],
+    enum: ['processing', 'completed_with_unknown', 'completed', 'cancelled'],
   },
   counts: object({
     pending: integer,

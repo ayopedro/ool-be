@@ -5,16 +5,22 @@ import { configuration } from '../config/configuration';
 import { MessagingService } from './messaging.service';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
 import type { PrismaService } from '../database/prisma.service';
+import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 
 describe('MessagingService', () => {
   function makeService() {
     const config = new ConfigService(configuration());
     const prisma = {
       authEmailSettings: { findUnique: vi.fn().mockResolvedValue(null) },
+      newsletterEmailSettings: { findUnique: vi.fn().mockResolvedValue(null) },
     };
     return new MessagingService(
       config,
       new AuthEmailSettingsService(prisma as unknown as PrismaService, config),
+      new NewsletterEmailSettingsService(
+        prisma as unknown as PrismaService,
+        config,
+      ),
     );
   }
   function setup(provider: string) {

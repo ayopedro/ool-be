@@ -37,6 +37,7 @@ for (const [method, types] of Object.entries({
   send: [Object, SendNewsletterDto],
   campaign: [Object, String],
   retry: [Object, String, RetryNewsletterDto],
+  cancel: [Object, String],
 })) {
   Reflect.defineMetadata(
     'design:paramtypes',
@@ -384,6 +385,34 @@ describe.skipIf(!databaseUrl)(
       ]);
       expect((await status(body.requestId)).body.data.counts.accepted).toBe(1);
       expect(messaging.send).toHaveBeenCalledOnce();
+    });
+
+    it('requires newsletter send permission to cancel and makes cancellation irreversible', async () => {
+      const body = await createCampaign();
+      const url = `/newsletter/campaigns/${body.requestId}/cancel`;
+      await request(app.getHttpServer()).post(url).expect(401);
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', memberToken)
+        .expect(403);
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', unprivilegedToken)
+        .expect(403);
+      const response = await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', adminToken)
+        .expect(200);
+      expect(response.body.data).toEqual({ cancelled: true });
+      expect((await status(body.requestId)).body.data).toMatchObject({
+        status: 'cancelled',
+        counts: { skipped: 1 },
+      });
+      await request(app.getHttpServer())
+        .post(`/newsletter/campaigns/${body.requestId}/retry`)
+        .set('Authorization', adminToken)
+        .send({ requestId: randomUUID(), acknowledgePossibleDuplicates: true })
+        .expect(409);
     });
 
     it('recovers interrupted attempts as unknown without automatic redelivery', async () => {

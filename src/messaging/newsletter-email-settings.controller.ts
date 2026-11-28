@@ -1,0 +1,64 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Inject,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AdminGuard } from '../auth/admin.guard';
+import { Scopes } from '../common/decorators/scopes.decorator';
+import { object } from '../common/swagger-models';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { NewsletterEmailSettingsDto } from './newsletter-email-settings.dto';
+import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
+
+const settingsSchema = object({
+  source: {
+    type: 'string',
+    enum: ['saved', 'environment', 'none', 'reconfiguration_required'],
+  },
+  provider: { type: 'string', enum: ['sendgrid', 'resend', 'smtp'] },
+  from: { type: 'string', nullable: true },
+  apiKeyConfigured: { type: 'boolean' },
+  host: { type: 'string', nullable: true },
+  port: { type: 'integer', nullable: true },
+  secure: { type: 'boolean', nullable: true },
+  usernameConfigured: { type: 'boolean' },
+  passwordConfigured: { type: 'boolean' },
+  blockingCampaignIds: {
+    type: 'array',
+    items: { type: 'string', format: 'uuid' },
+  },
+});
+
+@ApiTags('Email settings')
+@ApiBearerAuth('access-token')
+@ApiErrors(400, 401, 403, 409, 503)
+@Controller('settings/newsletter-email')
+@Scopes('email-settings:manage')
+@UseGuards(AdminGuard)
+export class NewsletterEmailSettingsController {
+  constructor(
+    @Inject(NewsletterEmailSettingsService)
+    private readonly settings: NewsletterEmailSettingsService,
+  ) {}
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Read newsletter email settings' })
+  @ApiEnvelope(200, settingsSchema)
+  read() {
+    return this.settings.read();
+  }
+
+  @Put()
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Save newsletter email settings' })
+  @ApiEnvelope(200, settingsSchema)
+  save(@Body() dto: NewsletterEmailSettingsDto) {
+    return this.settings.save(dto);
+  }
+}

@@ -16,6 +16,9 @@ import { AccessController } from '../src/access/access.controller';
 import { AssignRoleDto } from '../src/access/access.dto';
 import { AuthEmailSettingsController } from '../src/messaging/auth-email-settings.controller';
 import { AuthEmailSettingsDto } from '../src/messaging/auth-email-settings.dto';
+import { NewsletterEmailSettingsController } from '../src/messaging/newsletter-email-settings.controller';
+import { NewsletterEmailSettingsDto } from '../src/messaging/newsletter-email-settings.dto';
+import { NewsletterController } from '../src/newsletter/newsletter.controller';
 import {
   ChangePasswordDto,
   CompletePasswordDto,
@@ -46,6 +49,18 @@ Reflect.defineMetadata(
   [Object, String, AssignRoleDto],
   AccessController.prototype,
   'assign',
+);
+Reflect.defineMetadata(
+  'design:paramtypes',
+  [NewsletterEmailSettingsDto],
+  NewsletterEmailSettingsController.prototype,
+  'save',
+);
+Reflect.defineMetadata(
+  'design:paramtypes',
+  [Object, String],
+  NewsletterController.prototype,
+  'cancel',
 );
 
 const accessSecret = 'test-access-secret';
@@ -132,6 +147,10 @@ describe('authentication and scopes (e2e)', () => {
   const transaction = vi.fn();
   const settingsFind = vi.fn();
   const settingsUpsert = vi.fn();
+  const newsletterFind = vi.fn();
+  const newsletterUpsert = vi.fn();
+  const campaignFindMany = vi.fn();
+  const campaignFindFirst = vi.fn();
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -157,6 +176,13 @@ describe('authentication and scopes (e2e)', () => {
     findAuditEvents.mockReset().mockResolvedValue([]);
     findProfiles.mockReset().mockResolvedValue([]);
     transaction.mockReset();
+    newsletterFind.mockReset().mockResolvedValue(null);
+    newsletterUpsert.mockReset().mockImplementation(async ({ create }) => {
+      newsletterFind.mockResolvedValue(create);
+      return create;
+    });
+    campaignFindMany.mockReset().mockResolvedValue([]);
+    campaignFindFirst.mockReset().mockResolvedValue(null);
 
     const module = await Test.createTestingModule({
       imports: [AppModule],
@@ -174,6 +200,14 @@ describe('authentication and scopes (e2e)', () => {
         permissionProfile: { findMany: findProfiles },
         scope: { findMany: vi.fn().mockResolvedValue([]) },
         authEmailSettings: { findUnique: settingsFind, upsert: settingsUpsert },
+        newsletterEmailSettings: {
+          findUnique: newsletterFind,
+          upsert: newsletterUpsert,
+        },
+        newsletterCampaign: {
+          findMany: campaignFindMany,
+          findFirst: campaignFindFirst,
+        },
         $transaction: transaction,
       })
       .overrideProvider(AuthEmailProcessor)
@@ -202,6 +236,7 @@ describe('authentication and scopes (e2e)', () => {
       role: { name: 'admin', scopes: [] },
       permissionProfile: { scopes: [] },
     });
+
     await request(app.getHttpServer())
       .get(url)
       .set('Authorization', bearer)
@@ -235,7 +270,7 @@ describe('authentication and scopes (e2e)', () => {
       .set('Authorization', bearer)
       .send(dto)
       .expect(200);
-    expect(response.body.data).toEqual({
+    expect(response.body.data).toMatchObject({
       source: 'saved',
       from: dto.from,
       apiKeyConfigured: true,
@@ -246,6 +281,184 @@ describe('authentication and scopes (e2e)', () => {
       .get(url)
       .set('Authorization', bearer)
       .expect(200);
+  });
+
+  it('restricts newsletter settings and validates and redacts its write-only key', async () => {
+    const url = '/settings/newsletter-email';
+    const bearer = `Bearer ${token()}`;
+    await request(app.getHttpServer()).get(url).expect(401);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'member', scopes: [{ name: 'email-settings:manage' }] },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      permissionProfile: { scopes: [] },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'email-settings:manage' }] },
+      permissionProfile: null,
+    });
+    transaction.mockImplementation(async (fn) =>
+      fn({
+        $executeRaw: vi.fn(),
+        newsletterCampaign: { findFirst: campaignFindFirst },
+        newsletterEmailSettings: {
+          findUnique: newsletterFind,
+          upsert: newsletterUpsert,
+        },
+      }),
+    );
+    const dto = {
+      provider: 'resend',
+      from: 'sender@example.test',
+      apiKey: 'secret-key',
+    };
+    await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send({ ...dto, provider: 'invalid' })
+      .expect(400);
+    await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send({ ...dto, apiKey: null })
+      .expect(400);
+    const response = await request(app.getHttpServer())
+      .put(url)
+      .set('Authorization', bearer)
+      .send(dto)
+      .expect(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.data).toMatchObject({
+      source: 'saved',
+      provider: 'resend',
+      from: dto.from,
+      apiKeyConfigured: true,
+      blockingCampaignIds: [],
+    });
+    expect(JSON.stringify(response.body)).not.toContain(dto.apiKey);
+    expect(JSON.stringify(newsletterUpsert.mock.calls)).not.toContain(
+      dto.apiKey,
+    );
+  });
+
+  it('validates SMTP settings and redacts both credentials from the admin APIs', async () => {
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'email-settings:manage' }] },
+      permissionProfile: null,
+    });
+    transaction.mockImplementation(async (fn) =>
+      fn({
+        $executeRaw: vi.fn(),
+        newsletterCampaign: { findFirst: campaignFindFirst },
+        newsletterEmailSettings: {
+          findUnique: newsletterFind,
+          upsert: newsletterUpsert,
+        },
+      }),
+    );
+    const bearer = `Bearer ${token()}`;
+    const dto = {
+      provider: 'smtp',
+      from: 'sender@example.test',
+      host: 'smtp.example.test',
+      port: 587,
+      secure: false,
+      username: 'secret-user',
+      password: 'secret-password',
+    };
+    for (const url of ['/settings/auth-email', '/settings/newsletter-email']) {
+      await request(app.getHttpServer())
+        .put(url)
+        .set('Authorization', bearer)
+        .send({ ...dto, port: 65536 })
+        .expect(400);
+      await request(app.getHttpServer())
+        .put(url)
+        .set('Authorization', bearer)
+        .send({ ...dto, secure: 'false' })
+        .expect(400);
+      await request(app.getHttpServer())
+        .put(url)
+        .set('Authorization', bearer)
+        .send({ ...dto, host: 'https://smtp.example.test' })
+        .expect(400);
+      const response = await request(app.getHttpServer())
+        .put(url)
+        .set('Authorization', bearer)
+        .send(dto)
+        .expect(200);
+      expect(response.body.data).toMatchObject({
+        provider: 'smtp',
+        host: dto.host,
+        port: 587,
+        secure: false,
+        usernameConfigured: true,
+        passwordConfigured: true,
+        apiKeyConfigured: false,
+      });
+      expect(JSON.stringify(response.body)).not.toContain('secret');
+    }
+    expect(JSON.stringify(settingsUpsert.mock.calls)).not.toContain('secret');
+    expect(JSON.stringify(newsletterUpsert.mock.calls)).not.toContain('secret');
+  });
+
+  it('allows cancellation to admins with either email settings or newsletter permission only', async () => {
+    const bearer = `Bearer ${token()}`;
+    const url =
+      '/newsletter/campaigns/0f6f7a7a-f125-4b13-986a-d6cb62a4aa91/cancel';
+    await request(app.getHttpServer()).post(url).expect(401);
+    for (const role of [
+      { name: 'member', scopes: [{ name: 'email-settings:manage' }] },
+      { name: 'admin', scopes: [] },
+    ]) {
+      findUnique.mockResolvedValue({
+        ...activeUser,
+        role,
+        permissionProfile: null,
+      });
+      await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', bearer)
+        .expect(403);
+    }
+    transaction.mockImplementation(async (fn) =>
+      fn({
+        $executeRaw: vi.fn(),
+        newsletterCampaign: {
+          findUnique: vi.fn().mockResolvedValue({ cancelledAt: null }),
+          update: vi.fn(),
+        },
+        newsletterDelivery: {
+          findFirst: vi.fn().mockResolvedValue(null),
+          updateMany: vi.fn(),
+        },
+      }),
+    );
+    for (const scope of ['email-settings:manage', 'newsletter:send']) {
+      findUnique.mockResolvedValue({
+        ...activeUser,
+        role: { name: 'admin', scopes: [{ name: scope }] },
+        permissionProfile: null,
+      });
+      const response = await request(app.getHttpServer())
+        .post(url)
+        .set('Authorization', bearer)
+        .expect(200);
+      expect(response.body.data).toEqual({ cancelled: true });
+    }
   });
 
   afterEach(async () => {
