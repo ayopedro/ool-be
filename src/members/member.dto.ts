@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsEnum,
@@ -26,12 +27,19 @@ export class MemberQueryDto {
   @MaxLength(100)
   search?: string;
 
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   page = 1;
 
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    default: 20,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -70,6 +78,11 @@ export class UpdateMemberDto {
 }
 
 export class UpdateOwnMemberDto extends UpdateMemberDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    format: 'date',
+    description: 'A valid past or current date.',
+  })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dateOfBirth?: string | null;

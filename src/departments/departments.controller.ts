@@ -12,8 +12,16 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { Scopes } from '../common/decorators/scopes.decorator';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import {
+  array,
+  department,
+  departmentDetail,
+  departmentMembership,
+} from '../common/swagger-models';
 import {
   CreateDepartmentDto,
   DepartmentListQuery,
@@ -21,32 +29,60 @@ import {
 } from './departments.dto';
 import { DepartmentsService } from './departments.service';
 
+@ApiTags('Departments')
 @Controller('departments')
 export class DepartmentsController {
   constructor(private readonly departments: DepartmentsService) {}
 
   @Get()
+  @ApiEnvelope(200, array(department))
+  @ApiErrors(400, 403)
+  @ApiOperation({
+    summary: 'List departments',
+    description:
+      'Users without departments:view see only their own active departments; listing archived departments requires that scope.',
+  })
   list(@Req() req: RequestWithUser, @Query() query: DepartmentListQuery) {
     return this.departments.list(req.user, query.archived === 'true');
   }
 
   @Get(':id')
+  @ApiEnvelope(200, departmentDetail)
+  @ApiErrors(400, 404)
+  @ApiOperation({
+    summary: 'Get a department by ID',
+    description:
+      'Without departments:view, only active departments the user belongs to are visible.',
+  })
   get(@Req() req: RequestWithUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.departments.get(req.user, { id });
   }
 
   @Get('by-slug/:slug')
+  @ApiEnvelope(200, departmentDetail)
+  @ApiErrors(404)
+  @ApiOperation({
+    summary: 'Get a department by slug',
+    description:
+      'Without departments:view, only active departments the user belongs to are visible.',
+  })
   getBySlug(@Req() req: RequestWithUser, @Param('slug') slug: string) {
     return this.departments.get(req.user, { slug });
   }
 
   @Post()
+  @ApiEnvelope(201, department)
+  @ApiErrors(400, 409)
+  @ApiOperation({ summary: 'Create a department' })
   @Scopes('departments:create')
   create(@Body() dto: CreateDepartmentDto) {
     return this.departments.create(dto);
   }
 
   @Patch(':id')
+  @ApiEnvelope(200, department)
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({ summary: 'Update a department' })
   @Scopes('departments:edit')
   update(
     @Param('id', ParseUUIDPipe) id: string,
@@ -56,18 +92,27 @@ export class DepartmentsController {
   }
 
   @Put(':id/archive')
+  @ApiEnvelope(200, department)
+  @ApiErrors(400, 404)
+  @ApiOperation({ summary: 'Archive a department' })
   @Scopes('departments:archive')
   archive(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, true);
   }
 
   @Put(':id/restore')
+  @ApiEnvelope(200, department)
+  @ApiErrors(400, 404)
+  @ApiOperation({ summary: 'Restore a department' })
   @Scopes('departments:archive')
   restore(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, false);
   }
 
   @Put(':id/members/:memberId')
+  @ApiEnvelope(200, departmentMembership)
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({ summary: 'Add a department member' })
   @Scopes('departments:manage-members')
   addMember(
     @Param('id', ParseUUIDPipe) id: string,
@@ -77,6 +122,9 @@ export class DepartmentsController {
   }
 
   @Delete(':id/members/:memberId')
+  @ApiEnvelope(200, departmentMembership)
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({ summary: 'Remove a department member' })
   @HttpCode(200)
   @Scopes('departments:manage-members')
   removeMember(

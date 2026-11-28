@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEnum,
   IsInt,
@@ -26,6 +27,12 @@ export class FellowshipDirectoryQueryDto {
   @MaxLength(256)
   cursor?: string;
 
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 50,
+    default: 20,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -53,6 +60,7 @@ export class CreateFellowshipDto {
   @Matches(/\S/)
   area: string;
 
+  @ApiProperty({ type: 'integer', minimum: 0, maximum: 6 })
   @Type(() => Number)
   @IsInt()
   @Min(0)
@@ -63,6 +71,7 @@ export class CreateFellowshipDto {
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   meetingStartTime: string;
 
+  @ApiProperty({ description: 'IANA time zone name.' })
   @IsString()
   @IsTimeZone()
   timezone: string;
@@ -70,6 +79,11 @@ export class CreateFellowshipDto {
   @IsEnum(FellowshipMeetingMode)
   meetingMode: FellowshipMeetingMode;
 
+  @ApiPropertyOptional({
+    description:
+      'Required and non-null for ONLINE and HYBRID meetings; optional or null for IN_PERSON meetings.',
+    nullable: true,
+  })
   @ValidateIf(
     (dto: CreateFellowshipDto, value: unknown) =>
       dto.meetingMode !== 'IN_PERSON' ||
@@ -79,11 +93,13 @@ export class CreateFellowshipDto {
   @MaxLength(2048)
   onlineMeetingUrl?: string;
 
+  @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(200)
   venueName?: string;
 
+  @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(1000)

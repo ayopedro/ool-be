@@ -9,7 +9,7 @@
         "name": "@nestjs/swagger",
         "options": {
           "dtoFileNameSuffix": [".dto.ts"],
-          "classValidatorShim": false
+          "classValidatorShim": true
         }
       }
     ]

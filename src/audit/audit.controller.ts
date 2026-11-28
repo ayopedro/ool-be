@@ -6,15 +6,32 @@ import {
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { array, auditEvent } from '../common/swagger-models';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { AuditService } from './audit.service';
 
+@ApiTags('Audit')
 @Controller('audit')
 @Scopes('audit:read')
 export class AuditController {
   constructor(@Inject(AuditService) private readonly audit: AuditService) {}
 
   @Get()
+  @ApiEnvelope(200, array(auditEvent))
+  @ApiErrors(400)
+  @ApiQuery({
+    name: 'limit',
+    required: false,
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+  })
+  @ApiQuery({
+    name: 'offset',
+    required: false,
+    schema: { type: 'integer', minimum: 0, maximum: 2147483647, default: 0 },
+  })
+  @ApiOperation({ summary: 'List audit events' })
   list(
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe)
     limit: number | undefined,

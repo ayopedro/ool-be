@@ -8,6 +8,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 
 export class SubscribeDto {
   @IsEmail()
@@ -41,6 +42,7 @@ export class RetryNewsletterDto {
   @IsUUID('4')
   requestId: string;
 
+  @ApiProperty({ enum: [true] })
   @IsBoolean()
   @Equals(true)
   acknowledgePossibleDuplicates: boolean;

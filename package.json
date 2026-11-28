@@ -28,6 +28,7 @@
     "db:bootstrap-admin": "tsx prisma/bootstrap-admin.ts",
     "lint": "oxlint src/ test/",
     "test": "vitest run",
+    "test:swagger": "npm run build && node test/swagger-document.cjs",
     "test:watch": "vitest",
     "test:types": "prisma generate --schema test/fixtures/schema.prisma && tsc -p test/tsconfig.types.json",
     "test:cov": "vitest run --coverage",

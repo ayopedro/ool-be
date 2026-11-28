@@ -11,11 +11,21 @@ import {
   Post,
   Req,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Scopes } from '../common/decorators/scopes.decorator';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import {
+  array,
+  idResult,
+  profile,
+  scope,
+  userAccess,
+} from '../common/swagger-models';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { AssignRoleDto, PermissionProfileDto } from './access.dto';
 import { AccessService } from './access.service';
 
+@ApiTags('Access')
 @Controller('access')
 export class AccessController {
   constructor(@Inject(AccessService) private readonly access: AccessService) {}
@@ -26,6 +36,11 @@ export class AccessController {
   }
 
   @Get('profiles')
+  @ApiEnvelope(200, array(profile))
+  @ApiOperation({
+    summary: 'List permission profiles',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:read')
   profiles(@Req() request: RequestWithUser) {
     this.admin(request);
@@ -33,6 +48,11 @@ export class AccessController {
   }
 
   @Get('scopes')
+  @ApiEnvelope(200, array(scope))
+  @ApiOperation({
+    summary: 'List available scopes',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:read')
   scopes(@Req() request: RequestWithUser) {
     this.admin(request);
@@ -40,6 +60,12 @@ export class AccessController {
   }
 
   @Get('users/:id')
+  @ApiEnvelope(200, userAccess)
+  @ApiErrors(400, 404)
+  @ApiOperation({
+    summary: 'Get a user access assignment',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:read')
   user(
     @Req() request: RequestWithUser,
@@ -50,12 +76,24 @@ export class AccessController {
   }
 
   @Post('profiles')
+  @ApiEnvelope(201, profile)
+  @ApiErrors(400, 409)
+  @ApiOperation({
+    summary: 'Create a permission profile',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:manage')
   create(@Req() request: RequestWithUser, @Body() dto: PermissionProfileDto) {
     return this.access.create(this.admin(request), dto);
   }
 
   @Patch('profiles/:id')
+  @ApiEnvelope(200, profile)
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({
+    summary: 'Update a permission profile',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:manage')
   update(
     @Req() request: RequestWithUser,
@@ -66,6 +104,12 @@ export class AccessController {
   }
 
   @Delete('profiles/:id')
+  @ApiEnvelope(200, idResult)
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({
+    summary: 'Delete a permission profile',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:manage')
   remove(
     @Req() request: RequestWithUser,
@@ -75,6 +119,12 @@ export class AccessController {
   }
 
   @Patch('users/:id/role')
+  @ApiEnvelope(200, userAccess)
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({
+    summary: 'Assign a user role',
+    description: 'Requires the admin role.',
+  })
   @Scopes('access:manage')
   assign(
     @Req() request: RequestWithUser,

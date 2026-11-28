@@ -8,6 +8,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { AuthStrategy } from '../common/decorators/auth-strategy.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { AuthService } from './auth.service';
@@ -28,6 +30,51 @@ import {
 } from './auth.dto';
 import { AUTH_PURPOSE, AUTH_TOKEN_TYPE } from './auth.constants';
 
+const userSchema = {
+  type: 'object' as const,
+  required: ['id', 'email', 'role', 'scopes', 'profile'],
+  properties: {
+    id: { type: 'string' as const },
+    email: { type: 'string' as const },
+    role: { type: 'string' as const },
+    scopes: { type: 'array' as const, items: { type: 'string' as const } },
+    profile: {
+      type: 'object' as const,
+      nullable: true,
+      required: ['firstName', 'lastName'],
+      properties: {
+        firstName: { type: 'string' as const },
+        lastName: { type: 'string' as const },
+      },
+    },
+  },
+};
+const tokenProperties = {
+  accessToken: { type: 'string' as const },
+  refreshToken: { type: 'string' as const },
+};
+const tokenSchema = {
+  type: 'object' as const,
+  required: ['accessToken', 'refreshToken'],
+  properties: tokenProperties,
+};
+const sessionSchema = {
+  ...tokenSchema,
+  required: [...tokenSchema.required, 'user'],
+  properties: { ...tokenProperties, user: userSchema },
+};
+const continuationTokenSchema = {
+  type: 'object' as const,
+  required: ['token'],
+  properties: { token: { type: 'string' as const } },
+};
+const optionalContinuationSchema = {
+  ...continuationTokenSchema,
+  nullable: true,
+};
+
+@ApiTags('Authentication')
+@ApiErrors(500)
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -36,6 +83,9 @@ export class AuthController {
   ) {}
 
   @Post('signup')
+  @ApiOperation({ summary: 'Request account signup' })
+  @ApiEnvelope(202, nullData)
+  @ApiErrors(400, 429)
   @HttpCode(202)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -44,6 +94,9 @@ export class AuthController {
   }
 
   @Post('signup/complete')
+  @ApiOperation({ summary: 'Complete signup with a continuation token' })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -52,6 +105,9 @@ export class AuthController {
   }
 
   @Post('email-verification/request')
+  @ApiOperation({ summary: 'Request an email verification code' })
+  @ApiEnvelope(202, nullData)
+  @ApiErrors(400, 429)
   @HttpCode(202)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -60,6 +116,9 @@ export class AuthController {
   }
 
   @Post('email-verification/confirm')
+  @ApiOperation({ summary: 'Confirm an email verification code' })
+  @ApiEnvelope(200, optionalContinuationSchema)
+  @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -68,6 +127,9 @@ export class AuthController {
   }
 
   @Post('password/forgot')
+  @ApiOperation({ summary: 'Request a password reset code' })
+  @ApiEnvelope(202, nullData)
+  @ApiErrors(400, 429)
   @HttpCode(202)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -76,6 +138,9 @@ export class AuthController {
   }
 
   @Post('password/verify')
+  @ApiOperation({ summary: 'Verify a password reset code' })
+  @ApiEnvelope(200, continuationTokenSchema)
+  @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -84,6 +149,9 @@ export class AuthController {
   }
 
   @Post('password/reset')
+  @ApiOperation({ summary: 'Reset a password with a continuation token' })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -92,6 +160,10 @@ export class AuthController {
   }
 
   @Post('password/change')
+  @ApiOperation({ summary: "Change the current user's password" })
+  @ApiBearerAuth('access-token')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401)
   @HttpCode(200)
   changePassword(
     @Req() request: RequestWithUser,
@@ -101,11 +173,18 @@ export class AuthController {
   }
 
   @Get('me')
+  @ApiOperation({ summary: 'Get the current authenticated user' })
+  @ApiBearerAuth('access-token')
+  @ApiEnvelope(200, userSchema)
+  @ApiErrors(401)
   me(@Req() request: RequestWithUser) {
     return presentUser(request.user);
   }
 
   @Post('google')
+  @ApiOperation({ summary: 'Sign in with a Google ID token' })
+  @ApiEnvelope(200, sessionSchema)
+  @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -114,6 +193,9 @@ export class AuthController {
   }
 
   @Post('login')
+  @ApiOperation({ summary: 'Sign in with email and password' })
+  @ApiEnvelope(200, sessionSchema)
+  @ApiErrors(400, 401, 429)
   @HttpCode(200)
   @IsPublic()
   @UseGuards(ThrottlerGuard)
@@ -122,6 +204,10 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @ApiOperation({ summary: 'Rotate the current refresh token' })
+  @ApiBearerAuth('refresh-token')
+  @ApiEnvelope(200, tokenSchema)
+  @ApiErrors(401)
   @HttpCode(200)
   @AuthStrategy(AUTH_TOKEN_TYPE.REFRESH)
   refresh(@Req() request: RefreshRequest) {
@@ -134,6 +220,10 @@ export class AuthController {
   }
 
   @Post('logout')
+  @ApiOperation({ summary: 'Revoke the current refresh session' })
+  @ApiBearerAuth('refresh-token')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(401)
   @HttpCode(200)
   @AuthStrategy(AUTH_TOKEN_TYPE.REFRESH)
   async logout(@Req() request: RefreshRequest) {

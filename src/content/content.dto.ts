@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/swagger';
+import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsDateString,
@@ -46,6 +46,7 @@ export class CreateEventDto {
   @MaxLength(500)
   location?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'HTTP or HTTPS URL.' })
   @IsOptional()
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)
@@ -56,11 +57,13 @@ export class CreateEventDto {
   @MaxLength(500)
   imageAlt?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'HTTP or HTTPS URL.' })
   @IsOptional()
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)
   calendarUrl?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'HTTP or HTTPS URL.' })
   @IsOptional()
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)
@@ -68,6 +71,7 @@ export class CreateEventDto {
 }
 
 export class CreateEventRequestDto extends CreateEventDto {
+  @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsBoolean()
   createAnnouncement?: boolean;
@@ -97,6 +101,7 @@ export class CreateAnnouncementDto {
   @MaxLength(500)
   location?: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'HTTP or HTTPS URL.' })
   @IsOptional()
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)

@@ -1,14 +1,21 @@
 import { Controller, Get } from '@nestjs/common';
-import { ApiInternalServerErrorResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiInternalServerErrorResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import { AppService } from './app.service';
 import { IsPublic } from './common/decorators/is-public.decorator';
 
 @IsPublic()
+@ApiTags('General')
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
   @Get()
+  @ApiOperation({ summary: 'Get the welcome message' })
   @ApiOkResponse({
     schema: {
       type: 'object',

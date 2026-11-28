@@ -8,7 +8,16 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Scopes } from '../common/decorators/scopes.decorator';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import {
+  adminMember,
+  member,
+  memberOverview,
+  memberPage,
+  ownMember,
+} from '../common/swagger-models';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import {
   AdminMemberQueryDto,
@@ -23,11 +32,18 @@ function requireAdmin(request: RequestWithUser) {
   if (request.user.role.name !== 'admin') throw new ForbiddenException();
 }
 
+@ApiTags('Members')
 @Controller('members')
 export class MemberController {
   constructor(private readonly members: MemberService) {}
 
   @Get()
+  @ApiEnvelope(200, memberPage(member))
+  @ApiErrors(400, 403)
+  @ApiOperation({
+    summary: 'List active members',
+    description: 'Requires the member or admin role.',
+  })
   list(@Req() request: RequestWithUser, @Query() query: MemberQueryDto) {
     if (!['member', 'admin'].includes(request.user.role.name))
       throw new ForbiddenException();
@@ -35,16 +51,28 @@ export class MemberController {
   }
 
   @Get('me')
+  @ApiEnvelope(200, ownMember)
+  @ApiErrors(404)
+  @ApiOperation({ summary: 'Get the current member profile' })
   own(@Req() request: RequestWithUser) {
     return this.members.own(request.user.id);
   }
 
   @Patch('me')
+  @ApiEnvelope(200, ownMember)
+  @ApiErrors(400, 404)
+  @ApiOperation({ summary: 'Update the current member profile' })
   updateOwn(@Req() request: RequestWithUser, @Body() dto: UpdateOwnMemberDto) {
     return this.members.updateOwn(request.user.id, dto);
   }
 
   @Get('admin')
+  @ApiEnvelope(200, memberPage(adminMember))
+  @ApiErrors(400)
+  @ApiOperation({
+    summary: 'List members for administration',
+    description: 'Requires the admin role.',
+  })
   @Scopes('member:read', 'member:manage')
   adminList(
     @Req() request: RequestWithUser,
@@ -55,6 +83,11 @@ export class MemberController {
   }
 
   @Get('admin/overview')
+  @ApiEnvelope(200, memberOverview)
+  @ApiOperation({
+    summary: 'Get member statistics',
+    description: 'Requires the admin role.',
+  })
   @Scopes('member:read', 'member:manage')
   overview(@Req() request: RequestWithUser) {
     requireAdmin(request);
@@ -62,6 +95,12 @@ export class MemberController {
   }
 
   @Patch('admin/:id')
+  @ApiEnvelope(200, adminMember)
+  @ApiErrors(400, 404)
+  @ApiOperation({
+    summary: 'Update a member profile',
+    description: 'Requires the admin role.',
+  })
   @Scopes('member:edit', 'member:manage')
   update(
     @Req() request: RequestWithUser,
@@ -73,6 +112,12 @@ export class MemberController {
   }
 
   @Patch('admin/:id/suspension')
+  @ApiEnvelope(200, adminMember)
+  @ApiErrors(400, 404)
+  @ApiOperation({
+    summary: 'Change member suspension',
+    description: 'Requires the admin role.',
+  })
   @Scopes('member:edit', 'member:manage')
   suspension(
     @Req() request: RequestWithUser,

@@ -6,6 +6,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 import {
   PASSWORD_COMPLEXITY_MESSAGE,
   PASSWORD_STRENGTH_OPTIONS,
@@ -41,6 +42,7 @@ export class CompletePasswordDto {
   @MaxLength(128)
   token: string;
 
+  @ApiProperty({ description: PASSWORD_COMPLEXITY_MESSAGE })
   @IsString()
   @MinLength(12)
   @MaxLength(1024)
@@ -56,6 +58,7 @@ export class ChangePasswordDto {
   @MaxLength(1024)
   currentPassword: string;
 
+  @ApiProperty({ description: PASSWORD_COMPLEXITY_MESSAGE })
   @IsString()
   @MinLength(12)
   @MaxLength(1024)
