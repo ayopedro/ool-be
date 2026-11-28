@@ -1,0 +1,339 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../database/prisma.service';
+import {
+  NotificationType,
+  Prisma,
+  type Notification,
+} from '../generated/prisma/client';
+import type { NotificationsQueryDto } from './notifications.dto';
+
+@Injectable()
+export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  private visibleTo(userId: string): Prisma.NotificationWhereInput {
+    return {
+      userId,
+      OR: [
+        { fellowshipId: null },
+        { fellowship: { memberships: { some: { member: { userId } } } } },
+      ],
+    };
+  }
+
+  private present(notification: Notification) {
+    return {
+      id: notification.id,
+      type: notification.type,
+      title: notification.title,
+      body: notification.body,
+      createdAt: notification.createdAt,
+      readAt: notification.readAt,
+      target: {
+        kind: notification.targetKind,
+        id: notification.targetId,
+        ...(notification.fellowshipId
+          ? { fellowshipId: notification.fellowshipId }
+          : {}),
+      },
+    };
+  }
+
+  async list(userId: string, query: NotificationsQueryDto) {
+    let cursor: { createdAt: Date; id: string } | undefined;
+    if (query.cursor) {
+      try {
+        const parsed: unknown = JSON.parse(
+          Buffer.from(query.cursor, 'base64url').toString('utf8'),
+        );
+        if (
+          typeof parsed !== 'object' ||
+          parsed === null ||
+          !('id' in parsed) ||
+          typeof parsed.id !== 'string' ||
+          !('createdAt' in parsed) ||
+          typeof parsed.createdAt !== 'string'
+        )
+          throw new Error('Invalid cursor');
+        const createdAt = new Date(parsed.createdAt);
+        if (Number.isNaN(createdAt.getTime()))
+          throw new Error('Invalid cursor');
+        cursor = { id: parsed.id, createdAt };
+      } catch {
+        throw new BadRequestException('Invalid cursor');
+      }
+    }
+    const limit = query.limit ?? 20;
+    const items = await this.prisma.notification.findMany({
+      where: {
+        AND: [
+          this.visibleTo(userId),
+          ...(cursor
+            ? [
+                {
+                  OR: [
+                    { createdAt: { lt: cursor.createdAt } },
+                    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+    const page = items.slice(0, limit);
+    const last = page[page.length - 1];
+    return {
+      items: page.map((item) => this.present(item)),
+      nextCursor:
+        items.length > limit
+          ? Buffer.from(
+              JSON.stringify({
+                createdAt: last.createdAt.toISOString(),
+                id: last.id,
+              }),
+            ).toString('base64url')
+          : null,
+    };
+  }
+
+  async markRead(userId: string, id: string) {
+    const where: Prisma.NotificationWhereInput = {
+      AND: [this.visibleTo(userId), { id }],
+    };
+    const existing = await this.prisma.notification.findFirst({ where });
+    if (!existing) throw new NotFoundException('Notification not found');
+    if (!existing.readAt) {
+      const updated = await this.prisma.notification.updateMany({
+        where: { AND: [where, { readAt: null }] },
+        data: { readAt: new Date() },
+      });
+      if (!updated.count) {
+        const current = await this.prisma.notification.findFirst({ where });
+        if (!current) throw new NotFoundException('Notification not found');
+        return this.present(current);
+      }
+    }
+    const result = await this.prisma.notification.findFirst({ where });
+    if (!result) throw new NotFoundException('Notification not found');
+    return this.present(result);
+  }
+
+  async preferences(userId: string) {
+    const [types, fellowships] = await Promise.all([
+      this.prisma.notificationTypeMute.findMany({
+        where: { userId },
+        orderBy: { type: 'asc' },
+      }),
+      this.prisma.notificationFellowshipMute.findMany({
+        where: {
+          userId,
+          fellowship: { memberships: { some: { member: { userId } } } },
+        },
+        orderBy: { fellowshipId: 'asc' },
+      }),
+    ]);
+    return {
+      mutedTypes: types.map((item) => item.type),
+      mutedFellowshipIds: fellowships.map((item) => item.fellowshipId),
+    };
+  }
+
+  async setTypeMute(userId: string, type: NotificationType, muted: boolean) {
+    if (muted) {
+      await this.prisma.notificationTypeMute.upsert({
+        where: { userId_type: { userId, type } },
+        create: { userId, type },
+        update: {},
+      });
+    } else {
+      await this.prisma.notificationTypeMute.deleteMany({
+        where: { userId, type },
+      });
+    }
+    return this.preferences(userId);
+  }
+
+  async setFellowshipMute(
+    userId: string,
+    fellowshipId: string,
+    muted: boolean,
+  ) {
+    const membership = await this.prisma.fellowshipMembership.findFirst({
+      where: { fellowshipId, member: { userId } },
+      select: { memberId: true },
+    });
+    if (!membership)
+      throw new ForbiddenException(
+        'Approved fellowship membership is required',
+      );
+    if (muted) {
+      await this.prisma.notificationFellowshipMute.upsert({
+        where: { userId_fellowshipId: { userId, fellowshipId } },
+        create: { userId, fellowshipId },
+        update: {},
+      });
+    } else {
+      await this.prisma.notificationFellowshipMute.deleteMany({
+        where: { userId, fellowshipId },
+      });
+    }
+    return this.preferences(userId);
+  }
+
+  async fellowshipPost(
+    tx: Prisma.TransactionClient,
+    post: {
+      id: string;
+      fellowshipId: string;
+      authorId: string;
+      parentId: string | null;
+    },
+  ) {
+    const type = post.parentId
+      ? NotificationType.FELLOWSHIP_REPLY
+      : NotificationType.FELLOWSHIP_POST;
+    const fellowship = await tx.fellowship.findUniqueOrThrow({
+      where: { id: post.fellowshipId },
+      select: { name: true },
+    });
+    const memberships = await tx.fellowshipMembership.findMany({
+      where: {
+        fellowshipId: post.fellowshipId,
+        memberId: { not: post.authorId },
+        member: {
+          user: {
+            isActive: true,
+            isSuspended: false,
+            emailVerified: true,
+            notificationTypeMutes: { none: { type } },
+            notificationFellowshipMutes: {
+              none: { fellowshipId: post.fellowshipId },
+            },
+          },
+        },
+      },
+      select: { member: { select: { userId: true } } },
+    });
+    await tx.notification.createMany({
+      data: memberships.map(({ member }) => ({
+        userId: member.userId,
+        type,
+        title: post.parentId ? 'New fellowship reply' : 'New fellowship post',
+        body: fellowship.name,
+        targetKind: 'FELLOWSHIP_POST',
+        targetId: post.id,
+        fellowshipId: post.fellowshipId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  async announcementPublished(
+    tx: Prisma.TransactionClient,
+    announcement: { id: string; title: string },
+  ) {
+    await this.broadcast(tx, NotificationType.ANNOUNCEMENT, {
+      id: announcement.id,
+      title: 'New announcement',
+      body: announcement.title,
+      targetKind: 'ANNOUNCEMENT',
+    });
+  }
+
+  private async broadcast(
+    tx: Prisma.TransactionClient,
+    type: 'ANNOUNCEMENT' | 'EVENT_REMINDER',
+    target: {
+      id: string;
+      title: string;
+      body: string;
+      targetKind: 'ANNOUNCEMENT' | 'EVENT';
+    },
+  ) {
+    const members = await tx.member.findMany({
+      where: {
+        user: {
+          isActive: true,
+          isSuspended: false,
+          emailVerified: true,
+          notificationTypeMutes: { none: { type } },
+        },
+      },
+      select: { userId: true },
+    });
+    await tx.notification.createMany({
+      data: members.map(({ userId }) => ({
+        userId,
+        type,
+        title: target.title,
+        body: target.body,
+        targetKind: target.targetKind,
+        targetId: target.id,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async sendDueEventReminders() {
+    const now = new Date();
+    const events = await this.prisma.event.findMany({
+      where: {
+        startsAt: {
+          gt: now,
+          lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+        },
+        reminder: null,
+      },
+      select: { id: true },
+    });
+    for (const event of events) {
+      try {
+        await this.sendEventReminder(event.id);
+      } catch (error) {
+        this.logger.error(
+          `Failed to deliver event reminder for ${event.id}`,
+          error,
+        );
+      }
+    }
+  }
+
+  async sendEventReminder(eventId: string) {
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${eventId} FOR UPDATE`;
+      const event = await tx.event.findUnique({ where: { id: eventId } });
+      const now = Date.now();
+      if (
+        !event?.startsAt ||
+        event.startsAt.getTime() <= now ||
+        event.startsAt.getTime() > now + 24 * 60 * 60 * 1000
+      )
+        return;
+      const claimed = await tx.eventReminder.createMany({
+        data: [{ eventId }],
+        skipDuplicates: true,
+      });
+      if (!claimed.count) return;
+      await this.broadcast(tx, NotificationType.EVENT_REMINDER, {
+        id: event.id,
+        title: 'Upcoming event',
+        body: event.title,
+        targetKind: 'EVENT',
+      });
+    });
+  }
+}

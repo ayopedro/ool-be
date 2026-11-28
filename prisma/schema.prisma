@@ -100,20 +100,23 @@ model PermissionProfile {
 }
 
 model User {
-  id                  String             @id @default(uuid())
-  email               String             @unique
-  passwordHash        String?
-  isActive            Boolean            @default(true)
-  emailVerified       Boolean            @default(false)
-  isSuspended         Boolean            @default(false)
-  lastLogin           DateTime?
-  googleSubject       String?            @unique
-  tokenVersion        Int                @default(0)
-  roleId              String
-  role                Role               @relation(fields: [roleId], references: [id])
-  permissionProfileId String?
-  permissionProfile   PermissionProfile? @relation(fields: [permissionProfileId], references: [id], onDelete: Restrict)
-  member              Member?
+  id                          String                       @id @default(uuid())
+  email                       String                       @unique
+  passwordHash                String?
+  isActive                    Boolean                      @default(true)
+  emailVerified               Boolean                      @default(false)
+  isSuspended                 Boolean                      @default(false)
+  lastLogin                   DateTime?
+  googleSubject               String?                      @unique
+  tokenVersion                Int                          @default(0)
+  roleId                      String
+  role                        Role                         @relation(fields: [roleId], references: [id])
+  permissionProfileId         String?
+  permissionProfile           PermissionProfile?           @relation(fields: [permissionProfileId], references: [id], onDelete: Restrict)
+  member                      Member?
+  notifications               Notification[]
+  notificationTypeMutes       NotificationTypeMute[]
+  notificationFellowshipMutes NotificationFellowshipMute[]
 
   @@index([permissionProfileId])
   @@map("users")
@@ -200,6 +203,8 @@ model Fellowship {
   memberships        FellowshipMembership[]
   membershipRequests FellowshipMembershipRequest[]
   posts              FellowshipPost[]
+  notifications      Notification[]
+  notificationMutes  NotificationFellowshipMute[]
 
   @@index([name, id])
   @@index([area, name, id])
@@ -245,6 +250,57 @@ model FellowshipPost {
   @@index([fellowshipId, parentId, createdAt, id])
   @@index([authorId])
   @@map("fellowship_posts")
+}
+
+enum NotificationType {
+  ANNOUNCEMENT
+  EVENT_REMINDER
+  FELLOWSHIP_POST
+  FELLOWSHIP_REPLY
+}
+
+enum NotificationTargetKind {
+  ANNOUNCEMENT
+  EVENT
+  FELLOWSHIP_POST
+}
+
+model Notification {
+  id           String                 @id @default(uuid())
+  userId       String
+  type         NotificationType
+  title        String
+  body         String
+  targetKind   NotificationTargetKind
+  targetId     String
+  fellowshipId String?
+  createdAt    DateTime               @default(now())
+  readAt       DateTime?
+  user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fellowship   Fellowship?            @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type, targetId])
+  @@index([userId, createdAt, id])
+  @@map("notifications")
+}
+
+model NotificationTypeMute {
+  userId String
+  type   NotificationType
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, type])
+  @@map("notification_type_mutes")
+}
+
+model NotificationFellowshipMute {
+  userId       String
+  fellowshipId String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fellowship   Fellowship @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+
+  @@id([userId, fellowshipId])
+  @@map("notification_fellowship_mutes")
 }
 
 model Group {
@@ -325,4 +381,54 @@ model AuditEvent {
 
   @@index([createdAt, id])
   @@map("audit_events")
+}
+
+model Event {
+  id              String         @id @default(uuid())
+  title           String
+  description     String?
+  date            String
+  times           String
+  startsAt        DateTime?
+  startTimezone   String?
+  location        String?
+  imageUrl        String?
+  imageAlt        String?
+  calendarUrl     String?
+  registrationUrl String?
+  createdAt       DateTime       @default(now())
+  announcements   Announcement[]
+  reminder        EventReminder?
+
+  @@map("events")
+}
+
+model EventReminder {
+  eventId String @id
+  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@map("event_reminders")
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  PUBLISHED
+}
+
+model Announcement {
+  id        String             @id @default(uuid())
+  title     String
+  body      String
+  date      String?
+  location  String?
+  imageUrl  String?
+  imageAlt  String?
+  status    AnnouncementStatus @default(DRAFT)
+  eventId   String?
+  event     Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt DateTime           @default(now())
+
+  @@index([status, createdAt])
+  @@index([eventId])
+  @@map("announcements")
 }

@@ -228,6 +228,36 @@ dependency regularly. No email addresses are sent to a checking service.
 Existing sessions remain valid and can be refreshed until they expire or are
 otherwise revoked; the restriction is enforced at the next sign-in.
 
+## In-app notifications
+
+Authenticated members receive notifications for published announcements, event
+reminders and new fellowship wall posts and replies. An event with an exact
+start is eligible from 24 hours before it starts; events without one have no
+reminder. The scheduler checks every minute and catches up while the event is
+still upcoming. A PostgreSQL transaction ensures each event is processed once
+across instances; changing the start after delivery does not send another
+reminder. Members are selected at delivery time, excluding muted types and
+inactive, suspended or unverified users.
+
+- `GET /notifications?cursor=&limit=` returns `{ items, nextCursor }`, newest
+  first, with a default limit of 20 and maximum of 50. Items contain `id`,
+  `type`, `title`, `body`, `createdAt`, nullable `readAt`, and `target`
+  (`{ kind, id, fellowshipId? }`). Target kinds are `ANNOUNCEMENT`, `EVENT`,
+  and `FELLOWSHIP_POST`.
+- `PATCH /notifications/:id/read` marks an owned notification read.
+- `GET /notifications/preferences` returns `{ mutedTypes,
+  mutedFellowshipIds }`. `PUT /notifications/preferences/types/:type` and
+  `PUT /notifications/preferences/fellowships/:fellowshipId` accept
+  `{ "muted": true }` or `{ "muted": false }` and return the updated
+  preferences. Types are `ANNOUNCEMENT`, `EVENT_REMINDER`, `FELLOWSHIP_POST`,
+  and `FELLOWSHIP_REPLY`.
+
+Fellowship notifications go only to approved members other than the author;
+per-fellowship mutes require membership. Mutes prevent future deliveries but do
+not remove existing notifications. Fellowship notifications are no longer
+visible if membership is revoked. `GET /fellowships/mine` lists the current
+member's fellowship options.
+
 ## House fellowships
 
 House fellowships are separate from groups and departments. Any signed-in user
@@ -414,6 +444,47 @@ password or Google sign-ins, not refreshes. Groups are not part of this API.
 `@ApiResponseMetadata({ message: 'Created' })` sets the success envelope's
 message on a controller or route. Route metadata takes precedence, and the
 default message remains `Success`. This does not change Swagger documentation.
+
+## Events and announcements
+
+`GET /events`, `GET /events/:id`, and `GET /announcements` are public and
+return events or published announcements. Lists return arrays in the usual
+`data` response envelope. Dates are calendar dates (`YYYY-MM-DD`), without a
+timezone; event `times` is display text.
+
+Administrators with `events:write` can `POST /events` with `title`, `date`,
+`times`, and optional `description`, `location`, `imageUrl`, `imageAlt`,
+`calendarUrl`, `registrationUrl`, `startsAt`, and `startTimezone`. `startsAt`
+is an ISO 8601 date-time with an explicit `Z` or numeric offset matching the
+IANA `startTimezone`; it is stored and returned as UTC. The local start date
+must match the event date. Both fields must be set or cleared together and may
+be null, in which case timed reminders cannot be scheduled.
+`PATCH /events/:id` updates these fields.
+Set `createAnnouncement: true` on creation to atomically create an editable
+draft, prefilled from the event's title, description, date and location. This
+also requires `announcements:write`. Creation returns
+`data: { event, announcement }`, with `announcement: null` if not requested.
+The event image is not copied into the draft.
+
+Administrators with `announcements:write` can `GET /announcements/drafts`,
+`POST /announcements`, `PATCH /announcements/:id`, and
+`POST /announcements/:id/publish`. Creation requires `title` and `body`, and
+accepts optional `date`, `location`, `imageUrl`, and `imageAlt`; optional
+fields may be cleared with null. Drafts are not included in the public list.
+Only drafts can be edited or published. The seed creates the two write scopes
+but does not grant them; grant them to authorized administrator profiles.
+
+`POST /uploads/images` accepts multipart field `file` from administrators
+holding either write scope, and returns `data: { url }`. It accepts JPEG, PNG,
+and WebP files up to 5 MiB and re-encodes them without metadata. This service
+does not upload arbitrary files. Configure `IMAGE_STORAGE_PROVIDER` to `s3`,
+`r2`, or `cloudinary` and the corresponding settings in `.env.example`.
+For S3, supply bucket, region, access key, secret key and an HTTPS public base
+URL. For R2, supply bucket, HTTPS endpoint, access key, secret key and HTTPS
+public base URL. For Cloudinary, supply cloud name, API key and API secret.
+The bucket/CDN must already be configured for public reads; no resources are
+provisioned. Uploaded image URLs are publicly accessible immediately, including
+images attached to drafts. Without configuration, uploads return 503.
 
 ## Document uploads
 

@@ -44,6 +44,13 @@ describe('configuration', () => {
     vi.stubEnv('PORT', undefined);
     vi.stubEnv('DATABASE_URL', 'postgresql://localhost:5432/ool');
     vi.stubEnv('REDIS_URL', undefined);
+    for (const name of [
+      'NEWSLETTER_FRONTEND_URL',
+      'NEWSLETTER_TOKEN_SECRET',
+      'SANITY_PROJECT_ID',
+      'SANITY_DATASET',
+      'SANITY_READ_TOKEN',
+    ]) vi.stubEnv(name, undefined);
 
     expect(configuration()).toEqual({
       app: { port: 3000, environment: 'production' },
@@ -56,6 +63,13 @@ describe('configuration', () => {
       auth: {
         codeSecret: 'test-code-secret',
         googleClientId: 'test-google-client',
+      },
+      newsletter: {
+        frontendUrl: '',
+        tokenSecret: '',
+        sanityProjectId: '',
+        sanityDataset: '',
+        sanityReadToken: '',
       },
       messaging: {
         provider: 'sendgrid',

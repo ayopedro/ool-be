@@ -49,6 +49,11 @@ import { FellowshipsModule } from './fellowships/fellowships.module';
 import { DepartmentsController } from './departments/departments.controller';
 import { DepartmentsService } from './departments/departments.service';
 import { NewsletterModule } from './newsletter/newsletter.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { ContentController } from './content/content.controller';
+import { ContentService } from './content/content.service';
+import { UploadController } from './uploads/upload.controller';
+import { UploadService } from './uploads/upload.service';
 
 @Module({
   imports: [
@@ -72,6 +77,7 @@ import { NewsletterModule } from './newsletter/newsletter.module';
     GroupsModule,
     FellowshipsModule,
     NewsletterModule,
+    NotificationsModule,
   ],
   controllers: [
     AppController,
@@ -79,12 +85,16 @@ import { NewsletterModule } from './newsletter/newsletter.module';
     MemberController,
     AccessController,
     DepartmentsController,
+    ContentController,
+    UploadController,
   ],
   providers: [
     AppService,
     MemberService,
     AccessService,
     DepartmentsService,
+    ContentService,
+    UploadService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,

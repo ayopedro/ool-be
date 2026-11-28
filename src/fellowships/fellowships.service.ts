@@ -8,6 +8,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
+import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CreateFellowshipDto,
   CreateFellowshipPostDto,
@@ -31,7 +32,11 @@ type MembershipState = 'NONE' | 'PENDING' | 'MEMBER' | 'LEADER';
 
 @Injectable()
 export class FellowshipsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async list(query: FellowshipDirectoryQueryDto, userId?: string) {
     const cursor = query.cursor
@@ -312,13 +317,17 @@ export class FellowshipsService {
     userId: string,
   ) {
     const memberId = await this.requireMember(fellowshipId, userId);
-    const post = await this.prisma.fellowshipPost.create({
-      data: { fellowshipId, authorId: memberId, content: dto.content },
-      include: {
-        author: {
-          select: { id: true, userId: true, firstName: true, lastName: true },
+    const post = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.fellowshipPost.create({
+        data: { fellowshipId, authorId: memberId, content: dto.content },
+        include: {
+          author: {
+            select: { id: true, userId: true, firstName: true, lastName: true },
+          },
         },
-      },
+      });
+      await this.notifications.fellowshipPost(tx, created);
+      return created;
     });
     return this.presentPost(post);
   }
@@ -335,18 +344,22 @@ export class FellowshipsService {
       select: { id: true },
     });
     if (!parent) throw new NotFoundException('Wall post not found');
-    const post = await this.prisma.fellowshipPost.create({
-      data: {
-        fellowshipId,
-        authorId: memberId,
-        parentId: postId,
-        content: dto.content,
-      },
-      include: {
-        author: {
-          select: { id: true, userId: true, firstName: true, lastName: true },
+    const post = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.fellowshipPost.create({
+        data: {
+          fellowshipId,
+          authorId: memberId,
+          parentId: postId,
+          content: dto.content,
         },
-      },
+        include: {
+          author: {
+            select: { id: true, userId: true, firstName: true, lastName: true },
+          },
+        },
+      });
+      await this.notifications.fellowshipPost(tx, created);
+      return created;
     });
     return this.presentPost(post);
   }
