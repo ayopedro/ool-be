@@ -25,6 +25,7 @@ async function seed() {
     'announcements:write',
     'manuals:manage',
     'newsletter:send',
+    'email-settings:manage',
     'counselling:read',
     'feedback:read',
     'testimonies:moderate',

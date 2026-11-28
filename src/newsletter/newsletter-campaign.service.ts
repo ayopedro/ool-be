@@ -2,7 +2,11 @@ import { ConflictException, Logger, NotFoundException } from '@nestjs/common';
 import { Interval } from '@nestjs/schedule';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
-import { MessagingService } from '../messaging/messaging.service';
+import {
+  MessageConfigurationError,
+  MessagingService,
+  type PreparedMessageSender,
+} from '../messaging/messaging.service';
 import { NewsletterContentService } from './newsletter-content.service';
 import type { RetryNewsletterDto, SendNewsletterDto } from './newsletter.dto';
 import { NewsletterService } from './newsletter.service';
@@ -43,6 +47,7 @@ export class NewsletterCampaignService {
       return { campaignId: existing.id };
     }
     this.newsletter.validateCampaignConfiguration();
+    await this.messaging.prepare();
     const content = await this.content.load(dto);
     await this.prisma.$transaction(
       async (tx) => {
@@ -155,6 +160,19 @@ export class NewsletterCampaignService {
       });
       const deadline = Date.now() + 30_000;
       while (Date.now() < deadline) {
+        const pending = await this.prisma.newsletterDelivery.findFirst({
+          where: { status: 'PENDING' },
+          select: { id: true },
+        });
+        if (!pending) break;
+        let send: PreparedMessageSender;
+        try {
+          send = await this.messaging.prepare();
+        } catch (error) {
+          if (!(error instanceof MessageConfigurationError)) throw error;
+          this.logger.error(error.message);
+          return;
+        }
         const attemptId = randomUUID();
         const claimed = await this.prisma.$queryRaw<{ id: string }[]>`
           UPDATE "newsletter_deliveries"
@@ -168,7 +186,7 @@ export class NewsletterCampaignService {
           RETURNING "id"
         `;
         if (!claimed.length) break;
-        await this.deliver(claimed[0].id, attemptId);
+        if (!(await this.deliver(claimed[0].id, attemptId, send))) break;
       }
     } catch (error) {
       this.logger.error(
@@ -180,7 +198,12 @@ export class NewsletterCampaignService {
     }
   }
 
-  private async deliver(id: string, attemptId: string): Promise<void> {
+  private async deliver(
+    id: string,
+    attemptId: string,
+    send: PreparedMessageSender,
+  ): Promise<boolean> {
+    let configurationFailed = false;
     try {
       await this.prisma.$transaction(
         async (tx) => {
@@ -212,7 +235,7 @@ export class NewsletterCampaignService {
               subscriber.id,
               delivery.consentNonce,
             );
-            await this.messaging.send({
+            await send({
               to: subscriber.email,
               subject: delivery.campaign.subject,
               text: `${delivery.campaign.text}\n\nUnsubscribe: ${link}`,
@@ -222,7 +245,16 @@ export class NewsletterCampaignService {
               where: { id },
               data: { status: 'ACCEPTED', attemptId: null },
             });
-          } catch {
+          } catch (error) {
+            if (error instanceof MessageConfigurationError) {
+              configurationFailed = true;
+              this.logger.error(error.message);
+              await tx.newsletterDelivery.update({
+                where: { id },
+                data: { status: 'PENDING', attemptId: null },
+              });
+              return;
+            }
             this.logger.error(
               'Newsletter provider outcome is unknown for a recipient',
             );
@@ -243,5 +275,6 @@ export class NewsletterCampaignService {
         data: { status: 'UNKNOWN', attemptId: null },
       });
     }
+    return !configurationFailed;
   }
 }

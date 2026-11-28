@@ -1,8 +1,11 @@
 import { ConfigService } from '@nestjs/config';
+import { createTransport } from 'nodemailer';
 import type { AppConfig } from '../config/configuration';
+import type { SmtpConfiguration } from '../config/validation/messaging';
+import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { MessageProvider } from './message-provider.enum';
 
-interface Message {
+export interface Message {
   to: string;
   subject: string;
   text: string;
@@ -13,34 +16,62 @@ interface MessageSender {
   send(message: Message): Promise<void>;
 }
 
+export type PreparedMessageSender = (message: Message) => Promise<void>;
+
+export class MessageConfigurationError extends Error {}
+
+function smtpTransport(settings: SmtpConfiguration) {
+  return createTransport({
+    host: settings.host,
+    port: settings.port,
+    secure: settings.secure,
+    requireTLS: !settings.secure,
+    auth: { user: settings.user, pass: settings.password },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 10_000,
+  });
+}
+
 class MailtrapProvider implements MessageSender {
   constructor(
-    private readonly apiKey: string,
+    private readonly settings: SmtpConfiguration | null,
     private readonly from: string,
-    private readonly sandboxId: string,
   ) {}
 
   async send(message: Message): Promise<void> {
-    const response = await fetch(
-      `https://sandbox.api.mailtrap.io/api/send/${this.sandboxId}`,
-      {
-        method: 'POST',
-        headers: {
-          authorization: `Bearer ${this.apiKey}`,
-          'content-type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: { email: this.from },
-          to: [{ email: message.to }],
-          subject: message.subject,
-          text: message.text,
-          ...(message.html && { html: message.html }),
-        }),
-        signal: AbortSignal.timeout(10_000),
-      },
-    );
-    if (!response.ok)
-      throw new Error(`Mailtrap returned HTTP ${response.status}`);
+    const send = await this.prepare();
+    return send(message);
+  }
+
+  async prepare(): Promise<PreparedMessageSender> {
+    if (!this.settings) {
+      throw new MessageConfigurationError(
+        'Mailtrap SMTP settings are required for non-auth email',
+      );
+    }
+    const transport = smtpTransport(this.settings);
+    try {
+      if (!(await transport.verify()))
+        throw new Error('SMTP verification failed');
+    } catch {
+      throw new MessageConfigurationError(
+        'Mailtrap SMTP connection verification failed',
+      );
+    }
+    return async (message) => {
+      try {
+        const result = await transport.sendMail({
+          from: this.from,
+          ...message,
+        });
+        if (!result.accepted?.length || result.rejected?.length) {
+          throw new Error('SMTP recipient was not accepted');
+        }
+      } catch {
+        throw new Error('Mailtrap SMTP email delivery failed');
+      }
+    };
   }
 }
 
@@ -96,14 +127,18 @@ class ResendProvider implements MessageSender {
 
 export class MessagingService {
   private readonly provider: MessageSender;
+  private readonly messaging: AppConfig['messaging'];
 
-  constructor(config: ConfigService<AppConfig, true>) {
+  constructor(
+    config: ConfigService<AppConfig, true>,
+    private readonly authSettings: AuthEmailSettingsService,
+  ) {
     const messaging = config.get('messaging', { infer: true });
+    this.messaging = messaging;
     if (messaging.provider === MessageProvider.Mailtrap) {
       this.provider = new MailtrapProvider(
-        messaging.apiKey,
+        messaging.mailtrapSmtp,
         messaging.from,
-        messaging.sandboxId,
       );
     } else if (messaging.provider === MessageProvider.SendGrid) {
       this.provider = new SendGridProvider(messaging.apiKey, messaging.from);
@@ -112,7 +147,58 @@ export class MessagingService {
     }
   }
 
-  send(message: Message): Promise<void> {
-    return this.provider.send(message);
+  async send(message: Message): Promise<void> {
+    const send = await this.prepare();
+    return send(message);
+  }
+
+  async prepare(): Promise<PreparedMessageSender> {
+    this.validateApiConfiguration();
+    if (this.provider instanceof MailtrapProvider)
+      return this.provider.prepare();
+    return (message) => this.provider.send(message);
+  }
+
+  validateApiConfiguration(): void {
+    const { provider } = this.messaging;
+    if (provider === MessageProvider.Mailtrap) {
+      if (!this.messaging.mailtrapSmtp) {
+        throw new MessageConfigurationError(
+          'Mailtrap SMTP settings are required for non-auth email',
+        );
+      }
+      return;
+    }
+    const { apiKey } = this.messaging;
+    if (!apiKey) {
+      const name =
+        provider === MessageProvider.SendGrid
+          ? 'SENDGRID_API_KEY'
+          : 'RESEND_API_KEY';
+      throw new MessageConfigurationError(
+        `${name} is required for non-auth email`,
+      );
+    }
+  }
+
+  async sendAuth(message: Message): Promise<void> {
+    let settings: Awaited<ReturnType<AuthEmailSettingsService['resolve']>>;
+    try {
+      settings = await this.authSettings.resolve();
+    } catch {
+      throw new Error('SMTP authentication email settings unavailable');
+    }
+    try {
+      const smtp = smtpTransport(settings);
+      const result = await smtp.sendMail({
+        from: settings.from,
+        ...message,
+      });
+      if (!result.accepted?.length || result.rejected?.length) {
+        throw new Error('SMTP recipient was not accepted');
+      }
+    } catch {
+      throw new Error('SMTP authentication email delivery failed');
+    }
   }
 }
