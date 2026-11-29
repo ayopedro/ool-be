@@ -1,0 +1,127 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { FellowshipsService } from './fellowships.service';
+
+const author = {
+  id: 'member',
+  userId: 'user',
+  firstName: 'Test',
+  lastName: 'Author',
+};
+const tie = new Date('2026-02-02T00:00:00Z');
+const post = (id: string, createdAt: Date, parentId: string | null = null) => ({
+  id,
+  createdAt,
+  parentId,
+  content: id,
+  author,
+});
+
+describe('FellowshipsService wall pagination', () => {
+  const findMany = vi.fn();
+  const findFirst = vi.fn();
+  const prisma = {
+    fellowship: { findUnique: vi.fn().mockResolvedValue({ id: 'fellowship' }) },
+    fellowshipPost: { findMany, findFirst },
+  } as unknown as PrismaService;
+  const service = new FellowshipsService(prisma, {} as NotificationsService);
+
+  beforeEach(() => {
+    findMany.mockReset();
+    findFirst.mockReset();
+  });
+
+  it('uses descending creation time and id cursors for all root pages', async () => {
+    const newest = post('e', new Date('2026-02-03T00:00:00Z'));
+    const tied = ['d', 'c', 'b'].map((id) => post(id, tie));
+    const oldest = post('a', new Date('2026-02-01T00:00:00Z'));
+    findMany
+      .mockResolvedValueOnce([newest, tied[0], tied[1]])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([tied[1], tied[2], oldest])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([oldest])
+      .mockResolvedValueOnce([]);
+
+    const first = await service.posts('fellowship', undefined, 2);
+    const second = await service.posts('fellowship', first.nextCursor!, 2);
+    const third = await service.posts('fellowship', second.nextCursor!, 2);
+
+    expect(
+      [...first.items, ...second.items, ...third.items].map((p) => p.id),
+    ).toEqual(['e', 'd', 'c', 'b', 'a']);
+    expect(third.nextCursor).toBeNull();
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      where: { fellowshipId: 'fellowship', parentId: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 3,
+    });
+    expect(findMany.mock.calls[3][0]).toMatchObject({
+      where: {
+        fellowshipId: 'fellowship',
+        parentId: null,
+        OR: [{ createdAt: { lt: tie } }, { createdAt: tie, id: { lt: 'd' } }],
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    expect(findMany.mock.calls[6][0].where.OR).toEqual([
+      { createdAt: { lt: tie } },
+      { createdAt: tie, id: { lt: 'b' } },
+    ]);
+  });
+
+  it('keeps reply preview and pagination chronological', async () => {
+    const root = post('root', new Date('2026-02-03T00:00:00Z'));
+    const replies = [
+      post('a', tie, root.id),
+      post('b', tie, root.id),
+      post('c', new Date('2026-02-03T00:00:00Z'), root.id),
+    ];
+    findFirst.mockResolvedValue({ id: root.id });
+    findMany
+      .mockResolvedValueOnce([root])
+      .mockResolvedValueOnce(replies)
+      .mockResolvedValueOnce(replies.slice(0, 2))
+      .mockResolvedValueOnce(replies.slice(1, 3))
+      .mockResolvedValueOnce(replies.slice(2));
+
+    const wall = await service.posts('fellowship', undefined, 1);
+    expect(wall.items[0].replies.map((reply) => reply.id)).toEqual([
+      'a',
+      'b',
+      'c',
+    ]);
+    const first = await service.replies('fellowship', root.id, undefined, 1);
+    const second = await service.replies(
+      'fellowship',
+      root.id,
+      first.nextCursor!,
+      1,
+    );
+    const third = await service.replies(
+      'fellowship',
+      root.id,
+      second.nextCursor!,
+      1,
+    );
+    expect(
+      [...first.items, ...second.items, ...third.items].map((p) => p.id),
+    ).toEqual(['a', 'b', 'c']);
+    expect(third.nextCursor).toBeNull();
+    expect(findMany.mock.calls[1][0]).toMatchObject({
+      where: { fellowshipId: 'fellowship', parentId: root.id },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    expect(findMany.mock.calls[3][0]).toMatchObject({
+      where: {
+        fellowshipId: 'fellowship',
+        parentId: root.id,
+        OR: [{ createdAt: { gt: tie } }, { createdAt: tie, id: { gt: 'a' } }],
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  });
+});

@@ -339,23 +339,31 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
       .set('Authorization', bearer(leaderId))
       .send({ content: 'Nested replies are not supported' })
       .expect(404);
-    await request(app.getHttpServer())
+    const anotherPost = await request(app.getHttpServer())
       .post(`/fellowships/${fellowshipId}/posts`)
       .set('Authorization', bearer(leaderId))
       .send({ content: 'Another post' })
       .expect(201);
+    await prisma.fellowshipPost.update({
+      where: { id: post.body.data.id },
+      data: { createdAt: new Date('2026-01-01T00:00:00Z') },
+    });
+    await prisma.fellowshipPost.update({
+      where: { id: anotherPost.body.data.id },
+      data: { createdAt: new Date('2026-01-02T00:00:00Z') },
+    });
     const wall = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
       .query({ limit: 1 })
       .expect(200);
-    expect(wall.body.data.items[0].content).toBe('Hello');
-    expect(wall.body.data.items[0].replies[0].content).toBe('Welcome');
+    expect(wall.body.data.items[0].content).toBe('Another post');
     expect(wall.body.data.nextCursor).toBeTruthy();
     const pageTwo = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
       .query({ limit: 1, cursor: wall.body.data.nextCursor })
       .expect(200);
-    expect(pageTwo.body.data.items[0].content).toBe('Another post');
+    expect(pageTwo.body.data.items[0].content).toBe('Hello');
+    expect(pageTwo.body.data.items[0].replies[0].content).toBe('Welcome');
     expect(pageTwo.body.data.nextCursor).toBeNull();
     const author = await prisma.member.findUniqueOrThrow({
       where: { userId: leaderId },
@@ -370,9 +378,9 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     });
     const preview = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
-      .query({ limit: 1 })
+      .query({ limit: 2 })
       .expect(200);
-    const firstPost = preview.body.data.items[0];
+    const firstPost = preview.body.data.items[1];
     expect(firstPost.replies).toHaveLength(20);
     expect(firstPost.repliesNextCursor).toBeTruthy();
     const remaining = await request(app.getHttpServer())
@@ -399,5 +407,68 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
       .get(`/fellowships/${fellowshipId}/posts`)
       .query({ cursor: 'invalid' })
       .expect(400);
+  });
+
+  it('paginates newest wall posts and chronological replies across equal timestamps', async () => {
+    const author = await prisma.member.findUniqueOrThrow({
+      where: { userId: outsiderId },
+    });
+    const ids = Array.from({ length: 5 }, () => randomUUID()).sort();
+    const tie = new Date('2026-02-02T00:00:00Z');
+    await prisma.fellowshipPost.createMany({
+      data: ids.map((id, index) => ({
+        id,
+        fellowshipId: secondId,
+        authorId: author.id,
+        content: `Post ${index}`,
+        createdAt:
+          index === 0
+            ? new Date('2026-02-01T00:00:00Z')
+            : index === 4
+              ? new Date('2026-02-03T00:00:00Z')
+              : tie,
+      })),
+    });
+    const replyIds = Array.from({ length: 3 }, () => randomUUID()).sort();
+    await prisma.fellowshipPost.createMany({
+      data: replyIds.map((id, index) => ({
+        id,
+        fellowshipId: secondId,
+        parentId: ids[4],
+        authorId: author.id,
+        content: 'Reply',
+        createdAt: index === 2 ? new Date('2026-02-03T00:00:00Z') : tie,
+      })),
+    });
+
+    const postIds: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const response: request.Response = await request(app.getHttpServer())
+        .get(`/fellowships/${secondId}/posts`)
+        .query({ limit: 2, ...(cursor ? { cursor } : {}) })
+        .expect(200);
+      postIds.push(
+        ...response.body.data.items.map((item: { id: string }) => item.id),
+      );
+      cursor = response.body.data.nextCursor;
+    } while (cursor && postIds.length <= ids.length);
+    expect(cursor).toBeNull();
+    expect(postIds).toEqual([ids[4], ids[3], ids[2], ids[1], ids[0]]);
+
+    const replies: string[] = [];
+    cursor = null;
+    do {
+      const response: request.Response = await request(app.getHttpServer())
+        .get(`/fellowships/${secondId}/posts/${ids[4]}/replies`)
+        .query({ limit: 1, ...(cursor ? { cursor } : {}) })
+        .expect(200);
+      replies.push(
+        ...response.body.data.items.map((item: { id: string }) => item.id),
+      );
+      cursor = response.body.data.nextCursor;
+    } while (cursor && replies.length <= replyIds.length);
+    expect(cursor).toBeNull();
+    expect(replies).toEqual(replyIds);
   });
 });
