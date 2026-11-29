@@ -53,6 +53,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       } else {
         message = exception.message;
       }
+      if (errors) {
+        this.logger.warn(
+          `${statusCode} ${JSON.stringify(message)} ${JSON.stringify(errors)}`,
+          HttpExceptionFilter.name,
+        );
+      }
     } else {
       this.logger.error(exception);
     }
