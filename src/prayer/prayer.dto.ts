@@ -41,7 +41,8 @@ export class CreatePrayerRequestDto {
   @ApiPropertyOptional({
     maxLength: 320,
     format: 'email',
-    description: 'Only shown to the intercessors department leader.',
+    description:
+      'Shown to the intercessors team so they can follow up, unless the request is anonymous.',
   })
   @Transform(emptyToUndefined)
   @ValidateIf((_dto, value: unknown) => value !== undefined)

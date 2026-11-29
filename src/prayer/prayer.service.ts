@@ -102,7 +102,8 @@ export class PrayerService {
       items: rows.slice(0, query.limit).map((row) => ({
         id: row.id,
         displayName: row.isAnonymous ? null : row.name,
-        email: access.canManage ? row.email : null,
+        // The whole team can follow up, but never on an anonymous request: an email would identify them.
+        email: row.isAnonymous ? null : row.email,
         message: row.message,
         createdAt: row.createdAt,
         prayedCount: row._count.prayers,
