@@ -241,6 +241,68 @@ export class NotificationsService {
     });
   }
 
+  async reacted(target: {
+    recipientUserId: string;
+    actorMemberId: string;
+    actorName: string;
+    kind: 'MEMBER_POST' | 'FELLOWSHIP_POST' | 'TESTIMONY';
+    id: string;
+    fellowshipId?: string;
+  }) {
+    const type = NotificationType.REACTION;
+    const column = {
+      MEMBER_POST: 'memberPostId',
+      FELLOWSHIP_POST: 'fellowshipPostId',
+      TESTIMONY: 'testimonyId',
+    }[target.kind];
+    const noun = target.kind === 'TESTIMONY' ? 'testimony' : 'post';
+    try {
+      const recipient = await this.prisma.user.findFirst({
+        where: {
+          id: target.recipientUserId,
+          isActive: true,
+          isSuspended: false,
+          emailVerified: true,
+          notificationTypeMutes: { none: { type } },
+          ...(target.fellowshipId
+            ? {
+                notificationFellowshipMutes: {
+                  none: { fellowshipId: target.fellowshipId },
+                },
+              }
+            : {}),
+        },
+        select: { id: true },
+      });
+      if (!recipient) return;
+      const others = await this.prisma.feedReaction.count({
+        where: { [column]: target.id, memberId: { not: target.actorMemberId } },
+      });
+      const body = `${target.actorName}${others ? ` and ${others} ${others === 1 ? 'other' : 'others'}` : ''} reacted to your ${noun}`;
+      const data = {
+        title: 'New reaction',
+        body,
+        targetKind: target.kind,
+        fellowshipId: target.fellowshipId ?? null,
+      };
+      await this.prisma.notification.upsert({
+        where: {
+          userId_type_targetId: {
+            userId: recipient.id,
+            type,
+            targetId: target.id,
+          },
+        },
+        create: { userId: recipient.id, type, targetId: target.id, ...data },
+        update: { ...data, readAt: null, createdAt: new Date() },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send reaction notification: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   async announcementPublished(
     tx: Prisma.TransactionClient,
     announcement: { id: string; title: string },

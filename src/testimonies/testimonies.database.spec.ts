@@ -1,6 +1,7 @@
 import { PrismaPg } from '@prisma/adapter-pg';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { NotificationsService } from '../notifications/notifications.service';
 import type { PrismaService } from '../database/prisma.service';
 import { PrismaClient } from '../generated/prisma/client';
 import { TestimoniesService } from './testimonies.service';
@@ -12,7 +13,12 @@ describe.skipIf(!databaseUrl)('testimonies with PostgreSQL', () => {
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString: databaseUrl! }),
   });
-  const service = new TestimoniesService(prisma as PrismaService);
+  const service = new TestimoniesService(
+    prisma as PrismaService,
+    {
+      reacted: async () => undefined,
+    } as unknown as NotificationsService,
+  );
   let userId: string;
   let roleId: string;
 

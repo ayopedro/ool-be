@@ -62,6 +62,27 @@ export const publicTestimony = object({
   authorName: nullableText,
   createdAt: dateTime,
 });
+export const testimonyWallItem = object({
+  id,
+  content: text,
+  authorName: nullableText,
+  anonymous: boolean,
+  status: { type: 'string', enum: ['PENDING', 'APPROVED', 'REJECTED'] },
+  isOwner: boolean,
+  createdAt: dateTime,
+  reactionCounts: object({
+    LIKE: integer,
+    LOVE: integer,
+    PRAY: integer,
+    CELEBRATE: integer,
+    LAUGH: integer,
+  }),
+  myReaction: {
+    type: 'string',
+    enum: ['LIKE', 'LOVE', 'PRAY', 'CELEBRATE', 'LAUGH'],
+    nullable: true,
+  },
+});
 export const scope = object({ id, name: text });
 export const profile = object({
   id,

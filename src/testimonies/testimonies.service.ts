@@ -4,7 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { FeedReactionType } from '../generated/prisma/enums';
+import { NotificationsService } from '../notifications/notifications.service';
 import { SubmitTestimonyDto } from './testimonies.dto';
 
 const author = { id: true, firstName: true, lastName: true } as const;
@@ -19,7 +22,123 @@ const moderationSelect = {
 
 @Injectable()
 export class TestimoniesService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+  ) {}
+
+  async wall(userId: string) {
+    const member = await this.requireMember(userId);
+    const items = await this.prisma.testimony.findMany({
+      where: { OR: [{ status: 'APPROVED' }, { authorId: member.id }] },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: {
+        id: true,
+        content: true,
+        anonymous: true,
+        status: true,
+        createdAt: true,
+        authorId: true,
+        author: { select: { firstName: true, lastName: true } },
+      },
+    });
+    const sources = items.map(({ id }) => ({ testimonyId: id }));
+    const [counts, mine] = items.length
+      ? await Promise.all([
+          this.prisma.feedReaction.groupBy({
+            by: ['testimonyId', 'reaction'],
+            where: { OR: sources },
+            _count: { _all: true },
+          }),
+          this.prisma.feedReaction.findMany({
+            where: { memberId: member.id, OR: sources },
+            select: { testimonyId: true, reaction: true },
+          }),
+        ])
+      : [[], []];
+    const countById = new Map<string, Record<FeedReactionType, number>>();
+    for (const row of counts) {
+      if (!row.testimonyId) continue;
+      const itemCounts =
+        countById.get(row.testimonyId) ?? this.emptyReactionCounts();
+      itemCounts[row.reaction] = row._count._all;
+      countById.set(row.testimonyId, itemCounts);
+    }
+    const mineById = new Map(
+      mine.map((row) => [row.testimonyId, row.reaction]),
+    );
+    return items.map((item) => {
+      const isOwner = item.authorId === member.id;
+      return {
+        id: item.id,
+        content: item.content,
+        authorName:
+          item.anonymous && !isOwner
+            ? null
+            : `${item.author.firstName} ${item.author.lastName}`,
+        anonymous: item.anonymous,
+        status: item.status,
+        isOwner,
+        createdAt: item.createdAt,
+        reactionCounts: countById.get(item.id) ?? this.emptyReactionCounts(),
+        myReaction: mineById.get(item.id) ?? null,
+      };
+    });
+  }
+
+  async setReaction(
+    userId: string,
+    testimonyId: string,
+    reaction: FeedReactionType | null,
+  ) {
+    const member = await this.requireMember(userId);
+    const testimony = await this.prisma.testimony.findFirst({
+      where: { id: testimonyId, status: 'APPROVED' },
+      select: { id: true, author: { select: { userId: true } } },
+    });
+    if (!testimony) throw new NotFoundException('Testimony not found');
+    if (reaction === null) {
+      await this.prisma.feedReaction.deleteMany({
+        where: { memberId: member.id, testimonyId },
+      });
+      return;
+    }
+    const where = {
+      memberId_testimonyId: { memberId: member.id, testimonyId },
+    };
+    const existing = await this.prisma.feedReaction.findUnique({
+      where,
+      select: { reaction: true },
+    });
+    await this.prisma.feedReaction.upsert({
+      where,
+      create: { memberId: member.id, testimonyId, reaction },
+      update: { reaction },
+    });
+    if (existing?.reaction !== reaction && testimony.author.userId !== userId) {
+      await this.notifications.reacted({
+        recipientUserId: testimony.author.userId,
+        actorMemberId: member.id,
+        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        kind: 'TESTIMONY',
+        id: testimonyId,
+      });
+    }
+  }
+
+  private emptyReactionCounts(): Record<FeedReactionType, number> {
+    return { LIKE: 0, LOVE: 0, PRAY: 0, CELEBRATE: 0, LAUGH: 0 };
+  }
+
+  private async requireMember(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    if (!member) throw new ForbiddenException('A member profile is required');
+    return member;
+  }
 
   async submit(userId: string, dto: SubmitTestimonyDto) {
     const member = await this.prisma.member.findUnique({

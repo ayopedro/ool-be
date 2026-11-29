@@ -28,6 +28,8 @@ describe('FeedService', () => {
   const reactionsFindMany = vi.fn();
   const reactionsUpsert = vi.fn();
   const reactionsDeleteMany = vi.fn();
+  const reactionsFindUnique = vi.fn();
+  const reacted = vi.fn();
 
   const prisma = {
     member: { findUnique: memberFindUnique },
@@ -55,6 +57,7 @@ describe('FeedService', () => {
       groupBy: reactionsGroupBy,
       findMany: reactionsFindMany,
       upsert: reactionsUpsert,
+      findUnique: reactionsFindUnique,
       deleteMany: reactionsDeleteMany,
     },
   } as unknown as PrismaService;
@@ -78,7 +81,9 @@ describe('FeedService', () => {
     fellowshipPostsFindMany.mockResolvedValue([]);
     reactionsGroupBy.mockResolvedValue([]);
     reactionsFindMany.mockResolvedValue([]);
-    service = new FeedService(prisma);
+    service = new FeedService(prisma, {
+      reacted,
+    } as unknown as NotificationsService);
   });
 
   it('merges feed sources and limits fellowship posts to approved memberships', async () => {
@@ -250,6 +255,41 @@ describe('FeedService', () => {
     expect(reactionsUpsert).not.toHaveBeenCalled();
     expect(reactionsDeleteMany).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [FeedType.MEMBER_POST, memberPostsFindFirst],
+    [FeedType.FELLOWSHIP_POST, fellowshipPostsFindFirst],
+  ])(
+    'notifies the %s author only when someone else reacts',
+    async (type, find) => {
+      const authorId = '0c9e6f1e-5d7c-4a38-a1c2-3a8e8c7f6b10';
+      find.mockResolvedValue({
+        id: postId,
+        fellowshipId,
+        author: { userId: authorId },
+      });
+      reactionsFindUnique.mockResolvedValue(null);
+      await service.setReaction(userId, type, postId, FeedReactionType.LOVE);
+      expect(reacted).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientUserId: authorId,
+          kind: type,
+          id: postId,
+        }),
+      );
+
+      reacted.mockClear();
+      reactionsFindUnique.mockResolvedValue({
+        reaction: FeedReactionType.LOVE,
+      });
+      await service.setReaction(userId, type, postId, FeedReactionType.LOVE);
+      find.mockResolvedValue({ id: postId, author: { userId } });
+      reactionsFindUnique.mockResolvedValue(null);
+      await service.setReaction(userId, type, postId, FeedReactionType.LOVE);
+      await service.setReaction(userId, type, postId, null);
+      expect(reacted).not.toHaveBeenCalled();
+    },
+  );
 
   it('requires a member profile to change reactions', async () => {
     memberFindUnique.mockResolvedValue(null);
