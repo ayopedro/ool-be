@@ -2,6 +2,7 @@ import {
   Controller,
   Inject,
   Post,
+  Query,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
@@ -15,6 +16,8 @@ import {
 } from '@nestjs/swagger';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { STORAGE_FOLDERS } from '../storage/object-storage';
+import { ImageUploadQueryDto } from './upload.dto';
 import { MAX_IMAGE_BYTES, UploadService } from './upload.service';
 
 @ApiTags('Uploads')
@@ -28,7 +31,7 @@ export class UploadController {
   @ApiOperation({
     summary: 'Upload an image',
     description:
-      'Requires the admin role and events:write, announcements:write or homepage:manage. Accepts one JPEG, PNG, or WebP image up to 5 MiB.',
+      'Requires the admin role and events:write, announcements:write or homepage:manage. Accepts one JPEG, PNG, or WebP image up to 5 MiB, stored under images/<folder>/.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -50,7 +53,13 @@ export class UploadController {
       limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
     }),
   )
-  image(@UploadedFile() file: { buffer: Buffer } | undefined) {
-    return this.uploads.image(file);
+  image(
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+    @Query() query: ImageUploadQueryDto,
+  ) {
+    return this.uploads.image(
+      file,
+      `${STORAGE_FOLDERS.images}/${query.folder ?? 'general'}`,
+    );
   }
 }

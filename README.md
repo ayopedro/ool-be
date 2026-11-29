@@ -130,14 +130,9 @@ migration registers `bulletins:write` but does not grant it to existing profiles
 Uploads become public immediately, including future Sundays. PDF parsing does
 not sanitize document contents; only trusted admins should upload files.
 
-Bulletins require a private S3 or R2 bucket and a credential restricted to
-reading and writing its `bulletins/` prefix. Set `BULLETIN_STORAGE_PROVIDER`
-to `s3` or `r2`, plus `BULLETIN_STORAGE_BUCKET`,
-`BULLETIN_STORAGE_ACCESS_KEY_ID`, and `BULLETIN_STORAGE_SECRET_ACCESS_KEY`.
-For S3 set `BULLETIN_STORAGE_REGION`; for R2 set the HTTPS
-`BULLETIN_STORAGE_ENDPOINT`. Configure every backend instance with the same
-bucket and credentials before enabling uploads. The API proxies public PDFs;
-the bucket need not be public. Back up the database and bucket together.
+Bulletin uploads use the file storage described under
+[File storage](#file-storage); bulletin PDFs live in its `bulletins/` folder
+and the API serves them. Back up the database and bucket together.
 Uploaded objects are immutable: replacement and database failures can leave
 unreferenced objects. Do not apply age-based deletion to the prefix: only
 remove objects after safely reconciling database references, in-flight writes,
@@ -265,6 +260,26 @@ scope missing from the database, so a new scope can be granted once deployed.
 
 Passwords must be at least 8 characters with a letter and a number. Any
 characters are allowed, and common passwords are rejected.
+
+## File storage
+
+Every upload goes to one S3 or R2 bucket, in folders:
+
+| Folder | Contents |
+| --- | --- |
+| `bulletins/` | Sunday bulletin PDFs (served through the API) |
+| `help-bank/` | Help Bank offer photos |
+| `images/events/`, `images/announcements/`, `images/homepage/`, `images/general/` | Images from `POST /uploads/images?folder=…` (default `general`) |
+
+Set `STORAGE_PROVIDER` (`s3` or `r2`), `STORAGE_BUCKET`,
+`STORAGE_ACCESS_KEY_ID` and `STORAGE_SECRET_ACCESS_KEY`. S3 also needs
+`STORAGE_REGION`; R2 needs the HTTPS `STORAGE_ENDPOINT`
+(`https://<account>.r2.cloudflarestorage.com`). Images are linked directly, so
+the bucket needs public read access and `STORAGE_PUBLIC_BASE_URL` set to its
+public HTTPS domain (an R2 custom domain or `r2.dev` URL). Object names are
+random, and bulletins are public anyway. Don't store anything private in this
+bucket. Until storage is set up, uploads return 503 and the rest of the API
+works.
 
 ## API documentation
 

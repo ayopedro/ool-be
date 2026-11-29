@@ -6,7 +6,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../src/app.module';
 import { AuthTokenStore } from '../src/auth/auth-token.store';
-import { BulletinStorage } from '../src/bulletins/bulletin.storage';
+import { ObjectStorage } from '../src/storage/object-storage';
 import { PrismaService } from '../src/database/prisma.service';
 import { Prisma } from '../src/generated/prisma/client';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
@@ -105,7 +105,7 @@ describe('bulletins', () => {
         },
         auditEvent: { create: vi.fn().mockResolvedValue({}) },
       })
-      .overrideProvider(BulletinStorage)
+      .overrideProvider(ObjectStorage)
       .useValue({
         put,
         get: vi.fn(async (key: string) => objects.get(key)),

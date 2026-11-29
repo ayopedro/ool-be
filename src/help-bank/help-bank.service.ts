@@ -8,6 +8,7 @@ import {
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedUser } from '../auth/authenticated-request';
+import { STORAGE_FOLDERS } from '../storage/object-storage';
 import { UploadService } from '../uploads/upload.service';
 import {
   canModerateHelpBank,
@@ -161,7 +162,7 @@ export class HelpBankService {
 
   uploadPhoto(user: AuthenticatedUser, file: { buffer: Buffer } | undefined) {
     this.requireMember(user);
-    return this.uploads.image(file);
+    return this.uploads.image(file, STORAGE_FOLDERS.helpBank);
   }
 
   async createOffer(user: AuthenticatedUser, dto: OfferDto) {

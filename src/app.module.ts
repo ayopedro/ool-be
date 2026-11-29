@@ -82,7 +82,7 @@ import { LivestreamSettingsController } from './livestream/livestream-settings.c
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
 import { BulletinController } from './bulletins/bulletin.controller';
 import { BulletinService } from './bulletins/bulletin.service';
-import { BulletinStorage } from './bulletins/bulletin.storage';
+import { ObjectStorage } from './storage/object-storage';
 import { TelemetryController } from './telemetry/telemetry.controller';
 import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
 
@@ -152,7 +152,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     LivestreamSettingsService,
     HomepageSettingsService,
     BulletinService,
-    BulletinStorage,
+    ObjectStorage,
     TelemetryLifecycle,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
