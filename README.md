@@ -76,14 +76,17 @@ granting it to existing profiles. An access manager with this scope can add it
 to an admin permission profile and assign the profile; super admins have all
 scopes. `GET /auth/me` returns the current role and effective scopes.
 
-Sunday bulletins are public: `GET /bulletins` lists `{id, sundayDate,
+Sunday bulletins are public: `GET /bulletins` lists `{id, sundayDate, title,
 createdAt}` newest Sunday first, and `GET /bulletins/:id/pdf` views the PDF
 (`?download=1` downloads it). Metadata is returned in the standard envelope;
 `sundayDate` is `YYYY-MM-DD`. Admins with `bulletins:write` can upload using
-`POST /bulletins` multipart fields `sundayDate` and `file`, or replace a PDF
+`POST /bulletins` multipart fields `sundayDate`, `file`, and optional `title`,
+or replace a PDF
 using `PUT /bulletins/:id/pdf` with `file`. Dates must be Sundays and unique;
 PDFs must be valid, unencrypted, contain a page, and be at most 10 MiB.
-Replacement keeps the ID and date; it does not overwrite the old object. The
+Titles are trimmed and, when provided, must be nonblank and at most 200
+characters. Existing bulletins and uploads without a title return `title: null`.
+Replacement keeps the ID, date, and title; it does not overwrite the old object. The
 migration registers `bulletins:write` but does not grant it to existing profiles.
 Uploads become public immediately, including future Sundays. PDF parsing does
 not sanitize document contents; only trusted admins should upload files.

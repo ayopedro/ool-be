@@ -13,18 +13,35 @@ import { PrismaService } from '../database/prisma.service';
 import { BulletinStorage } from './bulletin.storage';
 
 export const MAX_BULLETIN_BYTES = 10 * 1024 * 1024;
-const metadata = { id: true, sundayDate: true, createdAt: true } as const;
+const metadata = {
+  id: true,
+  sundayDate: true,
+  title: true,
+  createdAt: true,
+} as const;
 
 function formatBulletin(bulletin: {
   id: string;
   sundayDate: Date;
+  title: string | null;
   createdAt: Date;
 }) {
   return {
     id: bulletin.id,
     sundayDate: bulletin.sundayDate.toISOString().slice(0, 10),
+    title: bulletin.title,
     createdAt: bulletin.createdAt,
   };
+}
+
+function bulletinTitle(value: unknown): string | null {
+  if (value === undefined) return null;
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 200) {
+    throw new BadRequestException(
+      'title must be nonblank and at most 200 characters',
+    );
+  }
+  return value.trim();
 }
 
 function sundayDate(value: unknown): Date {
@@ -98,8 +115,13 @@ export class BulletinService {
     return { ...bulletin, pdf: await this.storage.get(bulletin.objectKey) };
   }
 
-  async create(value: unknown, file: { buffer: Buffer } | undefined) {
+  async create(
+    value: unknown,
+    file: { buffer: Buffer } | undefined,
+    title: unknown,
+  ) {
     const date = sundayDate(value);
+    const trimmedTitle = bulletinTitle(title);
     const pdf = await validatePdf(file);
     if (
       await this.prisma.bulletin.findUnique({
@@ -113,7 +135,7 @@ export class BulletinService {
     await this.storage.put(objectKey, pdf);
     try {
       const result = await this.prisma.bulletin.create({
-        data: { sundayDate: date, objectKey },
+        data: { sundayDate: date, title: trimmedTitle, objectKey },
         select: metadata,
       });
       return formatBulletin(result);

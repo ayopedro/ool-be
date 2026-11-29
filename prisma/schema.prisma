@@ -12,6 +12,7 @@ datasource db {
 model Bulletin {
   id         String   @id @default(uuid())
   sundayDate DateTime @unique @db.Date
+  title      String?
   objectKey  String
   createdAt  DateTime @default(now())
 
