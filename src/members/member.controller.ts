@@ -14,6 +14,7 @@ import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
   adminMember,
+  celebration,
   member,
   memberOverview,
   memberPage,
@@ -22,6 +23,7 @@ import {
 import type { RequestWithUser } from '../auth/authenticated-request';
 import {
   AdminMemberQueryDto,
+  CelebrationQueryDto,
   MemberQueryDto,
   UpdateMemberDto,
   UpdateOwnMemberDto,
@@ -49,6 +51,23 @@ export class MemberController {
     if (!['member', 'admin'].includes(request.user.role.name))
       throw new ForbiddenException();
     return this.members.list(query, false);
+  }
+
+  @Get('celebrations')
+  @ApiEnvelope(200, { type: 'array', items: celebration })
+  @ApiErrors(400, 403)
+  @ApiOperation({
+    summary: 'List upcoming birthdays and wedding anniversaries',
+    description:
+      'Only members who opted in are included, and only the day and month are shown. Requires the member or admin role.',
+  })
+  celebrations(
+    @Req() request: RequestWithUser,
+    @Query() query: CelebrationQueryDto,
+  ) {
+    if (!['member', 'admin'].includes(request.user.role.name))
+      throw new ForbiddenException();
+    return this.members.celebrations(query);
   }
 
   @Get('me')

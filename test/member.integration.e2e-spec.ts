@@ -17,6 +17,7 @@ import { PrismaService } from '../src/database/prisma.service';
 import { MemberController } from '../src/members/member.controller';
 import {
   AdminMemberQueryDto,
+  CelebrationQueryDto,
   MemberQueryDto,
   UpdateMemberDto,
   UpdateOwnMemberDto,
@@ -35,6 +36,7 @@ Reflect.defineMetadata('design:paramtypes', [MemberService], MemberController);
 Reflect.defineMetadata('design:paramtypes', [PrismaService], MemberService);
 for (const [method, types] of Object.entries({
   list: [Object, MemberQueryDto],
+  celebrations: [Object, CelebrationQueryDto],
   own: [Object],
   updateOwn: [Object, UpdateOwnMemberDto],
   adminList: [Object, AdminMemberQueryDto],
@@ -315,6 +317,50 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         .patch('/members/me')
         .set('Authorization', auth(memberToken))
         .send({ dateOfBirth: dob })
+        .expect(200);
+      const today = new Date().toISOString().slice(0, 10);
+      const weddingDate = `${today.endsWith('-02-29') ? '2016' : '2015'}${today.slice(4)}`;
+      await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ weddingDate })
+        .expect(200);
+      const celebrationsFor = async () =>
+        (
+          await request(server)
+            .get(`/members/celebrations?days=0&from=${today}`)
+            .set('Authorization', auth(memberToken))
+            .expect(200)
+        ).body.data.filter(
+          (item: { memberId: string }) => item.memberId === memberId,
+        );
+      expect(await celebrationsFor()).toEqual([]);
+      const optedIn = await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ celebrationsVisible: true })
+        .expect(200);
+      expect(optedIn.body.data).toMatchObject({
+        weddingDate,
+        celebrationsVisible: true,
+      });
+      const visible = await celebrationsFor();
+      expect(visible).toEqual([
+        expect.objectContaining({
+          type: 'WEDDING_ANNIVERSARY',
+          date: today,
+          daysAway: 0,
+        }),
+      ]);
+      expect(JSON.stringify(visible)).not.toContain(weddingDate.slice(0, 4));
+      await request(server)
+        .get('/members/celebrations')
+        .set('Authorization', auth(guestToken))
+        .expect(403);
+      await request(server)
+        .patch('/members/me')
+        .set('Authorization', auth(memberToken))
+        .send({ weddingDate: null, celebrationsVisible: false })
         .expect(200);
       const hiddenSummary = await request(server)
         .get('/members/admin/overview')

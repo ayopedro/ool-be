@@ -8,7 +8,9 @@ import { Prisma } from '../generated/prisma/client';
 import { AgeBand } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { ageBandFor, parseDateOfBirth } from './member-age';
+import { celebrationStartDate, upcomingCelebrations } from './celebrations';
 import {
+  CelebrationQueryDto,
   MemberQueryDto,
   MemberStatus,
   UpdateMemberDto,
@@ -23,6 +25,8 @@ const memberSelect = {
   gender: true,
   dateOfBirth: true,
   ageVisible: true,
+  weddingDate: true,
+  celebrationsVisible: true,
   user: {
     select: {
       email: true,
@@ -183,7 +187,31 @@ export class MemberService {
       ageBand: ageBandFor(member.dateOfBirth, new Date()),
       ageVisible: member.ageVisible,
       dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+      weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
+      celebrationsVisible: member.celebrationsVisible,
     };
+  }
+
+  async celebrations(query: CelebrationQueryDto, now = new Date()) {
+    const members = await this.prisma.member.findMany({
+      where: {
+        celebrationsVisible: true,
+        user: statusWhere(MemberStatus.ACTIVE),
+        OR: [{ dateOfBirth: { not: null } }, { weddingDate: { not: null } }],
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        dateOfBirth: true,
+        weddingDate: true,
+      },
+    });
+    return upcomingCelebrations(
+      members,
+      celebrationStartDate(query.from, now),
+      query.days,
+    );
   }
 
   async updateOwn(userId: string, dto: UpdateOwnMemberDto) {
@@ -211,11 +239,14 @@ export class MemberService {
   }
 
   private updateData(dto: UpdateOwnMemberDto) {
-    const { dateOfBirth, ...fields } = dto;
+    const { dateOfBirth, weddingDate, ...fields } = dto;
     const data = {
       ...fields,
       ...(dateOfBirth !== undefined
         ? { dateOfBirth: parseDateOfBirth(dateOfBirth) }
+        : {}),
+      ...(weddingDate !== undefined
+        ? { weddingDate: parseDateOfBirth(weddingDate, 'Wedding date') }
         : {}),
     };
     for (const field of ['firstName', 'lastName'] as const) {
