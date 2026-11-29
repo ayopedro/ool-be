@@ -348,6 +348,7 @@ model Member {
   feedReactions       FeedReaction[]
   testimonies         Testimony[]
   feedComments        FeedComment[]
+  departmentPosts     DepartmentPost[]
 
   @@map("members")
 }
@@ -514,6 +515,23 @@ model FellowshipPost {
   @@map("fellowship_posts")
 }
 
+model DepartmentPost {
+  id           String           @id @default(uuid())
+  departmentId String
+  authorId     String
+  parentId     String?
+  content      String
+  createdAt    DateTime         @default(now())
+  department   Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  author       Member           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent       DepartmentPost?  @relation("DepartmentPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies      DepartmentPost[] @relation("DepartmentPostReplies")
+
+  @@index([departmentId, parentId, createdAt, id])
+  @@index([authorId])
+  @@map("department_posts")
+}
+
 model MemberPost {
   id        String         @id @default(uuid())
   content   String
@@ -593,6 +611,8 @@ enum NotificationType {
   RECOGNITION
   REACTION
   COMMENT
+  DEPARTMENT_POST
+  MEMBERSHIP
 }
 
 enum NotificationTargetKind {
@@ -602,6 +622,10 @@ enum NotificationTargetKind {
   MEMBER_POST
   RECOGNITION
   TESTIMONY
+  DEPARTMENT_POST
+  GROUP
+  FELLOWSHIP
+  DEPARTMENT
 }
 
 model Notification {
@@ -701,6 +725,7 @@ model Department {
   memberships    DepartmentMembership[] @relation("DepartmentMemberships")
   leader         DepartmentMembership?  @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
   leaderUser     User?                  @relation("DepartmentLeaderUser", fields: [leaderUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  posts          DepartmentPost[]
 
   @@map("departments")
 }

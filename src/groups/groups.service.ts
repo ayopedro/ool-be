@@ -4,18 +4,52 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   hasScope,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 
 @Injectable()
 export class GroupsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(NotificationsService)
+    private readonly notifications?: NotificationsService,
+  ) {}
+
+  private async notifyMember(
+    groupId: string,
+    memberId: string,
+    title: string,
+    body: string,
+  ) {
+    if (!this.notifications) return;
+    const [group, member] = await Promise.all([
+      this.prisma.group.findUnique({
+        where: { id: groupId },
+        select: { name: true },
+      }),
+      this.prisma.member.findUnique({
+        where: { id: memberId },
+        select: { userId: true },
+      }),
+    ]);
+    if (!group || !member) return;
+    await this.notifications.membership({
+      recipientUserId: member.userId,
+      title,
+      body: body.replace('{name}', group.name),
+      kind: 'GROUP',
+      id: groupId,
+    });
+  }
 
   list() {
     return this.prisma.group.findMany({
@@ -189,6 +223,20 @@ export class GroupsService {
   }
 
   async addMember(id: string, memberId: string, approval = false) {
+    await this.addMemberRecord(id, memberId, approval);
+    await this.notifyMember(
+      id,
+      memberId,
+      approval ? 'Join request approved' : 'Added to a group',
+      approval ? 'You’re now a member of {name}.' : 'You were added to {name}.',
+    );
+  }
+
+  private async addMemberRecord(
+    id: string,
+    memberId: string,
+    approval: boolean,
+  ) {
     return this.prisma.$transaction(
       async (tx) => {
         const group = await tx.group.findFirst({
@@ -223,6 +271,21 @@ export class GroupsService {
   }
 
   async removeMember(id: string, memberId: string, requestOnly = false) {
+    await this.removeMemberRecord(id, memberId, requestOnly);
+    if (requestOnly)
+      await this.notifyMember(
+        id,
+        memberId,
+        'Join request declined',
+        'Your request to join {name} wasn’t approved. Contact the church if you have questions.',
+      );
+  }
+
+  private async removeMemberRecord(
+    id: string,
+    memberId: string,
+    requestOnly: boolean,
+  ) {
     return this.prisma.$transaction(
       async (tx) => {
         const group = await tx.group.findFirst({

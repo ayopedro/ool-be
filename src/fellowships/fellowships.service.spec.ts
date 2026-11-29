@@ -139,7 +139,10 @@ describe('FellowshipsService moderation', () => {
     fellowshipPost: { findFirst: postFindFirst, deleteMany: postDeleteMany },
     fellowshipMembershipRequest: { deleteMany: requestDeleteMany },
   } as unknown as PrismaService;
-  const service = new FellowshipsService(prisma, {} as NotificationsService);
+  const membership = vi.fn();
+  const service = new FellowshipsService(prisma, {
+    membership,
+  } as unknown as NotificationsService);
   const wallPost = {
     author: { userId: 'author' },
     fellowship: { leader: { userId: 'leader' } },
@@ -183,9 +186,19 @@ describe('FellowshipsService moderation', () => {
     await expect(service.reject('f', 'm', 'admin')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+    fellowshipFindUnique.mockResolvedValue({ name: 'Portswood Fellowship' });
+    memberFindUnique.mockResolvedValue({ userId: 'requester-user' });
     await service.reject('f', 'm', 'admin', true);
     expect(requestDeleteMany).toHaveBeenCalledWith({
       where: { fellowshipId: 'f', memberId: 'm' },
     });
+    expect(membership).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientUserId: 'requester-user',
+        kind: 'FELLOWSHIP',
+        id: 'f',
+        title: 'Membership request declined',
+      }),
+    );
   });
 });
