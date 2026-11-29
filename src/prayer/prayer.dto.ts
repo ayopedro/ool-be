@@ -73,7 +73,7 @@ export class ListPrayerRequestsDto {
     enum: ['open', 'prayed'],
     default: 'open',
     description:
-      'Open: nobody has marked it prayed for yet. Prayed: at least one intercessor has.',
+      'Open: requests you have not prayed for yet. Prayed: requests you have marked as prayed for.',
   })
   @IsOptional()
   @IsIn(['open', 'prayed'])

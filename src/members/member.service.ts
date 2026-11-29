@@ -27,6 +27,8 @@ const memberSelect = {
   ageVisible: true,
   weddingDate: true,
   celebrationsVisible: true,
+  emailVisible: true,
+  phoneVisible: true,
   user: {
     select: {
       email: true,
@@ -53,8 +55,9 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     firstName: member.firstName,
     lastName: member.lastName,
     name: `${member.firstName} ${member.lastName}`,
-    email: member.user.email,
-    phone: member.phone,
+    // Members choose whether other members see their email and phone; admins always do.
+    email: admin || member.emailVisible ? member.user.email : null,
+    phone: admin || member.phoneVisible ? member.phone : null,
     gender: member.gender,
     ageBand: member.ageVisible ? ageBandFor(member.dateOfBirth, now) : null,
     ...(admin
@@ -189,6 +192,11 @@ export class MemberService {
       dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
       celebrationsVisible: member.celebrationsVisible,
+      // Your own details are always shown to you, with your sharing choices.
+      email: member.user.email,
+      phone: member.phone,
+      emailVisible: member.emailVisible,
+      phoneVisible: member.phoneVisible,
     };
   }
 
@@ -229,9 +237,10 @@ export class MemberService {
       member.celebrationsVisible && date
         ? { month: date.getUTCMonth() + 1, day: date.getUTCDate() }
         : null;
+    const isSelf = member.userId === viewerUserId;
     return {
-      ...presentMember(member, false, now),
-      isSelf: member.userId === viewerUserId,
+      ...presentMember(member, isSelf, now),
+      isSelf,
       birthday: dayMonth(member.dateOfBirth),
       weddingAnniversary: dayMonth(member.weddingDate),
       groups: member.groups.map((entry) => entry.group),

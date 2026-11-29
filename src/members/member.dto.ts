@@ -123,6 +123,20 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   celebrationsVisible?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Show this member’s email address to other members.',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  emailVisible?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Show this member’s phone number to other members.',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  phoneVisible?: boolean;
 }
 
 export class CelebrationQueryDto {
