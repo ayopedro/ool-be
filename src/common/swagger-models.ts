@@ -174,6 +174,11 @@ export const announcement = object({
   title: text,
   body: text,
   date: nullableText,
+  time: {
+    ...nullableText,
+    description: 'Local wall time in 24-hour HH:mm format, without a timezone.',
+    example: '09:30',
+  },
   location: nullableText,
   imageUrl: nullableText,
   imageAlt: nullableText,

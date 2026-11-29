@@ -96,6 +96,18 @@ export class CreateAnnouncementDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date?: string | null;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Local wall time in 24-hour HH:mm format, without a timezone.',
+    example: '09:30',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(5)
+  @Matches(/^(?:[01]\d|2[0-3]):[0-5]\d$/)
+  time?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(500)

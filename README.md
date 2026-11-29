@@ -167,6 +167,11 @@ are idempotent and return a null data envelope. PUT accepts
 `{"reaction":"LIKE"}` (or another listed value); DELETE accepts no body. `type` and
 `sourceId` are the values returned by the feed; inaccessible items return 404.
 
+Announcement drafts accept an optional nullable `time` in 24-hour `HH:mm`
+local wall-time format, without a timezone. Omit it on update to retain its
+value or send `null` to clear it. Existing announcements have a null time.
+Event-generated drafts do not infer a time from the event's free-text `times`.
+
 The legacy group slugs are `mens-fellowship` (Priest of the Lord),
 `womens-ministry` (Kingdom Builder), `youth` (Real & Righteous), `children`
 (Blessed Generation), and `sports` (Sports). After reviewing a reported match,
