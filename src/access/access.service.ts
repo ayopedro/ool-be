@@ -13,7 +13,11 @@ import {
   hasScope,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
-import type { AssignRoleDto, PermissionProfileDto } from './access.dto';
+import type {
+  AccountLookupQueryDto,
+  AssignRoleDto,
+  PermissionProfileDto,
+} from './access.dto';
 
 const userSelection = {
   id: true,
@@ -50,6 +54,52 @@ export class AccessService {
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
     });
+  }
+
+  async users(query: AccountLookupQueryDto) {
+    const escape = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+    const term = query.search;
+    const where: Prisma.UserWhereInput = {
+      OR: [
+        { email: { contains: escape(term), mode: 'insensitive' } },
+        {
+          member: {
+            AND: term.split(/\s+/).map((part) => ({
+              OR: [
+                { firstName: { contains: escape(part), mode: 'insensitive' } },
+                { lastName: { contains: escape(part), mode: 'insensitive' } },
+              ],
+            })),
+          },
+        },
+      ],
+    };
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          email: true,
+          member: { select: { firstName: true, lastName: true } },
+        },
+        orderBy: [{ email: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return {
+      data: users.map(({ id, email, member }) => ({
+        id,
+        email,
+        firstName: member?.firstName ?? null,
+        lastName: member?.lastName ?? null,
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
+    };
   }
 
   async user(id: string) {

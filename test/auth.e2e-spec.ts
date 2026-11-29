@@ -13,7 +13,7 @@ import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 import { AuthTokenStore } from '../src/auth/auth-token.store';
 import { AuthController } from '../src/auth/auth.controller';
 import { AccessController } from '../src/access/access.controller';
-import { AssignRoleDto } from '../src/access/access.dto';
+import { AccountLookupQueryDto, AssignRoleDto } from '../src/access/access.dto';
 import { AuthEmailSettingsController } from '../src/messaging/auth-email-settings.controller';
 import { AuthEmailSettingsDto } from '../src/messaging/auth-email-settings.dto';
 import { NewsletterEmailSettingsController } from '../src/messaging/newsletter-email-settings.controller';
@@ -50,6 +50,12 @@ Reflect.defineMetadata(
   [Object, String, AssignRoleDto],
   AccessController.prototype,
   'assign',
+);
+Reflect.defineMetadata(
+  'design:paramtypes',
+  [Object, AccountLookupQueryDto],
+  AccessController.prototype,
+  'users',
 );
 Reflect.defineMetadata(
   'design:paramtypes',
@@ -142,6 +148,8 @@ function token(
 describe('authentication and scopes (e2e)', () => {
   let app: INestApplication;
   const findUnique = vi.fn();
+  const findUsers = vi.fn();
+  const countUsers = vi.fn();
   const findSession = vi.fn();
   const findAuditEvents = vi.fn();
   const findProfiles = vi.fn();
@@ -174,6 +182,8 @@ describe('authentication and scopes (e2e)', () => {
       return create;
     });
     findUnique.mockReset().mockResolvedValue(activeUser);
+    findUsers.mockReset().mockResolvedValue([]);
+    countUsers.mockReset().mockResolvedValue(0);
     findSession.mockReset().mockResolvedValue({ id: 'session-1' });
     findAuditEvents.mockReset().mockResolvedValue([]);
     findProfiles.mockReset().mockResolvedValue([]);
@@ -197,7 +207,7 @@ describe('authentication and scopes (e2e)', () => {
     })
       .overrideProvider(PrismaService)
       .useValue({
-        user: { findUnique },
+        user: { findUnique, findMany: findUsers, count: countUsers },
         refreshSession: { findFirst: findSession },
         auditEvent: { findMany: findAuditEvents },
         permissionProfile: { findMany: findProfiles },
@@ -649,6 +659,85 @@ describe('authentication and scopes (e2e)', () => {
       .send({ name: 'Events', scopeIds: ['not-a-uuid'] })
       .expect(400);
     expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('restricts account lookup to access managers and validates its query', async () => {
+    const bearer = `Bearer ${token()}`;
+    const url = '/access/users?search=person';
+    await request(app.getHttpServer()).get(url).expect(401);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'member', scopes: [{ name: 'access:manage' }] },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'access:read' }] },
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(403);
+    expect(findUsers).not.toHaveBeenCalled();
+
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'access:manage' }] },
+    });
+    for (const query of [
+      '',
+      '?search=%20a%20',
+      '?search=%20%20',
+      `?search=${'a'.repeat(101)}`,
+      '?search=person&page=0',
+      '?search=person&page=21474837',
+      '?search=person&pageSize=101',
+      '?search=person&unexpected=value',
+    ]) {
+      await request(app.getHttpServer())
+        .get(`/access/users${query}`)
+        .set('Authorization', bearer)
+        .expect(400);
+    }
+    expect(findUsers).not.toHaveBeenCalled();
+    findUsers.mockResolvedValueOnce([
+      { id: 'account-id', email: 'person@example.test', member: null },
+    ]);
+    countUsers.mockResolvedValueOnce(1);
+    const response = await request(app.getHttpServer())
+      .get('/access/users?search=%20person%20')
+      .set('Authorization', bearer)
+      .expect(200);
+    expect(response.body).toEqual({
+      message: 'Success',
+      data: {
+        data: [
+          {
+            id: 'account-id',
+            email: 'person@example.test',
+            firstName: null,
+            lastName: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        totalPages: 1,
+      },
+    });
+    expect(findUsers).toHaveBeenCalledOnce();
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [] },
+      isSuperAdmin: true,
+    });
+    await request(app.getHttpServer())
+      .get(url)
+      .set('Authorization', bearer)
+      .expect(200);
   });
 
   it('rejects overlong names and weak passwords at authentication endpoints', async () => {

@@ -76,6 +76,15 @@ granting it to existing profiles. An access manager with this scope can add it
 to an admin permission profile and assign the profile; super admins have all
 scopes. `GET /auth/me` returns the current role and effective scopes.
 
+Admins with `access:manage` can find role-assignment targets using
+`GET /access/users?search=<name-or-email>&page=1&pageSize=20`. Search is
+required (2–100 characters after trimming), case-insensitive, and accepts name
+words in either order. Pages default to 1 and 20 items, with a maximum page size
+of 100. Results include all account statuses and accounts without profiles;
+each contains the user `id`, `email`, and nullable `firstName` and `lastName`.
+The standard response envelope contains `{ data, total, page, pageSize,
+totalPages }`; the returned user ID can be used with the access assignment APIs.
+
 The authenticated member feed is available at `GET /feed` with cursor-based
 pagination (`limit` defaults to 20 and is capped at 50). It combines published
 announcements, recognitions, member posts, and posts from the signed-in member's
