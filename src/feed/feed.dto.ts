@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FeedReactionType } from '../generated/prisma/enums';
 import {
+  IsBoolean,
   IsInt,
   IsEnum,
   IsOptional,
@@ -34,6 +35,17 @@ export class FeedQueryDto {
   @Min(1)
   @Max(50)
   limit?: number;
+
+  @ApiPropertyOptional({
+    description: 'Only show posts I wrote (member posts and fellowship posts).',
+    type: 'boolean',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  mine?: boolean;
 }
 
 export class CreateMemberPostDto {
@@ -71,4 +83,17 @@ export class CommentQueryDto {
   @IsOptional()
   @IsUUID()
   before?: string;
+
+  @ApiPropertyOptional({
+    description: 'How many comments to return (the feed previews a few).',
+    minimum: 1,
+    maximum: 20,
+    default: 20,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
+  limit?: number;
 }

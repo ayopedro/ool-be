@@ -613,6 +613,7 @@ enum NotificationType {
   COMMENT
   DEPARTMENT_POST
   MEMBERSHIP
+  MENTION
 }
 
 enum NotificationTargetKind {

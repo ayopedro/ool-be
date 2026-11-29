@@ -102,6 +102,23 @@ export class FeedController {
     return this.feed.list(request.user.id, query);
   }
 
+  @Get('items/:type/:sourceId')
+  @ApiParam({ name: 'type', enum: FeedType })
+  @ApiEnvelope(200, feedItem)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({
+    summary: 'Get one feed item',
+    description:
+      'Returns a single item the member can see, as it appears in the feed. Used to open a post from a notification.',
+  })
+  item(
+    @Req() request: RequestWithUser,
+    @Param('type', new ParseEnumPipe(FeedType)) type: FeedType,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+  ) {
+    return this.feed.item(request.user.id, type, sourceId);
+  }
+
   @Post('posts')
   @Audit('feed_post_create')
   @ApiEnvelope(201, feedItem)
@@ -170,7 +187,7 @@ export class FeedController {
   @ApiOperation({
     summary: 'List comments on a feed item',
     description:
-      'Announcements, recognitions and member posts take comments. Returns up to 20, oldest first; pass `before` to load earlier ones.',
+      'Announcements, recognitions and member posts take comments. Returns up to `limit` (default 20), oldest first; pass `before` to load earlier ones.',
   })
   listComments(
     @Req() request: RequestWithUser,
