@@ -17,6 +17,8 @@ function record(overrides: Record<string, unknown> = {}) {
     ageVisible: false,
     weddingDate: new Date('2015-06-20T00:00:00Z'),
     celebrationsVisible: true,
+    emailVisible: true,
+    phoneVisible: true,
     user: {
       email: 'grace@example.com',
       isActive: true,
@@ -73,5 +75,23 @@ describe('member profiles', () => {
     await expect(members.profile('viewer', memberId)).rejects.toBeInstanceOf(
       NotFoundException,
     );
+  });
+
+  it('hides an email or phone number the member chose not to share, except from themselves', async () => {
+    const hidden = record({
+      emailVisible: false,
+      phoneVisible: false,
+      phone: '07700 900222',
+    });
+    const { members } = service(hidden);
+    expect(await members.profile('viewer', memberId)).toMatchObject({
+      email: null,
+      phone: null,
+    });
+    const own = service(hidden).members;
+    expect(await own.profile('user-1', memberId)).toMatchObject({
+      email: 'grace@example.com',
+      phone: '07700 900222',
+    });
   });
 });

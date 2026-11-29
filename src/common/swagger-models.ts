@@ -237,7 +237,8 @@ const memberFields = {
   firstName: text,
   lastName: text,
   name: text,
-  email: text,
+  /** Null when the member chose not to share it with other members. */
+  email: nullableText,
   phone: nullableText,
   gender: {
     type: 'string',
@@ -261,6 +262,8 @@ export const ownMember = object({
   dateOfBirth: { type: 'string', format: 'date', nullable: true },
   weddingDate: { type: 'string', format: 'date', nullable: true },
   celebrationsVisible: boolean,
+  emailVisible: boolean,
+  phoneVisible: boolean,
 });
 export const celebration = object({
   memberId: id,

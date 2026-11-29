@@ -81,7 +81,11 @@ export class PrayerService {
     const access = await this.requireAccess(user);
     const rows = await this.prisma.prayerRequest.findMany({
       where: {
-        prayers: query.status === 'prayed' ? { some: {} } : { none: {} },
+        // Per person: once you've prayed for a request it leaves your "Open" list.
+        prayers:
+          query.status === 'prayed'
+            ? { some: { userId: user.id } }
+            : { none: { userId: user.id } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: query.offset,

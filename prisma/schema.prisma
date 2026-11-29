@@ -357,6 +357,8 @@ model Member {
   ageVisible           Boolean                       @default(false)
   weddingDate          DateTime?                     @db.Date
   celebrationsVisible  Boolean                       @default(false)
+  emailVisible         Boolean                       @default(true)
+  phoneVisible         Boolean                       @default(true)
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   departments          DepartmentMembership[]
   groups               GroupMember[]
