@@ -47,6 +47,7 @@ export type AuditAction =
   | 'announcement_publish'
   | 'feed_post_create'
   | 'feed_post_delete'
+  | 'feed_comment_delete'
   | 'testimony_submit'
   | 'testimony_approve'
   | 'testimony_reject'

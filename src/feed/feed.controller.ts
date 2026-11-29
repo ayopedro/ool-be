@@ -26,7 +26,13 @@ import { Audit } from '../audit/audit-action.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { object, page } from '../common/swagger-models';
 import { FeedReactionType } from '../generated/prisma/enums';
-import { CreateMemberPostDto, FeedQueryDto, SetReactionDto } from './feed.dto';
+import {
+  CommentQueryDto,
+  CreateCommentDto,
+  CreateMemberPostDto,
+  FeedQueryDto,
+  SetReactionDto,
+} from './feed.dto';
 import { FeedService, FeedType } from './feed.service';
 
 const feedItem = object(
@@ -156,5 +162,61 @@ export class FeedController {
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
   ) {
     return this.feed.setReaction(request.user.id, type, sourceId, null);
+  }
+
+  @Get('items/:type/:sourceId/comments')
+  @ApiParam({ name: 'type', enum: FeedType })
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({
+    summary: 'List comments on a feed item',
+    description:
+      'Announcements, recognitions and member posts take comments. Returns up to 20, oldest first; pass `before` to load earlier ones.',
+  })
+  listComments(
+    @Req() request: RequestWithUser,
+    @Param('type', new ParseEnumPipe(FeedType)) type: FeedType,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @Query() query: CommentQueryDto,
+  ) {
+    return this.feed.listComments(
+      request.user.id,
+      type,
+      sourceId,
+      query,
+      isAdminWith(request.user, 'feed:moderate'),
+    );
+  }
+
+  @Post('items/:type/:sourceId/comments')
+  @ApiParam({ name: 'type', enum: FeedType })
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({ summary: 'Comment on a feed item' })
+  createComment(
+    @Req() request: RequestWithUser,
+    @Param('type', new ParseEnumPipe(FeedType)) type: FeedType,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+    @Body() dto: CreateCommentDto,
+  ) {
+    return this.feed.createComment(request.user.id, type, sourceId, dto.body);
+  }
+
+  @Delete('comments/:commentId')
+  @Audit('feed_comment_delete')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 404)
+  @ApiOperation({
+    summary: 'Delete a comment',
+    description:
+      "Allowed for the comment's author, the author of the post it is on, or the admin role with feed:moderate.",
+  })
+  deleteComment(
+    @Req() request: RequestWithUser,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+  ) {
+    return this.feed.deleteComment(
+      request.user.id,
+      commentId,
+      isAdminWith(request.user, 'feed:moderate'),
+    );
   }
 }

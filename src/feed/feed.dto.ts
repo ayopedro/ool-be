@@ -6,6 +6,7 @@ import {
   IsEnum,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -48,4 +49,26 @@ export class SetReactionDto {
   @ApiProperty({ enum: FeedReactionType })
   @IsEnum(FeedReactionType)
   reaction: FeedReactionType;
+}
+
+export class CreateCommentDto {
+  @ApiProperty({ minLength: 1, maxLength: 1000 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  body: string;
+}
+
+export class CommentQueryDto {
+  @ApiPropertyOptional({
+    description:
+      'Load comments created before this comment id (for "load earlier").',
+    format: 'uuid',
+  })
+  @IsOptional()
+  @IsUUID()
+  before?: string;
 }

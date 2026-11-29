@@ -9,7 +9,11 @@ import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
 import { NotificationsService } from '../notifications/notifications.service';
-import type { CreateMemberPostDto, FeedQueryDto } from './feed.dto';
+import type {
+  CommentQueryDto,
+  CreateMemberPostDto,
+  FeedQueryDto,
+} from './feed.dto';
 
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
@@ -18,6 +22,15 @@ export enum FeedType {
   RECOGNITION = 'RECOGNITION',
 }
 const feedTypes = Object.values(FeedType);
+/** Feed items that take comments. Fellowship posts use replies on the fellowship wall instead. */
+const commentSource = {
+  ANNOUNCEMENT: 'announcementId',
+  MEMBER_POST: 'memberPostId',
+  RECOGNITION: 'recognitionId',
+} as const;
+export type CommentableType = keyof typeof commentSource;
+export const COMMENT_PAGE_SIZE = 20;
+
 const reactionSource = {
   ANNOUNCEMENT: 'announcementId',
   FELLOWSHIP_POST: 'fellowshipPostId',
@@ -262,11 +275,37 @@ export class FeedService {
       memberPosts.length > limit ||
       fellowshipPosts.length > limit;
     const last = page[page.length - 1];
+    const commentable = page.filter((item) => item.type in commentSource);
+    const commentCounts = commentable.length
+      ? await this.prisma.feedComment.groupBy({
+          by: ['announcementId', 'recognitionId', 'memberPostId'],
+          where: {
+            OR: commentable.map((item) => ({
+              [commentSource[item.type as CommentableType]]: item.sourceId,
+            })),
+          },
+          _count: { _all: true },
+        })
+      : [];
+    const commentCountById = new Map(
+      commentCounts.map((row) => [
+        row.announcementId
+          ? `ANNOUNCEMENT:${row.announcementId}`
+          : row.recognitionId
+            ? `RECOGNITION:${row.recognitionId}`
+            : `MEMBER_POST:${row.memberPostId}`,
+        row._count._all,
+      ]),
+    );
     return {
       items: page.map((item) => ({
         ...item,
         reactionCounts: countById.get(item.id) ?? emptyReactionCounts(),
         myReaction: mineById.get(item.id) ?? null,
+        commentCount:
+          item.type in commentSource
+            ? (commentCountById.get(item.id) ?? 0)
+            : null,
       })),
       nextCursor:
         hasMore && last
@@ -319,47 +358,7 @@ export class FeedService {
     reaction: FeedReactionType | null,
   ) {
     const member = await this.requireMember(userId);
-    let visible: {
-      id: string;
-      fellowshipId?: string;
-      author?: { userId: string };
-    } | null;
-    switch (type) {
-      case FeedType.ANNOUNCEMENT:
-        visible = await this.prisma.announcement.findFirst({
-          where: { id: sourceId, status: 'PUBLISHED' },
-          select: { id: true },
-        });
-        break;
-      case FeedType.RECOGNITION:
-        visible = await this.prisma.recognition.findUnique({
-          where: { id: sourceId },
-          select: { id: true },
-        });
-        break;
-      case FeedType.MEMBER_POST:
-        visible = await this.prisma.memberPost.findFirst({
-          where: { id: sourceId, author: { user: activeUser } },
-          select: { id: true, author: { select: { userId: true } } },
-        });
-        break;
-      case FeedType.FELLOWSHIP_POST:
-        visible = await this.prisma.fellowshipPost.findFirst({
-          where: {
-            id: sourceId,
-            fellowshipId: { in: await this.memberFellowshipIds(member.id) },
-            parentId: null,
-            author: { user: activeUser },
-          },
-          select: {
-            id: true,
-            fellowshipId: true,
-            author: { select: { userId: true } },
-          },
-        });
-        break;
-    }
-    if (!visible) throw new NotFoundException('Feed item not found');
+    const visible = await this.visibleItem(member, type, sourceId);
     const source = { [reactionSource[type]]: sourceId };
     if (reaction !== null) {
       const where = {
@@ -417,6 +416,193 @@ export class FeedService {
         where: { memberId: member.id, ...source },
       });
     }
+  }
+
+  /** The feed item if the member may see it, including its author for notifications. */
+  private async visibleItem(
+    member: { id: string },
+    type: FeedType,
+    sourceId: string,
+  ) {
+    let visible: {
+      id: string;
+      fellowshipId?: string;
+      author?: { userId: string };
+    } | null = null;
+    switch (type) {
+      case FeedType.ANNOUNCEMENT:
+        visible = await this.prisma.announcement.findFirst({
+          where: { id: sourceId, status: 'PUBLISHED' },
+          select: { id: true },
+        });
+        break;
+      case FeedType.RECOGNITION:
+        visible = await this.prisma.recognition.findUnique({
+          where: { id: sourceId },
+          select: { id: true },
+        });
+        break;
+      case FeedType.MEMBER_POST:
+        visible = await this.prisma.memberPost.findFirst({
+          where: { id: sourceId, author: { user: activeUser } },
+          select: { id: true, author: { select: { userId: true } } },
+        });
+        break;
+      case FeedType.FELLOWSHIP_POST:
+        visible = await this.prisma.fellowshipPost.findFirst({
+          where: {
+            id: sourceId,
+            fellowshipId: { in: await this.memberFellowshipIds(member.id) },
+            parentId: null,
+            author: { user: activeUser },
+          },
+          select: {
+            id: true,
+            fellowshipId: true,
+            author: { select: { userId: true } },
+          },
+        });
+        break;
+    }
+    if (!visible) throw new NotFoundException('Feed item not found');
+    return visible;
+  }
+
+  private commentableSource(type: FeedType, sourceId: string) {
+    if (!(type in commentSource))
+      throw new BadRequestException('Comments are not available for this item');
+    return { [commentSource[type as CommentableType]]: sourceId };
+  }
+
+  private presentComment(
+    comment: {
+      id: string;
+      body: string;
+      createdAt: Date;
+      memberId: string;
+      member: { firstName: string; lastName: string };
+    },
+    viewerMemberId: string,
+    canModerate: boolean,
+  ) {
+    return {
+      id: comment.id,
+      body: comment.body,
+      createdAt: comment.createdAt,
+      author: {
+        id: comment.memberId,
+        displayName:
+          `${comment.member.firstName} ${comment.member.lastName}`.trim(),
+      },
+      isOwner: comment.memberId === viewerMemberId,
+      canDelete: canModerate || comment.memberId === viewerMemberId,
+    };
+  }
+
+  /** Comments on a feed item, oldest first; `before` loads the page ahead of a given comment. */
+  async listComments(
+    userId: string,
+    type: FeedType,
+    sourceId: string,
+    query: CommentQueryDto,
+    asModerator = false,
+  ) {
+    const member = await this.requireMember(userId);
+    const visible = await this.visibleItem(member, type, sourceId);
+    const source = this.commentableSource(type, sourceId);
+    const anchor = query.before
+      ? await this.prisma.feedComment.findFirst({
+          where: { id: query.before, ...source },
+          select: { createdAt: true, id: true },
+        })
+      : null;
+    const rows = await this.prisma.feedComment.findMany({
+      where: {
+        ...source,
+        ...(anchor
+          ? {
+              OR: [
+                { createdAt: { lt: anchor.createdAt } },
+                { createdAt: anchor.createdAt, id: { lt: anchor.id } },
+              ],
+            }
+          : {}),
+        member: { user: activeUser },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: COMMENT_PAGE_SIZE + 1,
+      select: {
+        id: true,
+        body: true,
+        createdAt: true,
+        memberId: true,
+        member: { select: { firstName: true, lastName: true } },
+      },
+    });
+    const isPostOwner = visible.author?.userId === userId;
+    return {
+      items: rows
+        .slice(0, COMMENT_PAGE_SIZE)
+        .reverse()
+        .map((comment) =>
+          this.presentComment(comment, member.id, asModerator || isPostOwner),
+        ),
+      hasEarlier: rows.length > COMMENT_PAGE_SIZE,
+    };
+  }
+
+  async createComment(
+    userId: string,
+    type: FeedType,
+    sourceId: string,
+    body: string,
+  ) {
+    const member = await this.requireMember(userId);
+    const visible = await this.visibleItem(member, type, sourceId);
+    const source = this.commentableSource(type, sourceId);
+    const comment = await this.prisma.feedComment.create({
+      data: { memberId: member.id, body, ...source },
+      select: {
+        id: true,
+        body: true,
+        createdAt: true,
+        memberId: true,
+        member: { select: { firstName: true, lastName: true } },
+      },
+    });
+    if (
+      type === FeedType.MEMBER_POST &&
+      visible.author &&
+      visible.author.userId !== userId
+    ) {
+      await this.notifications.commented({
+        recipientUserId: visible.author.userId,
+        actorMemberId: member.id,
+        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        kind: 'MEMBER_POST',
+        id: sourceId,
+        preview: body,
+      });
+    }
+    return this.presentComment(comment, member.id, false);
+  }
+
+  /** The comment's author, the author of the post it is on, or a moderator may delete it. */
+  async deleteComment(userId: string, commentId: string, asModerator = false) {
+    const comment = await this.prisma.feedComment.findUnique({
+      where: { id: commentId },
+      select: {
+        member: { select: { userId: true } },
+        memberPost: { select: { author: { select: { userId: true } } } },
+      },
+    });
+    const allowed =
+      comment &&
+      (asModerator ||
+        comment.member.userId === userId ||
+        comment.memberPost?.author.userId === userId);
+    if (!allowed) throw new NotFoundException('Comment not found');
+    await this.prisma.feedComment.delete({ where: { id: commentId } });
   }
 
   private reactionId(reaction: ReactionSource) {

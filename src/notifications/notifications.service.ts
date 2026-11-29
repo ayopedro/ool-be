@@ -303,6 +303,65 @@ export class NotificationsService {
     }
   }
 
+  /** Tells a post's author someone commented. Repeated comments update one notification per post. */
+  async commented(target: {
+    recipientUserId: string;
+    actorMemberId: string;
+    actorName: string;
+    kind: 'MEMBER_POST';
+    id: string;
+    preview: string;
+  }) {
+    const type = NotificationType.COMMENT;
+    try {
+      const recipient = await this.prisma.user.findFirst({
+        where: {
+          id: target.recipientUserId,
+          isActive: true,
+          isSuspended: false,
+          emailVerified: true,
+          notificationTypeMutes: { none: { type } },
+        },
+        select: { id: true },
+      });
+      if (!recipient) return;
+      const others = await this.prisma.feedComment.findMany({
+        where: {
+          memberPostId: target.id,
+          memberId: { not: target.actorMemberId },
+        },
+        distinct: ['memberId'],
+        select: { memberId: true },
+      });
+      const preview =
+        target.preview.length > 80
+          ? `${target.preview.slice(0, 77)}…`
+          : target.preview;
+      const actors = `${target.actorName}${others.length ? ` and ${others.length} ${others.length === 1 ? 'other' : 'others'}` : ''}`;
+      const data = {
+        title: 'New comment',
+        body: `${actors} commented on your post: “${preview}”`,
+        targetKind: target.kind,
+        fellowshipId: null,
+      };
+      await this.prisma.notification.upsert({
+        where: {
+          userId_type_targetId: {
+            userId: recipient.id,
+            type,
+            targetId: target.id,
+          },
+        },
+        create: { userId: recipient.id, type, targetId: target.id, ...data },
+        update: { ...data, readAt: null, createdAt: new Date() },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send comment notification: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   async announcementPublished(
     tx: Prisma.TransactionClient,
     announcement: { id: string; title: string },
