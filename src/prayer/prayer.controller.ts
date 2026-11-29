@@ -100,7 +100,7 @@ export class PrayerController {
       prayedByMe: { type: 'boolean' },
     }),
   )
-  @ApiErrors(401, 403, 404)
+  @ApiErrors(400, 401, 403, 404)
   pray(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -117,7 +117,7 @@ export class PrayerController {
       prayedByMe: { type: 'boolean' },
     }),
   )
-  @ApiErrors(401, 403, 404)
+  @ApiErrors(400, 401, 403, 404)
   unpray(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,

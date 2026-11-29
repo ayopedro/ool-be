@@ -16,7 +16,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
   array,
@@ -56,7 +56,7 @@ export class DepartmentsController {
   }
 
   @Get('eligible-leaders')
-  @Scopes('departments:create')
+  @AdminScopes('departments:create')
   @ApiEnvelope(200, array(departmentEligibleLeader))
   @ApiErrors(403)
   @ApiOperation({ summary: 'List eligible department leaders' })
@@ -105,7 +105,7 @@ export class DepartmentsController {
   @ApiEnvelope(201, department)
   @ApiErrors(400, 409)
   @ApiOperation({ summary: 'Create a department' })
-  @Scopes('departments:create')
+  @AdminScopes('departments:create')
   create(@Body() dto: CreateDepartmentDto) {
     return this.departments.create(dto);
   }
@@ -115,7 +115,7 @@ export class DepartmentsController {
   @ApiEnvelope(200, department)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Update a department' })
-  @Scopes('departments:edit')
+  @AdminScopes('departments:edit')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateDepartmentDto,
@@ -128,7 +128,7 @@ export class DepartmentsController {
   @ApiEnvelope(200, department)
   @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Archive a department' })
-  @Scopes('departments:archive')
+  @AdminScopes('departments:archive')
   archive(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, true);
   }
@@ -138,7 +138,7 @@ export class DepartmentsController {
   @ApiEnvelope(200, department)
   @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Restore a department' })
-  @Scopes('departments:archive')
+  @AdminScopes('departments:archive')
   restore(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, false);
   }
@@ -148,7 +148,7 @@ export class DepartmentsController {
   @ApiEnvelope(200, departmentMembership)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Add a department member' })
-  @Scopes('departments:manage-members')
+  @AdminScopes('departments:manage-members')
   addMember(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('memberId', ParseUUIDPipe) memberId: string,
@@ -162,7 +162,7 @@ export class DepartmentsController {
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Remove a department member' })
   @HttpCode(200)
-  @Scopes('departments:manage-members')
+  @AdminScopes('departments:manage-members')
   removeMember(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('memberId', ParseUUIDPipe) memberId: string,

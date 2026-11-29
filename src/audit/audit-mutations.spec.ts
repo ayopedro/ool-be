@@ -11,7 +11,6 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccessController } from '../access/access.controller';
 import { AccessService } from '../access/access.service';
-import { AdminGuard } from '../auth/admin.guard';
 import type { AuthenticatedRequest } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
 import { FellowshipManualController } from '../fellowships/manual.controller';
@@ -45,7 +44,6 @@ describe('mutation audit events', () => {
         FellowshipManualController,
       ],
       providers: [
-        AdminGuard,
         {
           provide: GroupsService,
           useValue: { create: createGroup, get: getGroup },

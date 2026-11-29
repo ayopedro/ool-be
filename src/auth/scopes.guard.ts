@@ -10,6 +10,7 @@ import { createMongoAbility, subject } from '@casl/ability';
 import type { ForcedSubject, MongoAbility } from '@casl/ability';
 import { IS_PUBLIC_KEY } from '../common/decorators/is-public.decorator';
 import { SCOPES_KEY } from '../common/decorators/scopes.decorator';
+import { ADMIN_ONLY_KEY } from '../common/decorators/admin-scopes.decorator';
 import {
   effectiveScopes,
   hasScope,
@@ -37,6 +38,11 @@ export class ScopesGuard implements CanActivate {
 
     const user = context.switchToHttp().getRequest<AuthenticatedRequest>().user;
     if (!user) throw new UnauthorizedException();
+    if (
+      this.reflector.getAllAndOverride<boolean>(ADMIN_ONLY_KEY, targets) &&
+      user.role.name !== 'admin'
+    )
+      throw new ForbiddenException();
 
     const ability = createMongoAbility<ScopeAbility>([
       {

@@ -4,6 +4,7 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import { env } from '../src/config/env';
 import { departments, groups } from './directory-seed';
 import { randomUUID } from 'node:crypto';
+import { SCOPE_NAMES } from '../src/auth/scope-catalog';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: env.require('DATABASE_URL') }),
@@ -29,34 +30,7 @@ async function seed() {
       create: { name },
     });
   }
-  for (const name of [
-    'access:read',
-    'access:manage',
-    'audit:read',
-    'departments:view',
-    'departments:create',
-    'departments:edit',
-    'departments:archive',
-    'departments:manage-members',
-    'member:read',
-    'member:edit',
-    'member:manage',
-    'groups:write',
-    'groups:members:read',
-    'groups:members:write',
-    'events:write',
-    'announcements:write',
-    'bulletins:write',
-    'fellowships:create',
-    'manuals:manage',
-    'newsletter:send',
-    'email-settings:manage',
-    'livestream:manage',
-    'counselling:read',
-    'feedback:read',
-    'testimonies:moderate',
-    'helpbank:moderate',
-  ]) {
+  for (const name of SCOPE_NAMES) {
     await prisma.scope.upsert({
       where: { name },
       update: {},

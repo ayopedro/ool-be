@@ -8,7 +8,6 @@ const {
 } = require('@nestjs/common/constants');
 const { MetadataScanner } = require('@nestjs/core');
 const { ThrottlerGuard } = require('@nestjs/throttler');
-const { AdminGuard } = require('../dist/auth/admin.guard');
 const { createSwaggerDocument } = require('../dist/swagger');
 
 function assertMatchesSchema(schema, value, path = 'response') {
@@ -83,6 +82,8 @@ async function checkServiceResponses(paths) {
         gender: 'UNSPECIFIED',
         dateOfBirth: null,
         ageVisible: false,
+        weddingDate: null,
+        celebrationsVisible: false,
         user: {
           email: 'a@example.test',
           isActive: true,
@@ -283,8 +284,6 @@ async function main() {
   })
     .overrideGuard(ThrottlerGuard)
     .useValue({ canActivate: () => true })
-    .overrideGuard(AdminGuard)
-    .useValue({ canActivate: () => true })
     .compile();
   const app = module.createNestApplication();
   const document = createSwaggerDocument(app);
@@ -422,11 +421,16 @@ async function main() {
     schemas.RetryNewsletterDto.properties.acknowledgePossibleDuplicates.enum,
     [true],
   );
-  assert.equal(schemas.CompletePasswordDto.properties.password.minLength, 12);
+  assert.equal(schemas.CompletePasswordDto.properties.password.minLength, 8);
   assert.match(
     schemas.CompletePasswordDto.properties.password.description,
-    /uppercase/,
+    /at least 8 characters/,
   );
+  assert.match(
+    paths['/access/scopes'].get.description,
+    /Requires the admin role and at least one scope: access:read/,
+  );
+  assert.ok(paths['/fellowships/{id}/posts/{postId}'].delete);
   assert.match(
     schemas.CreateFellowshipDto.properties.onlineMeetingUrl.description,
     /ONLINE and HYBRID/,

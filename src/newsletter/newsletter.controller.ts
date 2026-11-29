@@ -1,21 +1,18 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   HttpCode,
   Inject,
   Get,
   Param,
   ParseUUIDPipe,
   Post,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { campaignStatus } from '../common/swagger-models';
 import { NewsletterService } from './newsletter.service';
@@ -81,9 +78,8 @@ export class NewsletterController {
   })
   @ApiErrors(400, 404, 409, 502, 503)
   @HttpCode(202)
-  @Scopes('newsletter:send')
-  send(@Req() request: RequestWithUser, @Body() dto: SendNewsletterDto) {
-    if (request.user.role.name !== 'admin') throw new ForbiddenException();
+  @AdminScopes('newsletter:send')
+  send(@Body() dto: SendNewsletterDto) {
     return this.campaigns.create(dto);
   }
 
@@ -94,12 +90,8 @@ export class NewsletterController {
     summary: 'Get newsletter campaign status',
     description: 'Requires the admin role.',
   })
-  @Scopes('newsletter:send')
-  campaign(
-    @Req() request: RequestWithUser,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    if (request.user.role.name !== 'admin') throw new ForbiddenException();
+  @AdminScopes('newsletter:send')
+  campaign(@Param('id', ParseUUIDPipe) id: string) {
     return this.campaigns.status(id);
   }
 
@@ -115,13 +107,11 @@ export class NewsletterController {
   })
   @ApiErrors(400, 404, 409)
   @HttpCode(202)
-  @Scopes('newsletter:send')
+  @AdminScopes('newsletter:send')
   retry(
-    @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RetryNewsletterDto,
   ) {
-    if (request.user.role.name !== 'admin') throw new ForbiddenException();
     return this.campaigns.retry(id, dto);
   }
 
@@ -138,12 +128,10 @@ export class NewsletterController {
   })
   @ApiErrors(400, 404, 409)
   @HttpCode(200)
-  @Scopes('newsletter:send', 'email-settings:manage')
-  cancel(
-    @Req() request: RequestWithUser,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    if (request.user.role.name !== 'admin') throw new ForbiddenException();
+  // Email-settings admins can cancel too, as an emergency stop when a
+  // misconfigured sender or provider is failing deliveries.
+  @AdminScopes('newsletter:send', 'email-settings:manage')
+  cancel(@Param('id', ParseUUIDPipe) id: string) {
     return this.campaigns.cancel(id);
   }
 }

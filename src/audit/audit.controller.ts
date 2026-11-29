@@ -9,12 +9,12 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { array, auditEvent } from '../common/swagger-models';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { AuditService } from './audit.service';
 
 @ApiTags('Audit')
 @Controller('audit')
-@Scopes('audit:read')
+@AdminScopes('audit:read')
 export class AuditController {
   constructor(@Inject(AuditService) private readonly audit: AuditService) {}
 

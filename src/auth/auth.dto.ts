@@ -1,6 +1,5 @@
 import {
   IsEmail,
-  IsStrongPassword,
   IsString,
   Matches,
   MaxLength,
@@ -9,8 +8,10 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import {
   PASSWORD_COMPLEXITY_MESSAGE,
-  PASSWORD_STRENGTH_OPTIONS,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_PATTERN,
 } from './auth.constants';
+import { IsNotCommonPassword } from './password-policy';
 
 export class EmailDto {
   @IsEmail()
@@ -42,13 +43,15 @@ export class CompletePasswordDto {
   @MaxLength(128)
   token: string;
 
-  @ApiProperty({ description: PASSWORD_COMPLEXITY_MESSAGE })
-  @IsString()
-  @MinLength(12)
-  @MaxLength(1024)
-  @IsStrongPassword(PASSWORD_STRENGTH_OPTIONS, {
-    message: PASSWORD_COMPLEXITY_MESSAGE,
+  @ApiProperty({
+    description: PASSWORD_COMPLEXITY_MESSAGE,
+    minLength: PASSWORD_MIN_LENGTH,
+    maxLength: 1024,
   })
+  @IsString()
+  @MaxLength(1024)
+  @Matches(PASSWORD_PATTERN, { message: PASSWORD_COMPLEXITY_MESSAGE })
+  @IsNotCommonPassword()
   password: string;
 }
 
@@ -58,13 +61,15 @@ export class ChangePasswordDto {
   @MaxLength(1024)
   currentPassword: string;
 
-  @ApiProperty({ description: PASSWORD_COMPLEXITY_MESSAGE })
-  @IsString()
-  @MinLength(12)
-  @MaxLength(1024)
-  @IsStrongPassword(PASSWORD_STRENGTH_OPTIONS, {
-    message: PASSWORD_COMPLEXITY_MESSAGE,
+  @ApiProperty({
+    description: PASSWORD_COMPLEXITY_MESSAGE,
+    minLength: PASSWORD_MIN_LENGTH,
+    maxLength: 1024,
   })
+  @IsString()
+  @MaxLength(1024)
+  @Matches(PASSWORD_PATTERN, { message: PASSWORD_COMPLEXITY_MESSAGE })
+  @IsNotCommonPassword()
   newPassword: string;
 }
 

@@ -32,9 +32,9 @@ describe('super admin permissions', () => {
       isSuperAdmin: true,
       scopes: ['events:write', 'counselling:read'],
     });
-    expect(
-      effectiveScopes({ ...user, availableScopes: [] }),
-    ).toContainEqual({ name: 'counselling:read' });
+    expect(effectiveScopes({ ...user, availableScopes: [] })).toContainEqual({
+      name: 'counselling:read',
+    });
   });
 
   it('requires an admin role for super privileges', () => {

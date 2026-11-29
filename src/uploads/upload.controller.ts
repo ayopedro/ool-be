@@ -3,7 +3,6 @@ import {
   Inject,
   Post,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -14,8 +13,7 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
-import { AdminGuard } from '../auth/admin.guard';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { MAX_IMAGE_BYTES, UploadService } from './upload.service';
 
@@ -46,8 +44,7 @@ export class UploadController {
     required: ['url'],
     properties: { url: { type: 'string' } },
   })
-  @Scopes('events:write', 'announcements:write')
-  @UseGuards(AdminGuard)
+  @AdminScopes('events:write', 'announcements:write')
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },

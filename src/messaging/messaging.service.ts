@@ -6,6 +6,7 @@ import { MessageProvider } from './message-provider.enum';
 import type { Prisma } from '../generated/prisma/client';
 import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 import nodemailer from 'nodemailer';
+import { inlineImagesFor } from './email-templates';
 
 export interface Message {
   to: string;
@@ -30,6 +31,11 @@ async function providerRequest(
   } catch {
     throw new Error('Newsletter email provider request failed');
   }
+}
+
+/** Leaves the field out entirely when there is nothing to attach. */
+function withAttachments<T>(attachments: T[]) {
+  return attachments.length ? { attachments } : {};
 }
 
 class SendGridProvider implements MessageSender {
@@ -57,6 +63,15 @@ class SendGridProvider implements MessageSender {
               ? [{ type: 'text/html', value: message.html }]
               : []),
           ],
+          ...withAttachments(
+            inlineImagesFor(message.html).map((image) => ({
+              content: image.content.toString('base64'),
+              filename: image.filename,
+              type: image.contentType,
+              disposition: 'inline',
+              content_id: image.cid,
+            })),
+          ),
         }),
         signal: AbortSignal.timeout(10_000),
       },
@@ -79,7 +94,17 @@ class ResendProvider implements MessageSender {
         authorization: `Bearer ${this.apiKey}`,
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ from: this.from, ...message }),
+      body: JSON.stringify({
+        from: this.from,
+        ...message,
+        ...withAttachments(
+          inlineImagesFor(message.html).map((image) => ({
+            content: image.content.toString('base64'),
+            filename: image.filename,
+            content_id: image.cid,
+          })),
+        ),
+      }),
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok)
@@ -112,7 +137,18 @@ class SmtpProvider implements MessageSender {
         greetingTimeout: 5000,
         socketTimeout: 10000,
       });
-      const result = await transport.sendMail({ from, ...message });
+      const result = await transport.sendMail({
+        from,
+        ...message,
+        ...withAttachments(
+          inlineImagesFor(message.html).map((image) => ({
+            filename: image.filename,
+            content: image.content,
+            contentType: image.contentType,
+            cid: image.cid,
+          })),
+        ),
+      });
       if (!result.accepted.length) throw new Error('Recipient rejected');
     } catch {
       throw new Error('SMTP email delivery failed');

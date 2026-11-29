@@ -15,7 +15,7 @@ import { ListRecognitionFeedbackDto } from '../src/recognition-feedback/recognit
 
 Reflect.defineMetadata(
   'design:paramtypes',
-  [Object, ListRecognitionFeedbackDto],
+  [ListRecognitionFeedbackDto],
   FeedbackController.prototype,
   'list',
 );

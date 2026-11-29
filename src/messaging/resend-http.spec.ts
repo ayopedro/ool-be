@@ -6,6 +6,7 @@ import type { AppConfig } from '../config/configuration';
 import type { PrismaService } from '../database/prisma.service';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { MessagingService } from './messaging.service';
+import { authenticationEmailHtml } from './email-templates';
 import { MessageProvider } from './message-provider.enum';
 import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 
@@ -91,5 +92,18 @@ describe('Resend HTTP delivery', () => {
     disconnect = true;
     await expect(service.send(message)).rejects.toThrow();
     expect(requests).toHaveLength(3);
+
+    disconnect = false;
+    const html = authenticationEmailHtml(true, '123456');
+    await service.sendAuth({ ...message, html });
+    const sent = JSON.parse(requests[3].body);
+    expect(sent.html).toBe(html);
+    expect(sent.attachments).toEqual([
+      {
+        content: expect.stringMatching(/^iVBORw0KGgo/),
+        filename: 'rccg-logo.png',
+        content_id: 'rccg-logo',
+      },
+    ]);
   });
 });

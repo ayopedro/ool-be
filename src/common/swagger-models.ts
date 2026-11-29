@@ -84,11 +84,21 @@ export const testimonyWallItem = object({
   },
 });
 export const scope = object({ id, name: text });
+export const permissionScope = object({
+  id,
+  name: { type: 'string', description: 'Identifier the API checks.' },
+  label: { type: 'string', description: 'Display name for the UI.' },
+  description: {
+    type: 'string',
+    description: 'Plain-language summary of what the permission allows.',
+  },
+  category: { type: 'string', description: 'Heading to group it under.' },
+});
 export const profile = object({
   id,
   name: text,
   description: nullableText,
-  scopes: array(scope),
+  scopes: array(permissionScope),
 });
 export const userAccess = object({
   id,

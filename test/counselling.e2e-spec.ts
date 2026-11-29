@@ -21,7 +21,7 @@ Reflect.defineMetadata(
 );
 Reflect.defineMetadata(
   'design:paramtypes',
-  [Object, ListCounsellingRequestsDto],
+  [ListCounsellingRequestsDto],
   CounsellingController.prototype,
   'list',
 );
@@ -109,8 +109,8 @@ describe('counselling requests (e2e)', () => {
   });
 
   it('rejects invalid or extra fields', async () => {
+    // At most 5 requests: the endpoint is throttled. An invalid email is covered by the throttle test.
     for (const body of [
-      { email: 'bad' },
       { email: 'person@example.test' },
       { email: 'person@example.test', message: '   ' },
       { email: 'person@example.test', name: null },

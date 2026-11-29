@@ -4,7 +4,9 @@ import {
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  type OnApplicationBootstrap,
 } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
@@ -18,6 +20,32 @@ import type {
   AssignRoleDto,
   PermissionProfileDto,
 } from './access.dto';
+import {
+  describeScope,
+  isKnownScope,
+  SCOPE_NAMES,
+} from '../auth/scope-catalog';
+
+const catalogOrder = (name: string) => {
+  const index = SCOPE_NAMES.indexOf(name as (typeof SCOPE_NAMES)[number]);
+  return index === -1 ? SCOPE_NAMES.length : index;
+};
+
+function describeScopes<T extends { name: string }>(scopes: T[]) {
+  return scopes
+    .map(describeScope)
+    .sort(
+      (a, b) =>
+        catalogOrder(a.name) - catalogOrder(b.name) ||
+        a.name.localeCompare(b.name),
+    );
+}
+
+function describeProfile<T extends { scopes: { id: string; name: string }[] }>(
+  profile: T,
+) {
+  return { ...profile, scopes: describeScopes(profile.scopes) };
+}
 
 const userSelection = {
   id: true,
@@ -39,21 +67,50 @@ const profileSelection = {
 } as const;
 
 @Injectable()
-export class AccessService {
+export class AccessService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(AccessService.name);
+
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  profiles() {
-    return this.prisma.permissionProfile.findMany({
+  async onApplicationBootstrap() {
+    // Never block startup on this; `pnpm run db:seed` creates the same scopes.
+    await this.syncScopes().catch((error: unknown) =>
+      this.logger.error('Could not sync scopes', error),
+    );
+  }
+
+  /**
+   * Adds any catalog scope missing from the database, so a new scope can be
+   * granted as soon as its code is deployed. Extra scopes are only logged:
+   * deleting them would silently remove them from existing profiles.
+   */
+  async syncScopes() {
+    const { count } = await this.prisma.scope.createMany({
+      data: SCOPE_NAMES.map((name) => ({ name })),
+      skipDuplicates: true,
+    });
+    if (count) this.logger.log(`Added ${count} missing scope(s)`);
+    const unknown = (
+      await this.prisma.scope.findMany({ select: { name: true } })
+    ).filter(({ name }) => !isKnownScope(name));
+    if (unknown.length)
+      this.logger.warn(
+        `Scopes not in the catalog: ${unknown.map(({ name }) => name).join(', ')}`,
+      );
+  }
+
+  async profiles() {
+    const profiles = await this.prisma.permissionProfile.findMany({
       select: profileSelection,
       orderBy: { name: 'asc' },
     });
+    return profiles.map(describeProfile);
   }
 
-  scopes() {
-    return this.prisma.scope.findMany({
-      select: { id: true, name: true },
-      orderBy: { name: 'asc' },
-    });
+  async scopes() {
+    return describeScopes(
+      await this.prisma.scope.findMany({ select: { id: true, name: true } }),
+    );
   }
 
   async users(query: AccountLookupQueryDto) {
@@ -179,7 +236,7 @@ export class AccessService {
       const manager = await this.manager(tx, actorId);
       const scopes = await this.requestedScopes(tx, dto.scopeIds);
       this.assertCanManage(manager, scopes);
-      return tx.permissionProfile.create({
+      const created = await tx.permissionProfile.create({
         data: {
           name: dto.name.trim(),
           description: dto.description,
@@ -187,6 +244,7 @@ export class AccessService {
         },
         select: profileSelection,
       });
+      return describeProfile(created);
     });
   }
 
@@ -202,7 +260,7 @@ export class AccessService {
         throw new ForbiddenException('Cannot edit your own profile');
       const scopes = await this.requestedScopes(tx, dto.scopeIds);
       this.assertCanManage(manager, [...profile.scopes, ...scopes]);
-      return tx.permissionProfile.update({
+      const updated = await tx.permissionProfile.update({
         where: { id },
         data: {
           name: dto.name.trim(),
@@ -211,6 +269,7 @@ export class AccessService {
         },
         select: profileSelection,
       });
+      return describeProfile(updated);
     });
   }
 

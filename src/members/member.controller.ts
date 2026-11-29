@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
   adminMember,
@@ -30,10 +30,6 @@ import {
   UpdateSuspensionDto,
 } from './member.dto';
 import { MemberService } from './member.service';
-
-function requireAdmin(request: RequestWithUser) {
-  if (request.user.role.name !== 'admin') throw new ForbiddenException();
-}
 
 @ApiTags('Members')
 @Controller('members')
@@ -94,12 +90,11 @@ export class MemberController {
     summary: 'List members for administration',
     description: 'Requires the admin role.',
   })
-  @Scopes('member:read', 'member:manage')
+  @AdminScopes('member:read')
   adminList(
     @Req() request: RequestWithUser,
     @Query() query: AdminMemberQueryDto,
   ) {
-    requireAdmin(request);
     return this.members.list(query, true, query.status);
   }
 
@@ -109,9 +104,8 @@ export class MemberController {
     summary: 'Get member statistics',
     description: 'Requires the admin role.',
   })
-  @Scopes('member:read', 'member:manage')
-  overview(@Req() request: RequestWithUser) {
-    requireAdmin(request);
+  @AdminScopes('member:read')
+  overview() {
     return this.members.overview();
   }
 
@@ -123,13 +117,12 @@ export class MemberController {
     summary: 'Update a member profile',
     description: 'Requires the admin role.',
   })
-  @Scopes('member:edit', 'member:manage')
+  @AdminScopes('member:edit')
   update(
     @Req() request: RequestWithUser,
     @Param('id') id: string,
     @Body() dto: UpdateMemberDto,
   ) {
-    requireAdmin(request);
     return this.members.update(id, dto);
   }
 
@@ -141,13 +134,12 @@ export class MemberController {
     summary: 'Change member suspension',
     description: 'Requires the admin role.',
   })
-  @Scopes('member:edit', 'member:manage')
+  @AdminScopes('member:edit')
   suspension(
     @Req() request: RequestWithUser,
     @Param('id') id: string,
     @Body() dto: UpdateSuspensionDto,
   ) {
-    requireAdmin(request);
     return this.members.setSuspension(id, dto.isSuspended);
   }
 }

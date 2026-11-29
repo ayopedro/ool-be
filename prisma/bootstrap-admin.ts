@@ -1,18 +1,16 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import * as argon2 from 'argon2';
-import {
-  isEmail,
-  isStrongPassword,
-  maxLength,
-  minLength,
-} from 'class-validator';
+import { isEmail, matches, maxLength } from 'class-validator';
 import { PrismaClient } from '../src/generated/prisma/client';
 import { env } from '../src/config/env';
 import {
+  PASSWORD_COMPLEXITY_MESSAGE,
   PASSWORD_HASH_OPTIONS,
-  PASSWORD_STRENGTH_OPTIONS,
+  PASSWORD_PATTERN,
 } from '../src/auth/auth.constants';
+import { isKnownScope, SCOPE_NAMES } from '../src/auth/scope-catalog';
+import { isCommonPassword } from '../src/auth/password-policy';
 import { createBootstrapAdmin } from './super-admin';
 
 async function bootstrap() {
@@ -29,13 +27,20 @@ async function bootstrap() {
   ];
   if (
     !isEmail(email) ||
-    !minLength(password, 12) ||
     !maxLength(password, 1024) ||
-    !isStrongPassword(password, PASSWORD_STRENGTH_OPTIONS) ||
+    !matches(password, PASSWORD_PATTERN) ||
+    isCommonPassword(password) ||
     !scopes.length
   ) {
     throw new Error(
-      'A valid email, password of 12-1024 characters with ASCII uppercase, ASCII lowercase, a digit and a supported symbol, and at least one scope are required',
+      `A valid email, at least one scope and a password of at most 1024 characters are required. ${PASSWORD_COMPLEXITY_MESSAGE}, and must not be a common password.`,
+    );
+  }
+
+  const unknownScopes = scopes.filter((scope) => !isKnownScope(scope));
+  if (unknownScopes.length) {
+    throw new Error(
+      `Unknown scope(s) in BOOTSTRAP_ADMIN_SCOPES: ${unknownScopes.join(', ')}. Valid scopes: ${SCOPE_NAMES.join(', ')}`,
     );
   }
 

@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   Inject,
   Param,
@@ -14,15 +13,15 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
   array,
   accountLookup,
   idResult,
   memberPage,
+  permissionScope,
   profile,
-  scope,
   userAccess,
 } from '../common/swagger-models';
 import type { RequestWithUser } from '../auth/authenticated-request';
@@ -39,7 +38,6 @@ export class AccessController {
   constructor(@Inject(AccessService) private readonly access: AccessService) {}
 
   private admin(request: RequestWithUser) {
-    if (request.user.role.name !== 'admin') throw new ForbiddenException();
     return request.user.id;
   }
 
@@ -49,21 +47,19 @@ export class AccessController {
     summary: 'List permission profiles',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:read')
-  profiles(@Req() request: RequestWithUser) {
-    this.admin(request);
+  @AdminScopes('access:read')
+  profiles() {
     return this.access.profiles();
   }
 
   @Get('scopes')
-  @ApiEnvelope(200, array(scope))
+  @ApiEnvelope(200, array(permissionScope))
   @ApiOperation({
     summary: 'List available scopes',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:read')
-  scopes(@Req() request: RequestWithUser) {
-    this.admin(request);
+  @AdminScopes('access:read')
+  scopes() {
     return this.access.scopes();
   }
 
@@ -74,12 +70,8 @@ export class AccessController {
     summary: 'Find user accounts for access management',
     description: 'Requires the admin role and access:manage scope.',
   })
-  @Scopes('access:manage')
-  users(
-    @Req() request: RequestWithUser,
-    @Query() query: AccountLookupQueryDto,
-  ) {
-    this.admin(request);
+  @AdminScopes('access:manage')
+  users(@Query() query: AccountLookupQueryDto) {
     return this.access.users(query);
   }
 
@@ -90,12 +82,8 @@ export class AccessController {
     summary: 'Get a user access assignment',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:read')
-  user(
-    @Req() request: RequestWithUser,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    this.admin(request);
+  @AdminScopes('access:read')
+  user(@Param('id', ParseUUIDPipe) id: string) {
     return this.access.user(id);
   }
 
@@ -107,9 +95,9 @@ export class AccessController {
     summary: 'Create a permission profile',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:manage')
+  @AdminScopes('access:manage')
   create(@Req() request: RequestWithUser, @Body() dto: PermissionProfileDto) {
-    return this.access.create(this.admin(request), dto);
+    return this.access.create(request.user.id, dto);
   }
 
   @Patch('profiles/:id')
@@ -120,13 +108,13 @@ export class AccessController {
     summary: 'Update a permission profile',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:manage')
+  @AdminScopes('access:manage')
   update(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: PermissionProfileDto,
   ) {
-    return this.access.update(this.admin(request), id, dto);
+    return this.access.update(request.user.id, id, dto);
   }
 
   @Delete('profiles/:id')
@@ -137,12 +125,12 @@ export class AccessController {
     summary: 'Delete a permission profile',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:manage')
+  @AdminScopes('access:manage')
   remove(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.access.remove(this.admin(request), id);
+    return this.access.remove(request.user.id, id);
   }
 
   @Patch('users/:id/role')
@@ -153,12 +141,12 @@ export class AccessController {
     summary: 'Assign a user role',
     description: 'Requires the admin role.',
   })
-  @Scopes('access:manage')
+  @AdminScopes('access:manage')
   assign(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: AssignRoleDto,
   ) {
-    return this.access.assign(this.admin(request), id, dto);
+    return this.access.assign(request.user.id, id, dto);
   }
 }

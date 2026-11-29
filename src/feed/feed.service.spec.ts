@@ -164,6 +164,15 @@ describe('FeedService', () => {
     });
   });
 
+  it('lets moderators delete any member post', async () => {
+    memberPostsDeleteMany.mockResolvedValue({ count: 1 });
+
+    await service.deletePost(userId, postId, true);
+    expect(memberPostsDeleteMany).toHaveBeenCalledWith({
+      where: { id: postId },
+    });
+  });
+
   it('creates a member post and marks it as owned by the author', async () => {
     const result = await service.createPost(userId, { content: 'A new post' });
 

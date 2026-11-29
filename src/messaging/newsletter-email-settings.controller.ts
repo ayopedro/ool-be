@@ -1,16 +1,7 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Header,
-  Inject,
-  Put,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Header, Inject, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
-import { AdminGuard } from '../auth/admin.guard';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { NewsletterEmailSettingsDto } from './newsletter-email-settings.dto';
@@ -39,8 +30,7 @@ const settingsSchema = object({
 @ApiBearerAuth('access-token')
 @ApiErrors(400, 401, 403, 409, 503)
 @Controller('settings/newsletter-email')
-@Scopes('email-settings:manage')
-@UseGuards(AdminGuard)
+@AdminScopes('email-settings:manage')
 export class NewsletterEmailSettingsController {
   constructor(
     @Inject(NewsletterEmailSettingsService)

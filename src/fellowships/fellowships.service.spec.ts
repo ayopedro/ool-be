@@ -1,3 +1,4 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -122,6 +123,69 @@ describe('FellowshipsService wall pagination', () => {
         OR: [{ createdAt: { gt: tie } }, { createdAt: tie, id: { gt: 'a' } }],
       },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+  });
+});
+
+describe('FellowshipsService moderation', () => {
+  const postFindFirst = vi.fn();
+  const postDeleteMany = vi.fn();
+  const fellowshipFindUnique = vi.fn();
+  const memberFindUnique = vi.fn();
+  const requestDeleteMany = vi.fn();
+  const prisma = {
+    fellowship: { findUnique: fellowshipFindUnique },
+    member: { findUnique: memberFindUnique },
+    fellowshipPost: { findFirst: postFindFirst, deleteMany: postDeleteMany },
+    fellowshipMembershipRequest: { deleteMany: requestDeleteMany },
+  } as unknown as PrismaService;
+  const service = new FellowshipsService(prisma, {} as NotificationsService);
+  const wallPost = {
+    author: { userId: 'author' },
+    fellowship: { leader: { userId: 'leader' } },
+  };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    postFindFirst.mockResolvedValue(wallPost);
+    postDeleteMany.mockResolvedValue({ count: 1 });
+    fellowshipFindUnique.mockResolvedValue({ leaderMemberId: 'leader-member' });
+    memberFindUnique.mockResolvedValue({ id: 'other-member' });
+    requestDeleteMany.mockResolvedValue({ count: 1 });
+  });
+
+  it.each([
+    ['the author', 'author', false],
+    ['the leader', 'leader', false],
+    ['a fellowship manager', 'admin', true],
+  ])('lets %s delete a post', async (_who, userId, asManager) => {
+    await service.deletePost('f', 'p', userId, asManager);
+    expect(postDeleteMany).toHaveBeenCalledWith({
+      where: { id: 'p', fellowshipId: 'f' },
+    });
+  });
+
+  it('stops other members deleting a post', async () => {
+    await expect(
+      service.deletePost('f', 'p', 'someone'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(postDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for a post in another fellowship', async () => {
+    postFindFirst.mockResolvedValue(null);
+    await expect(service.deletePost('f', 'p', 'author')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('lets a fellowship manager handle requests in place of the leader', async () => {
+    await expect(service.reject('f', 'm', 'admin')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await service.reject('f', 'm', 'admin', true);
+    expect(requestDeleteMany).toHaveBeenCalledWith({
+      where: { fellowshipId: 'f', memberId: 'm' },
     });
   });
 });

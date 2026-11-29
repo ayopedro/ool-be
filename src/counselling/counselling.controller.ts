@@ -1,23 +1,18 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Header,
   HttpCode,
   Inject,
   Post,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import {
-  COUNSELLING_READ_SCOPE,
-  hasScope,
-  type RequestWithUser,
-} from '../auth/authenticated-request';
+import { COUNSELLING_READ_SCOPE } from '../auth/authenticated-request';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { array, object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
@@ -55,6 +50,7 @@ export class CounsellingController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
+  @AdminScopes(COUNSELLING_READ_SCOPE)
   @ApiOperation({
     summary: 'List counselling requests',
     description:
@@ -68,16 +64,7 @@ export class CounsellingController {
     }),
   )
   @ApiErrors(400, 401, 403, 500)
-  list(
-    @Req() request: RequestWithUser,
-    @Query() query: ListCounsellingRequestsDto,
-  ) {
-    if (
-      request.user.role.name !== 'admin' ||
-      !hasScope(request.user, COUNSELLING_READ_SCOPE)
-    ) {
-      throw new ForbiddenException();
-    }
+  list(@Query() query: ListCounsellingRequestsDto) {
     return this.service.list(query);
   }
 }
