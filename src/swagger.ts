@@ -119,6 +119,7 @@ export function createSwaggerDocument(app: INestApplication) {
       }
       for (const [status, response] of Object.entries(operation.responses)) {
         if (status.startsWith('2') && response && !('$ref' in response)) {
+          if (status === '204') continue;
           const pdf = response.content?.['application/pdf']?.schema;
           if (pdf && !('$ref' in pdf) && pdf.format === 'binary') continue;
           const schema = response.content?.['application/json']?.schema;

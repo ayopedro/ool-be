@@ -47,6 +47,45 @@ pnpm run start:dev
 Use `pnpm run db:migrate` instead of `db:migrate:deploy` when you are changing
 the Prisma schema, and run `pnpm exec prisma generate` afterwards.
 
+## Telemetry
+
+Telemetry is disabled unless both `OTEL_EXPORTER_OTLP_ENDPOINT` and
+`OTEL_EXPORTER_OTLP_HEADERS` are set. Set the base endpoint to
+`https://keen-observer.up.railway.app` and configure the header securely in the
+backend environment as `Authorization=<URL-encoded value>`; never put the
+credential in frontend configuration or source control. The endpoint must use
+HTTPS (HTTP is allowed only on localhost). OTLP/HTTP JSON is sent to the base
+URL with `/v1/traces`, `/v1/metrics`, and `/v1/logs` appended. Set
+`OTEL_SERVICE_NAME` optionally; `OTEL_SDK_DISABLED=true` disables export.
+Supplying only one of endpoint and headers fails startup. Queues and export
+timeouts are bounded; signals can be dropped during overload or collector
+outages, and the SDK flushes on graceful application shutdown.
+
+Backend request telemetry includes only the HTTP method, status, duration and
+trace context; incoming W3C trace context is honored. Existing application
+logging remains unchanged and is not forwarded, since it can contain personal
+data. Exported logs are fixed operational messages, not exception messages or
+request content. URLs, paths, query strings, bodies and headers are not recorded.
+
+`POST /telemetry/browser` accepts anonymous JSON containing `events`, an array
+of 1–10 objects: `{"type":"page_load","durationMs":123}`,
+`{"type":"runtime_error"}`, or `{"type":"unhandled_rejection"}`. Page-load
+duration is an integer from 0 to 60000 milliseconds. Extra fields are rejected;
+the body is limited to 16 KiB, and requests to this route are limited to 60
+per IP per minute per backend instance. A successful response is 204; invalid,
+oversized, rate-limited, or disabled requests are rejected. This is not an OTLP
+proxy. Anonymous events can be spoofed, and per-instance limits do not provide
+distributed abuse protection; deploy an edge rate limit for stronger protection.
+The limit uses Express's observed client IP. Without a trusted proxy setup,
+clients behind the same reverse proxy may share one limit.
+The frontend is intended to collect page-load signals for all visitors and
+bounded generic error counts without personal content. Browser page-load spans
+are created by the server, with independent trace IDs, and do not correlate with
+backend request traces. Browser and backend signals are distinguished by
+`telemetry.origin`; no browser data or collector credentials are logged.
+
+## Directory and features
+
 The directory seed inserts the original five groups and three public departments
 by slug. Re-running it does not overwrite existing records, unarchive them, or
 change their visibility. Existing departments are private by default; only the

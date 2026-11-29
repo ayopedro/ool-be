@@ -71,6 +71,8 @@ import { LivestreamSettingsService } from './livestream/livestream-settings.serv
 import { BulletinController } from './bulletins/bulletin.controller';
 import { BulletinService } from './bulletins/bulletin.service';
 import { BulletinStorage } from './bulletins/bulletin.storage';
+import { TelemetryController } from './telemetry/telemetry.controller';
+import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
 
 @Module({
   imports: [
@@ -112,6 +114,7 @@ import { BulletinStorage } from './bulletins/bulletin.storage';
     FeedbackController,
     LivestreamSettingsController,
     BulletinController,
+    TelemetryController,
   ],
   providers: [
     AppService,
@@ -126,6 +129,7 @@ import { BulletinStorage } from './bulletins/bulletin.storage';
     LivestreamSettingsService,
     BulletinService,
     BulletinStorage,
+    TelemetryLifecycle,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,
