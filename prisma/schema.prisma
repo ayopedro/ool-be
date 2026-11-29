@@ -55,6 +55,32 @@ model NewsletterEmailSettings {
   @@map("newsletter_email_settings")
 }
 
+model PrayerRequest {
+  id          String          @id @default(uuid())
+  name        String?
+  email       String?
+  message     String
+  isAnonymous Boolean         @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  prayers     PrayerSupport[]
+
+  @@index([archivedAt, createdAt, id])
+  @@map("prayer_requests")
+}
+
+model PrayerSupport {
+  requestId String
+  userId    String
+  createdAt DateTime      @default(now())
+  request   PrayerRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, userId])
+  @@index([userId])
+  @@map("prayer_supports")
+}
+
 model CounsellingRequest {
   id        String   @id @default(uuid())
   email     String
@@ -206,6 +232,7 @@ model User {
   notificationTypeMutes       NotificationTypeMute[]
   notificationFellowshipMutes NotificationFellowshipMute[]
   ledDepartments              Department[]                 @relation("DepartmentLeaderUser")
+  prayerSupports              PrayerSupport[]
 
   @@index([permissionProfileId])
   @@map("users")
