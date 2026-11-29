@@ -106,6 +106,47 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   ageVisible?: boolean;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    format: 'date',
+    description: 'Wedding date. A valid past or current date; null clears it.',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  weddingDate?: string | null;
+
+  @ApiPropertyOptional({
+    description:
+      "Show this member's birthday and wedding anniversary (day and month only) to other members.",
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  celebrationsVisible?: boolean;
+}
+
+export class CelebrationQueryDto {
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    maximum: 31,
+    default: 14,
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(31)
+  days = 14;
+
+  @ApiPropertyOptional({
+    format: 'date',
+    description:
+      "The caller's local date. Used only when within a day of the server date.",
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  from?: string;
 }
 
 export class UpdateSuspensionDto {

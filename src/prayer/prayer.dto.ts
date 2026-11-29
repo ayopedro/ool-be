@@ -1,0 +1,95 @@
+import { Transform } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEmail,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateIf,
+} from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+const trim = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim() : value;
+const emptyToUndefined = ({ value }: { value: unknown }) => {
+  const trimmed = typeof value === 'string' ? value.trim() : value;
+  return trimmed === '' ? undefined : trimmed;
+};
+const number = ({ value }: { value: unknown }) =>
+  typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+
+export class CreatePrayerRequestDto {
+  @ApiProperty({ maxLength: 2000 })
+  @Transform(trim)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(2000)
+  message: string;
+
+  @ApiPropertyOptional({ maxLength: 120 })
+  @Transform(emptyToUndefined)
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 320,
+    format: 'email',
+    description: 'Only shown to the intercessors department leader.',
+  })
+  @Transform(emptyToUndefined)
+  @ValidateIf((_dto, value: unknown) => value !== undefined)
+  @IsEmail()
+  @MaxLength(320)
+  email?: string;
+
+  @ApiPropertyOptional({
+    description: 'Hide the name on the prayer wall.',
+    default: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  isAnonymous?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Spam trap. Must be left empty.',
+    maxLength: 0,
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  website?: string;
+}
+
+export class ListPrayerRequestsDto {
+  @ApiPropertyOptional({ enum: ['open', 'archived'], default: 'open' })
+  @IsOptional()
+  @IsIn(['open', 'archived'])
+  status: 'open' | 'archived' = 'open';
+
+  @ApiPropertyOptional({ default: 0, minimum: 0 })
+  @Transform(number)
+  @IsInt()
+  @Min(0)
+  @Max(2147483647)
+  offset = 0;
+
+  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 50 })
+  @Transform(number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit = 20;
+}
+
+export class ArchivePrayerRequestDto {
+  @ApiProperty()
+  @IsBoolean()
+  archived: boolean;
+}

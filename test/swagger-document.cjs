@@ -82,6 +82,8 @@ async function checkServiceResponses(paths) {
         gender: 'UNSPECIFIED',
         dateOfBirth: null,
         ageVisible: false,
+        weddingDate: null,
+        celebrationsVisible: false,
         user: {
           email: 'a@example.test',
           isActive: true,

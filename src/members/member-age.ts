@@ -1,7 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { AgeBand } from '../generated/prisma/enums';
 
-export function parseDateOfBirth(value: string | null): Date | null {
+export function parseDateOfBirth(
+  value: string | null,
+  label = 'Date of birth',
+): Date | null {
   if (value === null) return null;
   const date = new Date(`${value}T00:00:00.000Z`);
   if (
@@ -11,7 +14,7 @@ export function parseDateOfBirth(value: string | null): Date | null {
     value > new Date().toISOString().slice(0, 10)
   ) {
     throw new BadRequestException(
-      'Date of birth must be a valid past or current date',
+      `${label} must be a valid past or current date`,
     );
   }
   return date;

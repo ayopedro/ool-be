@@ -57,6 +57,10 @@ import { ContentService } from './content/content.service';
 import { UploadController } from './uploads/upload.controller';
 import { UploadService } from './uploads/upload.service';
 import { CounsellingController } from './counselling/counselling.controller';
+import { PrayerController } from './prayer/prayer.controller';
+import { HelpBankController } from './help-bank/help-bank.controller';
+import { HelpBankService } from './help-bank/help-bank.service';
+import { PrayerService } from './prayer/prayer.service';
 import { CounsellingService } from './counselling/counselling.service';
 import { TestimoniesController } from './testimonies/testimonies.controller';
 import { TestimoniesService } from './testimonies/testimonies.service';
@@ -109,6 +113,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     ContentController,
     UploadController,
     CounsellingController,
+    PrayerController,
+    HelpBankController,
     TestimoniesController,
     RecognitionFeedbackController,
     FeedbackController,
@@ -124,6 +130,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     ContentService,
     UploadService,
     CounsellingService,
+    PrayerService,
+    HelpBankService,
     TestimoniesService,
     RecognitionFeedbackService,
     LivestreamSettingsService,

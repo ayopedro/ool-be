@@ -28,9 +28,9 @@ model LivestreamSettings {
 }
 
 model AuthEmailSettings {
-  id                String  @id
+  id                String   @id
   from              String
-  provider          String  @default("resend")
+  provider          String   @default("resend")
   host              String?
   port              Int?
   secure            Boolean?
@@ -42,10 +42,10 @@ model AuthEmailSettings {
 }
 
 model NewsletterEmailSettings {
-  id              String @id
-  provider        String
-  from            String
-  encryptedApiKey String?
+  id                String   @id
+  provider          String
+  from              String
+  encryptedApiKey   String?
   host              String?
   port              Int?
   secure            Boolean?
@@ -53,6 +53,104 @@ model NewsletterEmailSettings {
   encryptedPassword String?
 
   @@map("newsletter_email_settings")
+}
+
+enum HelpOfferType {
+  ITEM
+  SERVICE
+  ROOM
+}
+
+enum HelpOfferStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+  DECLINED
+  CLOSED
+}
+
+enum HelpRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+model HelpOffer {
+  id               String          @id @default(uuid())
+  ownerUserId      String
+  type             HelpOfferType
+  title            String
+  category         String
+  description      String
+  location         String?
+  roomPrice        String?
+  roomAvailability String?
+  photos           String[]
+  status           HelpOfferStatus @default(PENDING)
+  reviewNote       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  owner            User            @relation("HelpOfferOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  interests        HelpInterest[]
+
+  @@index([status, createdAt, id])
+  @@index([ownerUserId])
+  @@map("help_offers")
+}
+
+model HelpInterest {
+  offerId   String
+  userId    String
+  message   String?
+  createdAt DateTime  @default(now())
+  offer     HelpOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  user      User      @relation("HelpInterestUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, userId])
+  @@index([userId])
+  @@map("help_interests")
+}
+
+model HelpRequest {
+  id        String            @id @default(uuid())
+  userId    String
+  title     String
+  details   String
+  status    HelpRequestStatus @default(OPEN)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  user      User              @relation("HelpRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt, id])
+  @@index([userId])
+  @@map("help_requests")
+}
+
+model PrayerRequest {
+  id          String          @id @default(uuid())
+  name        String?
+  email       String?
+  message     String
+  isAnonymous Boolean         @default(false)
+  archivedAt  DateTime?
+  createdAt   DateTime        @default(now())
+  prayers     PrayerSupport[]
+
+  @@index([archivedAt, createdAt, id])
+  @@map("prayer_requests")
+}
+
+model PrayerSupport {
+  requestId String
+  userId    String
+  createdAt DateTime      @default(now())
+  request   PrayerRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([requestId, userId])
+  @@index([userId])
+  @@map("prayer_supports")
 }
 
 model CounsellingRequest {
@@ -96,14 +194,14 @@ model Feedback {
 }
 
 model NewsletterSubscriber {
-  id                    String    @id @default(uuid())
-  email                 String    @unique
+  id                    String               @id @default(uuid())
+  email                 String               @unique
   confirmedAt           DateTime?
-  confirmationHash      String?   @unique
+  confirmationHash      String?              @unique
   confirmationExpiresAt DateTime?
   unsubscribeNonce      String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
   deliveries            NewsletterDelivery[]
 
   @@map("newsletter_subscribers")
@@ -118,30 +216,30 @@ enum NewsletterDeliveryStatus {
 }
 
 model NewsletterCampaign {
-  id         String               @id
-  documentId String
-  revision   String
-  subject    String
-  text       String
-  html       String
-  createdAt  DateTime             @default(now())
+  id          String               @id
+  documentId  String
+  revision    String
+  subject     String
+  text        String
+  html        String
+  createdAt   DateTime             @default(now())
   cancelledAt DateTime?
-  deliveries NewsletterDelivery[]
-  retries    NewsletterRetry[]
+  deliveries  NewsletterDelivery[]
+  retries     NewsletterRetry[]
 
   @@map("newsletter_campaigns")
 }
 
 model NewsletterDelivery {
-  id              String                   @id @default(uuid())
-  campaignId      String
-  subscriberId    String
-  consentNonce    String
-  status          NewsletterDeliveryStatus @default(PENDING)
-  attemptId       String?
-  updatedAt       DateTime                 @updatedAt
-  campaign        NewsletterCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  subscriber      NewsletterSubscriber     @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
+  id           String                   @id @default(uuid())
+  campaignId   String
+  subscriberId String
+  consentNonce String
+  status       NewsletterDeliveryStatus @default(PENDING)
+  attemptId    String?
+  updatedAt    DateTime                 @updatedAt
+  campaign     NewsletterCampaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  subscriber   NewsletterSubscriber     @relation(fields: [subscriberId], references: [id], onDelete: Cascade)
 
   @@unique([campaignId, subscriberId])
   @@index([status, updatedAt])
@@ -206,32 +304,38 @@ model User {
   notificationTypeMutes       NotificationTypeMute[]
   notificationFellowshipMutes NotificationFellowshipMute[]
   ledDepartments              Department[]                 @relation("DepartmentLeaderUser")
+  prayerSupports              PrayerSupport[]
+  helpOffers                  HelpOffer[]                  @relation("HelpOfferOwner")
+  helpInterests               HelpInterest[]               @relation("HelpInterestUser")
+  helpRequests                HelpRequest[]                @relation("HelpRequestUser")
 
   @@index([permissionProfileId])
   @@map("users")
 }
 
 model Member {
-  id                 String                        @id @default(uuid())
-  userId             String                        @unique
-  firstName          String
-  lastName           String
-  phone              String?
-  gender             MemberGender                  @default(UNSPECIFIED)
-  ageBand            AgeBand?
-  dateOfBirth        DateTime?                     @db.Date
-  ageVisible         Boolean                       @default(false)
-  user               User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  departments        DepartmentMembership[]
-  groups             GroupMember[]
-  groupRequests      GroupJoinRequest[]
-  ledFellowships     Fellowship[]                  @relation("FellowshipLeader")
-  fellowships        FellowshipMembership[]
-  fellowshipRequests FellowshipMembershipRequest[]
-  fellowshipPosts    FellowshipPost[]
-  memberPosts        MemberPost[]
-  feedReactions      FeedReaction[]
-  testimonies        Testimony[]
+  id                  String                        @id @default(uuid())
+  userId              String                        @unique
+  firstName           String
+  lastName            String
+  phone               String?
+  gender              MemberGender                  @default(UNSPECIFIED)
+  ageBand             AgeBand?
+  dateOfBirth         DateTime?                     @db.Date
+  ageVisible          Boolean                       @default(false)
+  weddingDate         DateTime?                     @db.Date
+  celebrationsVisible Boolean                       @default(false)
+  user                User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments         DepartmentMembership[]
+  groups              GroupMember[]
+  groupRequests       GroupJoinRequest[]
+  ledFellowships      Fellowship[]                  @relation("FellowshipLeader")
+  fellowships         FellowshipMembership[]
+  fellowshipRequests  FellowshipMembershipRequest[]
+  fellowshipPosts     FellowshipPost[]
+  memberPosts         MemberPost[]
+  feedReactions       FeedReaction[]
+  testimonies         Testimony[]
 
   @@map("members")
 }
@@ -367,11 +471,11 @@ model FellowshipPost {
 }
 
 model MemberPost {
-  id        String   @id @default(uuid())
+  id        String         @id @default(uuid())
   content   String
   authorId  String
-  createdAt DateTime @default(now())
-  author    Member   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+  author    Member         @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions FeedReaction[]
 
   @@index([createdAt, id])
@@ -388,7 +492,7 @@ enum FeedReactionType {
 }
 
 model FeedReaction {
-  id               String          @id @default(uuid())
+  id               String           @id @default(uuid())
   memberId         String
   reaction         FeedReactionType
   announcementId   String?
@@ -396,12 +500,12 @@ model FeedReaction {
   memberPostId     String?
   fellowshipPostId String?
   testimonyId      String?
-  member           Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  announcement     Announcement?   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
-  recognition      Recognition?    @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
-  memberPost       MemberPost?     @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
-  fellowshipPost   FellowshipPost? @relation(fields: [fellowshipPostId], references: [id], onDelete: Cascade)
-  testimony        Testimony?      @relation(fields: [testimonyId], references: [id], onDelete: Cascade)
+  member           Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  announcement     Announcement?    @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  recognition      Recognition?     @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  memberPost       MemberPost?      @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
+  fellowshipPost   FellowshipPost?  @relation(fields: [fellowshipPostId], references: [id], onDelete: Cascade)
+  testimony        Testimony?       @relation(fields: [testimonyId], references: [id], onDelete: Cascade)
 
   @@unique([memberId, announcementId])
   @@unique([memberId, recognitionId])

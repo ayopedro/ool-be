@@ -31,13 +31,12 @@ export class CreateCounsellingRequestDto {
   @MaxLength(120)
   name?: string;
 
-  @ApiPropertyOptional({ maxLength: 2000 })
+  @ApiProperty({ maxLength: 2000 })
   @Transform(trim)
-  @ValidateIf((_dto, value: unknown) => value !== undefined)
   @IsString()
   @Matches(/\S/)
   @MaxLength(2000)
-  message?: string;
+  message: string;
 }
 
 export class ListCounsellingRequestsDto {

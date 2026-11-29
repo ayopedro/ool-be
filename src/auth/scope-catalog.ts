@@ -144,6 +144,13 @@ export const SCOPE_CATALOG = {
     description:
       'Change the settings for sign-in and newsletter emails, and cancel newsletters being sent.',
   },
+  'helpbank:moderate': {
+    category: 'Pastoral care',
+    label: 'Moderate the Help Bank',
+    description:
+      'Review Help Bank offers before they are listed, and read and update private requests for help.',
+    sensitive: true,
+  },
   'testimonies:moderate': {
     category: 'Pastoral care',
     label: 'Moderate testimonies',

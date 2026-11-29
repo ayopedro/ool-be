@@ -254,6 +254,19 @@ export const ownMember = object({
   ...memberFields,
   ageVisible: boolean,
   dateOfBirth: { type: 'string', format: 'date', nullable: true },
+  weddingDate: { type: 'string', format: 'date', nullable: true },
+  celebrationsVisible: boolean,
+});
+export const celebration = object({
+  memberId: id,
+  firstName: text,
+  lastName: text,
+  name: text,
+  type: { type: 'string', enum: ['BIRTHDAY', 'WEDDING_ANNIVERSARY'] },
+  month: integer,
+  day: integer,
+  date: { type: 'string', format: 'date' },
+  daysAway: integer,
 });
 export function memberPage(item: SchemaObject): SchemaObject {
   return object({
