@@ -531,9 +531,11 @@ async function main() {
     assert.ok(
       Object.entries(operation.responses).some(
         ([status, response]) =>
-          status.startsWith('2') &&
-          (response.content?.['application/json']?.schema?.properties?.data ||
-            response.content?.['application/pdf']?.schema?.format === 'binary'),
+          status === '204'
+            ? !response.content
+            : status.startsWith('2') &&
+              (response.content?.['application/json']?.schema?.properties?.data ||
+                response.content?.['application/pdf']?.schema?.format === 'binary'),
       ),
       `Missing success envelope for ${operation.operationId}: ${JSON.stringify(operation.responses)}`,
     );
