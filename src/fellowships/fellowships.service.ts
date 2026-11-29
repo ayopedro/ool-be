@@ -252,15 +252,15 @@ export class FellowshipsService {
       if (Number.isNaN(createdAt.getTime()))
         throw new BadRequestException('Invalid cursor');
       where.OR = [
-        { createdAt: { gt: createdAt } },
-        { createdAt, id: { gt: cursor.id } },
+        { createdAt: { lt: createdAt } },
+        { createdAt, id: { lt: cursor.id } },
       ];
     }
 
     const limit = requestedLimit ?? 20;
     const roots = await this.prisma.fellowshipPost.findMany({
       where,
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
       include: {
         author: {
