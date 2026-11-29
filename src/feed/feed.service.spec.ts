@@ -87,7 +87,7 @@ describe('FeedService', () => {
         id: '384f0916-a732-428e-a37f-9a14d7307384',
         title: 'Sunday service',
         body: 'Join us this Sunday',
-        createdAt,
+        publishedAt: createdAt,
       },
     ]);
     recognitionsFindMany.mockResolvedValue([
@@ -367,7 +367,11 @@ describe('FeedService', () => {
       expect.objectContaining({
         where: {
           status: 'PUBLISHED',
-          OR: [{ createdAt: { lt: createdAt } }, { createdAt }],
+          OR: [
+            { publishedAt: { lt: createdAt } },
+            { publishedAt: createdAt },
+            { publishedAt: null },
+          ],
         },
       }),
     );
@@ -392,6 +396,119 @@ describe('FeedService', () => {
           ],
         },
       }),
+    );
+  });
+
+  it('uses publication time for feed ordering and puts unknown times last', async () => {
+    const publishedAt = new Date(createdAt.getTime() + 1000);
+    announcementsFindMany.mockResolvedValue([
+      { id: postId, title: 'Published', body: 'Later', publishedAt },
+      {
+        id: '384f0916-a732-428e-a37f-9a14d7307384',
+        title: 'Historical',
+        body: 'Unknown',
+        publishedAt: null,
+      },
+    ]);
+    memberPostsFindMany.mockResolvedValue([
+      {
+        id: postId,
+        content: 'Post',
+        createdAt,
+        author: { userId, firstName: 'Alex', lastName: 'Member' },
+      },
+    ]);
+
+    const result = await service.list(userId, {});
+
+    expect(result.items.map((item) => [item.type, item.createdAt])).toEqual([
+      ['ANNOUNCEMENT', publishedAt],
+      ['MEMBER_POST', createdAt],
+      ['ANNOUNCEMENT', null],
+    ]);
+    expect(announcementsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [
+          { publishedAt: { sort: 'desc', nulls: 'last' } },
+          { id: 'desc' },
+        ],
+      }),
+    );
+  });
+
+  it('continues from an unknown publication time using its id only', async () => {
+    const cursor = Buffer.from(
+      JSON.stringify({
+        createdAt: null,
+        type: 'ANNOUNCEMENT',
+        sourceId: postId,
+      }),
+    ).toString('base64url');
+    await service.list(userId, { cursor });
+    expect(announcementsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'PUBLISHED',
+          publishedAt: null,
+          id: { lt: postId },
+        },
+      }),
+    );
+    expect(recognitionsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { OR: [] } }),
+    );
+  });
+
+  it('uses the announcement id as a tie breaker at a known publication time', async () => {
+    const cursor = Buffer.from(
+      JSON.stringify({
+        createdAt: createdAt.toISOString(),
+        type: 'ANNOUNCEMENT',
+        sourceId: postId,
+      }),
+    ).toString('base64url');
+    await service.list(userId, { cursor });
+    expect(announcementsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          status: 'PUBLISHED',
+          OR: [
+            { publishedAt: { lt: createdAt } },
+            { publishedAt: createdAt, id: { lt: postId } },
+            { publishedAt: null },
+          ],
+        },
+      }),
+    );
+  });
+
+  it('encodes an unknown timestamp in the next cursor and rejects it for other types', async () => {
+    announcementsFindMany.mockResolvedValue([
+      { id: postId, title: 'Old', body: '', publishedAt: null },
+      {
+        id: '051f83eb-468b-4fc7-a968-07bb25e27e16',
+        title: 'Older',
+        body: '',
+        publishedAt: null,
+      },
+    ]);
+    const result = await service.list(userId, { limit: 1 });
+    expect(
+      JSON.parse(Buffer.from(result.nextCursor!, 'base64url').toString()),
+    ).toEqual({
+      createdAt: null,
+      type: 'ANNOUNCEMENT',
+      sourceId: postId,
+    });
+    const invalid = Buffer.from(
+      JSON.stringify({
+        createdAt: null,
+        type: 'MEMBER_POST',
+        sourceId: postId,
+      }),
+    ).toString('base64url');
+    await expect(service.list(userId, { cursor: invalid })).rejects.toThrow(
+      'Invalid cursor',
     );
   });
 });

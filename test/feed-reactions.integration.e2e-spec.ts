@@ -65,6 +65,92 @@ describe.skipIf(!databaseUrl)('feed reactions with PostgreSQL', () => {
     vi.unstubAllEnvs();
   });
 
+  it('paginates by publication time across ties and unknown historical dates', async () => {
+    const time = new Date('2099-01-01T00:00:00.000Z');
+    const old = new Date('1999-01-01T00:00:00.000Z');
+    const ids = Array.from({ length: 5 }, () => randomUUID());
+    try {
+      await prisma.announcement.createMany({
+        data: [
+          {
+            id: ids[0],
+            title: 'Recent',
+            body: '',
+            status: 'PUBLISHED',
+            createdAt: old,
+            publishedAt: time,
+          },
+          {
+            id: ids[1],
+            title: 'Tie',
+            body: '',
+            status: 'PUBLISHED',
+            createdAt: old,
+            publishedAt: time,
+          },
+          {
+            id: ids[2],
+            title: 'Unknown 1',
+            body: '',
+            status: 'PUBLISHED',
+            createdAt: time,
+          },
+          {
+            id: ids[3],
+            title: 'Unknown 2',
+            body: '',
+            status: 'PUBLISHED',
+            createdAt: time,
+          },
+        ],
+      });
+      await prisma.memberPost.create({
+        data: {
+          id: ids[4],
+          authorId: memberIds[0],
+          content: 'Tie',
+          createdAt: time,
+        },
+      });
+      const seen: { id: string; createdAt: Date | null }[] = [];
+      let cursor: string | undefined;
+      const cursors = new Set<string>();
+      do {
+        const page = await service.list(userIds[0], { limit: 2, cursor });
+        seen.push(...page.items.filter((item) => ids.includes(item.sourceId)));
+        cursor = page.nextCursor ?? undefined;
+        if (seen.length > ids.length) throw new Error('Duplicate feed item');
+        if (cursor && cursors.has(cursor))
+          throw new Error('Repeated feed cursor');
+        if (cursor) cursors.add(cursor);
+      } while (cursor);
+
+      const knownIds = [
+        `ANNOUNCEMENT:${ids[0]}`,
+        `ANNOUNCEMENT:${ids[1]}`,
+        `MEMBER_POST:${ids[4]}`,
+      ]
+        .sort()
+        .reverse();
+      const unknownIds = [`ANNOUNCEMENT:${ids[2]}`, `ANNOUNCEMENT:${ids[3]}`]
+        .sort()
+        .reverse();
+      expect(seen.map((item) => item.id)).toEqual([...knownIds, ...unknownIds]);
+      expect(seen.map((item) => item.createdAt)).toEqual([
+        time,
+        time,
+        time,
+        null,
+        null,
+      ]);
+    } finally {
+      await prisma.announcement.deleteMany({
+        where: { id: { in: ids.slice(0, 4) } },
+      });
+      await prisma.memberPost.deleteMany({ where: { id: ids[4] } });
+    }
+  });
+
   it('deduplicates concurrent adds, counts each member, and removes idempotently', async () => {
     await Promise.all(
       Array.from({ length: 10 }, () =>

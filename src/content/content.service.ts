@@ -97,7 +97,10 @@ export class ContentService {
   announcements() {
     return this.prisma.announcement.findMany({
       where: { status: 'PUBLISHED' },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [
+        { publishedAt: { sort: 'desc', nulls: 'last' } },
+        { id: 'desc' },
+      ],
     });
   }
 
@@ -125,7 +128,7 @@ export class ContentService {
     return this.prisma.$transaction(async (tx) => {
       const result = await tx.announcement.updateMany({
         where: { id, status: 'DRAFT' },
-        data: { status: 'PUBLISHED' },
+        data: { status: 'PUBLISHED', publishedAt: new Date() },
       });
       if (!result.count) return this.draftUnavailable(id, tx);
       const announcement = await tx.announcement.findUniqueOrThrow({
@@ -133,6 +136,16 @@ export class ContentService {
       });
       await this.notifications.announcementPublished(tx, announcement);
       return announcement;
+    });
+  }
+
+  async deleteAnnouncement(id: string) {
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.announcement.deleteMany({ where: { id } });
+      if (!result.count) throw new NotFoundException('Announcement not found');
+      await tx.notification.deleteMany({
+        where: { targetKind: 'ANNOUNCEMENT', targetId: id },
+      });
     });
   }
 

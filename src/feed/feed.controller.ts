@@ -34,7 +34,13 @@ const feedItem = object(
       type: 'string',
       enum: ['ANNOUNCEMENT', 'FELLOWSHIP_POST', 'RECOGNITION', 'MEMBER_POST'],
     },
-    createdAt: { type: 'string', format: 'date-time' },
+    createdAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      description:
+        'Publication time for announcements, or creation time for other items. Null for historical announcements with unknown publication time.',
+    },
     text: { type: 'string' },
     author: {
       oneOf: [
@@ -81,7 +87,7 @@ export class FeedController {
   @ApiOperation({
     summary: 'List my personalized feed',
     description:
-      'Requires a signed-in member. Includes published announcements, public recognitions, member posts, and posts from approved fellowships the member belongs to.',
+      'Requires a signed-in member. Includes published announcements, public recognitions, member posts, and posts from approved fellowships the member belongs to. Announcements with unknown publication times appear last.',
   })
   list(@Req() request: RequestWithUser, @Query() query: FeedQueryDto) {
     return this.feed.list(request.user.id, query);

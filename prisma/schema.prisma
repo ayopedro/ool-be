@@ -572,20 +572,22 @@ enum AnnouncementStatus {
 }
 
 model Announcement {
-  id        String             @id @default(uuid())
-  title     String
-  body      String
-  date      String?
-  location  String?
-  imageUrl  String?
-  imageAlt  String?
-  status    AnnouncementStatus @default(DRAFT)
-  eventId   String?
-  event     Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
-  createdAt DateTime           @default(now())
-  reactions FeedReaction[]
+  id          String             @id @default(uuid())
+  title       String
+  body        String
+  date        String?
+  location    String?
+  imageUrl    String?
+  imageAlt    String?
+  status      AnnouncementStatus @default(DRAFT)
+  eventId     String?
+  event       Event?             @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt   DateTime           @default(now())
+  publishedAt DateTime?
+  reactions   FeedReaction[]
 
   @@index([status, createdAt])
+  @@index([status, publishedAt])
   @@index([eventId])
   @@map("announcements")
 }
