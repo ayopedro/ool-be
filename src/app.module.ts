@@ -56,6 +56,8 @@ import { ContentController } from './content/content.controller';
 import { ContentService } from './content/content.service';
 import { UploadController } from './uploads/upload.controller';
 import { UploadService } from './uploads/upload.service';
+import { BibleController } from './bible/bible.controller';
+import { BibleService } from './bible/bible.service';
 import { CounsellingController } from './counselling/counselling.controller';
 import { PrayerController } from './prayer/prayer.controller';
 import { HelpBankController } from './help-bank/help-bank.controller';
@@ -112,6 +114,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     DepartmentsController,
     ContentController,
     UploadController,
+    BibleController,
     CounsellingController,
     PrayerController,
     HelpBankController,
@@ -129,6 +132,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     DepartmentsService,
     ContentService,
     UploadService,
+    BibleService,
     CounsellingService,
     PrayerService,
     HelpBankService,

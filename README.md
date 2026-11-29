@@ -196,6 +196,17 @@ apply the migration, and update every backend instance before resuming workers
 or changing delivery settings. Older instances do not participate in the
 settings/campaign coordination lock.
 
+Bible text comes from YouVersion. Set `YOUVERSION_APP_KEY` (from
+https://platform.youversion.com, where you also accept the licence for each
+Bible) and optionally `YOUVERSION_BIBLE_ID`; without an id the API uses the
+first English Bible the key is licensed for. `GET /bible/verse-of-the-day` is
+public and changes at midnight in `BIBLE_TIMEZONE` (default UTC).
+`GET /bible/books` and `GET /bible/passages/:passageId` (USFM, such as
+`JHN.3.16`, `JHN.3.16-18` or `JHN.3`) need a signed-in user. Every response
+includes the Bible's `copyright` line, which must be shown with the text.
+Responses are cached in Redis for a day. Without an app key these endpoints
+return 503.
+
 Livestream settings are publicly readable at `GET /settings/livestream`.
 Before configuration, the response data is `{"url":"","enabled":false}`.
 Admins with the `livestream:manage` scope can replace both fields with
