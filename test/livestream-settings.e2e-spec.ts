@@ -30,6 +30,7 @@ describe('livestream settings', () => {
     saved = saved ? update : { url: create.url, enabled: create.enabled };
     return saved;
   });
+  const createAudit = vi.fn().mockResolvedValue({});
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -64,6 +65,7 @@ describe('livestream settings', () => {
           findUnique: vi.fn(async () => saved),
           upsert,
         },
+        auditEvent: { create: createAudit },
       })
       .overrideProvider(AuthEmailProcessor)
       .useValue({})
@@ -112,6 +114,10 @@ describe('livestream settings', () => {
       .set('Authorization', bearer)
       .send({ url: '', enabled: false })
       .expect(200);
+    expect(createAudit).toHaveBeenCalledTimes(3);
+    expect(createAudit).toHaveBeenCalledWith({
+      data: { action: 'livestream_settings_update', userId },
+    });
   });
 
   it('requires authentication, the scope and the admin role', async () => {
@@ -131,6 +137,7 @@ describe('livestream settings', () => {
       .send(settings)
       .expect(403);
     expect(upsert).not.toHaveBeenCalled();
+    expect(createAudit).not.toHaveBeenCalled();
   });
 
   it('rejects missing, invalid, and unexpected settings', async () => {

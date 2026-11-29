@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import { AdminGuard } from '../auth/admin.guard';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
@@ -39,6 +40,7 @@ export class LivestreamSettingsController {
   }
 
   @Put()
+  @Audit('livestream_settings_update')
   @UseGuards(AdminGuard)
   @Scopes('livestream:manage')
   @Header('Cache-Control', 'no-store')
