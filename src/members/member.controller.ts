@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Get,
   Param,
+  ParseUUIDPipe,
   Patch,
   Query,
   Req,
@@ -109,6 +110,22 @@ export class MemberController {
     return this.members.overview();
   }
 
+  @Get(':id/profile')
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({
+    summary: 'View a member profile',
+    description:
+      'What other members can see: contact details, groups, public departments, fellowships, shared celebrations and recent posts. Requires the member or admin role.',
+  })
+  profile(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    if (!['member', 'admin'].includes(request.user.role.name))
+      throw new ForbiddenException();
+    return this.members.profile(request.user.id, id);
+  }
+
   @Patch('admin/:id')
   @Audit('member_admin_update')
   @ApiEnvelope(200, adminMember)
@@ -134,7 +151,7 @@ export class MemberController {
     summary: 'Change member suspension',
     description: 'Requires the admin role.',
   })
-  @AdminScopes('member:edit')
+  @AdminScopes('member:suspend')
   suspension(
     @Req() request: RequestWithUser,
     @Param('id') id: string,

@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -28,6 +29,14 @@ export class NotificationsQueryDto {
   @Min(1)
   @Max(50)
   limit?: number;
+
+  @ApiPropertyOptional({
+    enum: ['unread', 'read'],
+    description: 'Only unread or only read notifications.',
+  })
+  @IsOptional()
+  @IsIn(['unread', 'read'])
+  status?: 'unread' | 'read';
 }
 
 export class NotificationMuteDto {

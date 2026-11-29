@@ -20,16 +20,24 @@ export class PrayerService {
 
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
 
-  async create(dto: CreatePrayerRequestDto): Promise<void> {
+  /** Signed-in members don't type their details: their profile name and email are used. */
+  async create(
+    dto: CreatePrayerRequestDto,
+    user?: AuthenticatedUser,
+  ): Promise<void> {
     // Bots fill in every field; people never see the hidden "website" field.
     if (dto.website) return;
+    const name = user?.member
+      ? `${user.member.firstName} ${user.member.lastName}`.trim()
+      : (dto.name ?? null);
+    const email = user ? user.email : (dto.email ?? null);
     try {
       await this.prisma.prayerRequest.create({
         data: {
           message: dto.message,
-          name: dto.name ?? null,
-          email: dto.email ?? null,
-          isAnonymous: dto.isAnonymous === true || !dto.name,
+          name,
+          email,
+          isAnonymous: dto.isAnonymous === true || !name,
         },
       });
     } catch {
@@ -72,7 +80,9 @@ export class PrayerService {
   async list(user: AuthenticatedUser, query: ListPrayerRequestsDto) {
     const access = await this.requireAccess(user);
     const rows = await this.prisma.prayerRequest.findMany({
-      where: { archivedAt: query.status === 'archived' ? { not: null } : null },
+      where: {
+        prayers: query.status === 'prayed' ? { some: {} } : { none: {} },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: query.offset,
       take: query.limit + 1,
@@ -82,7 +92,6 @@ export class PrayerService {
         email: true,
         message: true,
         isAnonymous: true,
-        archivedAt: true,
         createdAt: true,
         _count: { select: { prayers: true } },
         prayers: { where: { userId: user.id }, select: { userId: true } },
@@ -96,7 +105,6 @@ export class PrayerService {
         email: access.canManage ? row.email : null,
         message: row.message,
         createdAt: row.createdAt,
-        archivedAt: row.archivedAt,
         prayedCount: row._count.prayers,
         prayedByMe: row.prayers.length > 0,
       })),
@@ -122,17 +130,6 @@ export class PrayerService {
       where: { requestId: id },
     });
     return { prayedCount, prayedByMe: prayed };
-  }
-
-  async setArchived(user: AuthenticatedUser, id: string, archived: boolean) {
-    await this.requireAccess(user, true);
-    await this.ensureExists(id);
-    const updated = await this.prisma.prayerRequest.update({
-      where: { id },
-      data: { archivedAt: archived ? new Date() : null },
-      select: { archivedAt: true },
-    });
-    return { archivedAt: updated.archivedAt };
   }
 
   private async ensureExists(id: string) {

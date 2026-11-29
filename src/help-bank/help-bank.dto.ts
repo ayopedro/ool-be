@@ -123,6 +123,17 @@ export class ListOffersDto {
   @MaxLength(100)
   q?: string;
 
+  @ApiPropertyOptional({
+    maxLength: 60,
+    description:
+      'Only offers in this category (as listed by GET help-bank/categories).',
+  })
+  @Transform(trim)
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  category?: string;
+
   @ApiPropertyOptional({ default: 0, minimum: 0 })
   @Transform(number)
   @IsInt()

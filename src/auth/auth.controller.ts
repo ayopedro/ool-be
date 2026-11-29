@@ -42,8 +42,9 @@ const userSchema = {
     profile: {
       type: 'object' as const,
       nullable: true,
-      required: ['firstName', 'lastName'],
+      required: ['id', 'firstName', 'lastName'],
       properties: {
+        id: { type: 'string' as const, format: 'uuid' },
         firstName: { type: 'string' as const },
         lastName: { type: 'string' as const },
       },

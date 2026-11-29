@@ -1,4 +1,8 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
@@ -39,6 +43,12 @@ describe('FeedService', () => {
   const commentsFindUnique = vi.fn();
   const commentsCreate = vi.fn();
   const commentsDelete = vi.fn();
+  const commentReactionsGroupBy = vi.fn();
+  const commentReactionsFindMany = vi.fn();
+  const commentReactionsFindUnique = vi.fn();
+  const commentReactionsUpsert = vi.fn();
+  const commentReactionsDeleteMany = vi.fn();
+  const commentReacted = vi.fn();
 
   const prisma = {
     member: { findUnique: memberFindUnique },
@@ -77,6 +87,13 @@ describe('FeedService', () => {
       create: commentsCreate,
       delete: commentsDelete,
     },
+    feedCommentReaction: {
+      groupBy: commentReactionsGroupBy,
+      findMany: commentReactionsFindMany,
+      findUnique: commentReactionsFindUnique,
+      upsert: commentReactionsUpsert,
+      deleteMany: commentReactionsDeleteMany,
+    },
   } as unknown as PrismaService;
 
   let service: FeedService;
@@ -100,10 +117,13 @@ describe('FeedService', () => {
     reactionsFindMany.mockResolvedValue([]);
     commentsGroupBy.mockResolvedValue([]);
     commentsFindMany.mockResolvedValue([]);
+    commentReactionsGroupBy.mockResolvedValue([]);
+    commentReactionsFindMany.mockResolvedValue([]);
     service = new FeedService(prisma, {
       reacted,
       commented,
       mentioned,
+      commentReacted,
     } as unknown as NotificationsService);
   });
 
@@ -785,6 +805,53 @@ describe('FeedService', () => {
       );
       expect(result.items.map((item) => item.id)).toEqual(['c1', 'c0']);
       expect(result.hasEarlier).toBe(true);
+    });
+
+    it('shows reaction counts on comments and notifies a comment author once', async () => {
+      commentsFindMany.mockResolvedValue([row('c1', 1, 'someone-else')]);
+      commentReactionsGroupBy.mockResolvedValue([
+        { commentId: 'c1', reaction: 'LOVE', _count: { _all: 3 } },
+      ]);
+      commentReactionsFindMany.mockResolvedValue([
+        { commentId: 'c1', reaction: 'LOVE' },
+      ]);
+      const page = await service.listComments(
+        userId,
+        FeedType.MEMBER_POST,
+        postId,
+        {},
+      );
+      expect(page.items[0]).toMatchObject({
+        reactionCounts: { LOVE: 3, LIKE: 0 },
+        myReaction: 'LOVE',
+      });
+
+      commentsFindFirst.mockResolvedValue({
+        id: commentId,
+        memberPostId: postId,
+        recognitionId: null,
+        member: { userId: 'comment-author' },
+      });
+      commentReactionsFindUnique.mockResolvedValue(null);
+      await service.setCommentReaction(userId, commentId, 'PRAY');
+      expect(commentReactionsUpsert).toHaveBeenCalled();
+      expect(commentReacted).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientUserId: 'comment-author',
+          kind: 'MEMBER_POST',
+          id: postId,
+        }),
+      );
+      commentReacted.mockClear();
+      commentReactionsFindUnique.mockResolvedValue({ reaction: 'PRAY' });
+      await service.setCommentReaction(userId, commentId, 'LOVE');
+      expect(commentReacted).not.toHaveBeenCalled();
+    });
+
+    it('does not take comments on announcements', async () => {
+      await expect(
+        service.listComments(userId, FeedType.ANNOUNCEMENT, postId, {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('lets the post author and moderators delete other people’s comments', async () => {

@@ -38,14 +38,19 @@ export const SCOPE_CATALOG = {
   'member:edit': {
     category: 'Members',
     label: 'Edit member records',
-    description: "Edit members' details and suspend or reinstate members.",
+    description: "Edit members' details.",
+  },
+  'member:suspend': {
+    category: 'Members',
+    label: 'Suspend members',
+    description: 'Suspend member accounts and reinstate them.',
   },
   'member:manage': {
     category: 'Members',
     label: 'Manage members',
     description:
-      'Everything in "View member records" and "Edit member records".',
-    includes: ['member:read', 'member:edit'],
+      'Everything in "View member records", "Edit member records" and "Suspend members".',
+    includes: ['member:read', 'member:edit', 'member:suspend'],
   },
   'departments:view': {
     category: 'Departments',
@@ -132,6 +137,12 @@ export const SCOPE_CATALOG = {
     label: 'Manage the homepage',
     description:
       'Change the photo at the top of the homepage and upload new ones.',
+  },
+  'settings:manage': {
+    category: 'Events & announcements',
+    label: 'Manage church settings',
+    description:
+      'Show a banner across the website and portal, and change the giving account details and the prayer line number.',
   },
   'livestream:manage': {
     category: 'Events & announcements',

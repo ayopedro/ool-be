@@ -94,7 +94,7 @@ export class FeedController {
   @ApiEnvelope(200, page(feedItem))
   @ApiErrors(400, 401, 403)
   @ApiOperation({
-    summary: 'List my personalized feed',
+    summary: 'List my personalised feed',
     description:
       'Requires a signed-in member. Includes published announcements, public recognitions, member posts, and posts from approved fellowships the member belongs to. Announcements with unknown publication times appear last.',
   })
@@ -187,7 +187,7 @@ export class FeedController {
   @ApiOperation({
     summary: 'List comments on a feed item',
     description:
-      'Announcements, recognitions and member posts take comments. Returns up to `limit` (default 20), oldest first; pass `before` to load earlier ones.',
+      'Recognitions and member posts take comments (announcements only take reactions). Returns up to `limit` (default 20), oldest first; pass `before` to load earlier ones.',
   })
   listComments(
     @Req() request: RequestWithUser,
@@ -215,6 +215,33 @@ export class FeedController {
     @Body() dto: CreateCommentDto,
   ) {
     return this.feed.createComment(request.user.id, type, sourceId, dto.body);
+  }
+
+  @Put('comments/:commentId/reaction')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({ summary: 'React to a comment' })
+  reactToComment(
+    @Req() request: RequestWithUser,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+    @Body() dto: SetReactionDto,
+  ) {
+    return this.feed.setCommentReaction(
+      request.user.id,
+      commentId,
+      dto.reaction,
+    );
+  }
+
+  @Delete('comments/:commentId/reaction')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({ summary: 'Remove your reaction from a comment' })
+  removeCommentReaction(
+    @Req() request: RequestWithUser,
+    @Param('commentId', ParseUUIDPipe) commentId: string,
+  ) {
+    return this.feed.setCommentReaction(request.user.id, commentId, null);
   }
 
   @Delete('comments/:commentId')

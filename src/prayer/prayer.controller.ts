@@ -8,7 +8,6 @@ import {
   Inject,
   Param,
   ParseUUIDPipe,
-  Patch,
   Post,
   Put,
   Query,
@@ -18,14 +17,10 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type { RequestWithUser } from '../auth/authenticated-request';
-import { IsPublic } from '../common/decorators/is-public.decorator';
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { array, object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
-import {
-  ArchivePrayerRequestDto,
-  CreatePrayerRequestDto,
-  ListPrayerRequestsDto,
-} from './prayer.dto';
+import { CreatePrayerRequestDto, ListPrayerRequestsDto } from './prayer.dto';
 import { PrayerService } from './prayer.service';
 
 const access = object({
@@ -38,7 +33,6 @@ const prayerRequest = object({
   email: { type: 'string', format: 'email', nullable: true },
   message: { type: 'string' },
   createdAt: { type: 'string', format: 'date-time' },
-  archivedAt: { type: 'string', format: 'date-time', nullable: true },
   prayedCount: { type: 'integer' },
   prayedByMe: { type: 'boolean' },
 });
@@ -49,18 +43,21 @@ export class PrayerController {
   constructor(@Inject(PrayerService) private readonly service: PrayerService) {}
 
   @Post()
-  @IsPublic()
+  @OptionalAuth()
   @UseGuards(ThrottlerGuard)
   @HttpCode(202)
   @ApiOperation({
     summary: 'Share a prayer request',
     description:
-      'Open to everyone, signed in or not. Requests appear on the intercessors department prayer wall.',
+      'Open to everyone, signed in or not. Signed-in members are named from their profile unless they ask to stay anonymous. Requests appear on the intercessors department prayer wall.',
   })
   @ApiEnvelope(202, nullData)
   @ApiErrors(400, 429, 500)
-  create(@Body() dto: CreatePrayerRequestDto) {
-    return this.service.create(dto);
+  create(
+    @Req() request: Partial<RequestWithUser>,
+    @Body() dto: CreatePrayerRequestDto,
+  ) {
+    return this.service.create(dto, request.user);
   }
 
   @Get('access')
@@ -123,25 +120,5 @@ export class PrayerController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.service.setPrayed(request.user, id, false);
-  }
-
-  @Patch(':id/archive')
-  @ApiOperation({
-    summary: 'Archive or restore a prayer request',
-    description: 'Department leader or super admin only.',
-  })
-  @ApiEnvelope(
-    200,
-    object({
-      archivedAt: { type: 'string', format: 'date-time', nullable: true },
-    }),
-  )
-  @ApiErrors(400, 401, 403, 404)
-  archive(
-    @Req() request: RequestWithUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: ArchivePrayerRequestDto,
-  ) {
-    return this.service.setArchived(request.user, id, dto.archived);
   }
 }

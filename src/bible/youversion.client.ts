@@ -30,15 +30,30 @@ export class YouVersionClient {
       for (const item of [value ?? []].flat())
         url.searchParams.append(key, item);
     }
-    let response: Response;
-    try {
-      response = await this.fetcher(url, {
-        headers: { 'x-yvp-app-key': this.appKey, accept: 'application/json' },
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch {
-      throw new BadGatewayException('The Bible service could not be reached');
+    let response: Response | undefined;
+    // YouVersion's edge sometimes answers 5xx ("Connection terminated to backend"); retry briefly.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt)
+        await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+      try {
+        response = await this.fetcher(url, {
+          headers: {
+            'x-yvp-app-key': this.appKey,
+            accept: 'application/json',
+          },
+          signal: AbortSignal.timeout(10_000),
+        });
+      } catch (error) {
+        this.logger.warn(
+          `YouVersion request failed for ${path}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+        response = undefined;
+        continue;
+      }
+      if (response.status < 500) break;
     }
+    if (!response)
+      throw new BadGatewayException('The Bible service could not be reached');
     if (response.ok) return (await response.json()) as T;
     // Never read a 429 body as JSON: it is plain text.
     if (response.status === 404)
@@ -55,6 +70,12 @@ export class YouVersionClient {
       throw new ServiceUnavailableException(
         'The Bible is busy right now. Try again shortly.',
       );
+    const detail = (await response.text().catch(() => ''))
+      .replaceAll(this.appKey, '***')
+      .slice(0, 200);
+    this.logger.error(
+      `YouVersion returned HTTP ${response.status} for ${path}: ${detail}`,
+    );
     throw new BadGatewayException('The Bible service returned an error');
   }
 }

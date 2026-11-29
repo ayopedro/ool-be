@@ -89,11 +89,35 @@ export class HelpBankService {
     };
   }
 
+  /** Categories with something on offer right now, most offers first, for the filter chips. */
+  async categories() {
+    const rows = await this.prisma.helpOffer.groupBy({
+      by: ['category'],
+      where: { status: 'APPROVED' },
+      _count: { _all: true },
+    });
+    const merged = new Map<string, { name: string; count: number }>();
+    for (const row of rows) {
+      const name = row.category.trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      const entry = merged.get(key) ?? { name, count: 0 };
+      entry.count += row._count._all;
+      merged.set(key, entry);
+    }
+    return [...merged.values()].sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+    );
+  }
+
   async listOffers(query: ListOffersDto, viewer?: AuthenticatedUser) {
     const term = query.q?.trim();
     const where: Prisma.HelpOfferWhereInput = {
       status: 'APPROVED',
       ...(query.type ? { type: query.type } : {}),
+      ...(query.category
+        ? { category: { equals: query.category, mode: 'insensitive' as const } }
+        : {}),
       ...(term
         ? {
             OR: ['title', 'category', 'description', 'location'].map(

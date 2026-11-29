@@ -61,7 +61,7 @@ export class AuthService implements OnModuleInit {
         passwordHash: true,
         role: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfile: { select: { scopes: { select: { name: true } } } },
-        member: { select: { firstName: true, lastName: true } },
+        member: { select: { id: true, firstName: true, lastName: true } },
       },
     });
     const valid = await argon2.verify(
@@ -111,7 +111,7 @@ export class AuthService implements OnModuleInit {
       isSuperAdmin: true,
       role: { select: { name: true, scopes: { select: { name: true } } } },
       permissionProfile: { select: { scopes: { select: { name: true } } } },
-      member: { select: { firstName: true, lastName: true } },
+      member: { select: { id: true, firstName: true, lastName: true } },
     } as const;
     let user = await this.prisma.user.findUnique({
       where: { googleSubject: payload.sub },
