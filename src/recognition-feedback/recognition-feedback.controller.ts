@@ -1,7 +1,6 @@
 import {
   Body,
   Controller,
-  ForbiddenException,
   Get,
   Header,
   HttpCode,
@@ -10,16 +9,12 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
-  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import {
-  FEEDBACK_READ_SCOPE,
-  hasScope,
-  type RequestWithUser,
-} from '../auth/authenticated-request';
+import { FEEDBACK_READ_SCOPE } from '../auth/authenticated-request';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { array, object, simpleMember } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
@@ -120,6 +115,7 @@ export class FeedbackController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
+  @AdminScopes(FEEDBACK_READ_SCOPE)
   @ApiOperation({
     summary: 'List private feedback',
     description:
@@ -127,15 +123,7 @@ export class FeedbackController {
   })
   @ApiEnvelope(200, object({ items: array(feedback), nextOffset }))
   @ApiErrors(400, 401, 403, 500)
-  list(
-    @Req() request: RequestWithUser,
-    @Query() query: ListRecognitionFeedbackDto,
-  ) {
-    if (
-      request.user.role.name !== 'admin' ||
-      !hasScope(request.user, FEEDBACK_READ_SCOPE)
-    )
-      throw new ForbiddenException();
+  list(@Query() query: ListRecognitionFeedbackDto) {
     return this.service.listFeedback(query);
   }
 }

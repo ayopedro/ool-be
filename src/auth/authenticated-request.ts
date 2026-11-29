@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import { expandScopes, scopesGranting } from './scope-catalog';
 
 export interface AuthenticatedUser {
   id: string;
@@ -48,7 +49,13 @@ export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
 
 export function hasScope(user: AuthenticatedUser, name: string): boolean {
   if (user.isSuperAdmin && user.role.name === 'admin') return true;
-  return effectiveScopes(user).some((scope) => scope.name === name);
+  const accepted = new Set([name, ...scopesGranting(name)]);
+  return effectiveScopes(user).some((scope) => accepted.has(scope.name));
+}
+
+/** True for an admin holding `name`: the same rule as `@AdminScopes(name)`. */
+export function isAdminWith(user: AuthenticatedUser, name: string): boolean {
+  return user.role.name === 'admin' && hasScope(user, name);
 }
 
 export function presentUser(user: AuthenticatedUser) {
@@ -57,7 +64,7 @@ export function presentUser(user: AuthenticatedUser) {
     email: user.email,
     role: user.role.name,
     isSuperAdmin: user.isSuperAdmin === true && user.role.name === 'admin',
-    scopes: effectiveScopes(user).map((scope) => scope.name),
+    scopes: expandScopes(effectiveScopes(user).map((scope) => scope.name)),
     profile: user.member,
   };
 }

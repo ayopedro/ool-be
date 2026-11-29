@@ -10,7 +10,6 @@ import {
   Query,
   Res,
   UploadedFile,
-  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -26,9 +25,8 @@ import {
 import type { Response } from 'express';
 import { IsString, ValidateIf } from 'class-validator';
 import { Audit } from '../audit/audit-action.decorator';
-import { AdminGuard } from '../auth/admin.guard';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { BulletinService, MAX_BULLETIN_BYTES } from './bulletin.service';
 
@@ -104,8 +102,7 @@ export class BulletinController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Upload a Sunday bulletin' })
   @Audit('bulletin_create')
-  @Scopes('bulletins:write')
-  @UseGuards(AdminGuard)
+  @AdminScopes('bulletins:write')
   @UseInterceptors(fileUpload)
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -135,8 +132,7 @@ export class BulletinController {
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Replace a Sunday bulletin PDF' })
   @Audit('bulletin_replace')
-  @Scopes('bulletins:write')
-  @UseGuards(AdminGuard)
+  @AdminScopes('bulletins:write')
   @UseInterceptors(fileUpload)
   @ApiConsumes('multipart/form-data')
   @ApiBody({

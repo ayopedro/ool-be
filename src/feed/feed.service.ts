@@ -427,9 +427,11 @@ export class FeedService {
     throw new Error('Feed reaction has no source');
   }
 
-  async deletePost(userId: string, sourceId: string) {
+  async deletePost(userId: string, sourceId: string, asModerator = false) {
     const result = await this.prisma.memberPost.deleteMany({
-      where: { id: sourceId, author: { userId } },
+      where: asModerator
+        ? { id: sourceId }
+        : { id: sourceId, author: { userId } },
     });
     if (!result.count) throw new NotFoundException('Post not found');
   }

@@ -21,7 +21,7 @@ Reflect.defineMetadata(
 );
 Reflect.defineMetadata(
   'design:paramtypes',
-  [Object, ListCounsellingRequestsDto],
+  [ListCounsellingRequestsDto],
   CounsellingController.prototype,
   'list',
 );

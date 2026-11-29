@@ -9,14 +9,17 @@ import {
   Post,
   Query,
   Req,
-  UseGuards,
 } from '@nestjs/common';
-import { AdminGuard } from '../auth/admin.guard';
 import { Audit } from '../audit/audit-action.decorator';
-import type {
-  AuthenticatedRequest,
-  RequestWithUser,
+import {
+  isAdminWith,
+  type AuthenticatedRequest,
+  type RequestWithUser,
 } from '../auth/authenticated-request';
+
+const MANAGE_SCOPE = 'fellowships:manage';
+const asManager = (request: RequestWithUser) =>
+  isAdminWith(request.user, MANAGE_SCOPE);
 import {
   ApiBearerAuth,
   ApiOperation,
@@ -24,7 +27,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   approvedFellowshipMembership,
@@ -152,8 +155,7 @@ export class FellowshipsController {
     summary: 'Create a fellowship',
     description: 'Requires the admin role and fellowships:create scope.',
   })
-  @Scopes('fellowships:create')
-  @UseGuards(AdminGuard)
+  @AdminScopes('fellowships:create')
   create(@Body() dto: CreateFellowshipDto, @Req() request: RequestWithUser) {
     return this.fellowships.create(dto, request.user.id);
   }
@@ -163,13 +165,14 @@ export class FellowshipsController {
   @ApiErrors(400, 403, 404)
   @ApiOperation({
     summary: 'List fellowship membership requests',
-    description: 'Requires fellowship leadership.',
+    description:
+      'Requires fellowship leadership, or the admin role with fellowships:manage.',
   })
   requests(
     @Param('id', ParseUUIDPipe) id: string,
     @Req() request: RequestWithUser,
   ) {
-    return this.fellowships.requests(id, request.user.id);
+    return this.fellowships.requests(id, request.user.id, asManager(request));
   }
 
   @Post(':id/membership-requests')
@@ -190,21 +193,28 @@ export class FellowshipsController {
   @ApiErrors(400, 403, 404)
   @ApiOperation({
     summary: 'Approve fellowship membership',
-    description: 'Requires fellowship leadership.',
+    description:
+      'Requires fellowship leadership, or the admin role with fellowships:manage.',
   })
   approve(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('memberId', ParseUUIDPipe) memberId: string,
     @Req() request: RequestWithUser,
   ) {
-    return this.fellowships.approve(id, memberId, request.user.id);
+    return this.fellowships.approve(
+      id,
+      memberId,
+      request.user.id,
+      asManager(request),
+    );
   }
 
   @Delete(':id/membership-requests/:memberId')
   @Audit('fellowship_membership_reject')
   @ApiOperation({
     summary: 'Reject a fellowship membership request',
-    description: 'Requires fellowship leadership.',
+    description:
+      'Requires fellowship leadership, or the admin role with fellowships:manage.',
   })
   @ApiEnvelope(200, nullData)
   @ApiErrors(400, 403, 404)
@@ -213,7 +223,12 @@ export class FellowshipsController {
     @Param('memberId', ParseUUIDPipe) memberId: string,
     @Req() request: RequestWithUser,
   ) {
-    return this.fellowships.reject(id, memberId, request.user.id);
+    return this.fellowships.reject(
+      id,
+      memberId,
+      request.user.id,
+      asManager(request),
+    );
   }
 
   @Get(':id/meeting-location')
@@ -254,6 +269,28 @@ export class FellowshipsController {
     @Req() request: RequestWithUser,
   ) {
     return this.fellowships.createPost(id, dto, request.user.id);
+  }
+
+  @Delete(':id/posts/:postId')
+  @Audit('fellowship_post_delete')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({
+    summary: 'Delete a fellowship post or reply',
+    description:
+      'Allowed for the author, the fellowship leader, or the admin role with fellowships:manage. Deleting a post also deletes its replies.',
+  })
+  deletePost(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('postId', ParseUUIDPipe) postId: string,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.fellowships.deletePost(
+      id,
+      postId,
+      request.user.id,
+      asManager(request),
+    );
   }
 
   @Get(':id/posts/:postId/replies')

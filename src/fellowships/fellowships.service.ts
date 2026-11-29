@@ -182,8 +182,8 @@ export class FellowshipsService {
     );
   }
 
-  async requests(fellowshipId: string, userId: string) {
-    await this.requireLeader(fellowshipId, userId);
+  async requests(fellowshipId: string, userId: string, asManager = false) {
+    await this.requireLeader(fellowshipId, userId, asManager);
     return this.prisma.fellowshipMembershipRequest.findMany({
       where: { fellowshipId },
       select: {
@@ -201,8 +201,13 @@ export class FellowshipsService {
     });
   }
 
-  async approve(fellowshipId: string, memberId: string, userId: string) {
-    await this.requireLeader(fellowshipId, userId);
+  async approve(
+    fellowshipId: string,
+    memberId: string,
+    userId: string,
+    asManager = false,
+  ) {
+    await this.requireLeader(fellowshipId, userId, asManager);
     return this.prisma.$transaction(
       async (tx) => {
         const key = { fellowshipId, memberId };
@@ -225,8 +230,13 @@ export class FellowshipsService {
     );
   }
 
-  async reject(fellowshipId: string, memberId: string, userId: string) {
-    await this.requireLeader(fellowshipId, userId);
+  async reject(
+    fellowshipId: string,
+    memberId: string,
+    userId: string,
+    asManager = false,
+  ) {
+    await this.requireLeader(fellowshipId, userId, asManager);
     const result = await this.prisma.fellowshipMembershipRequest.deleteMany({
       where: { fellowshipId, memberId },
     });
@@ -409,6 +419,32 @@ export class FellowshipsService {
     return this.presentPost(post);
   }
 
+  /** The author, the fellowship leader or a fellowship manager can delete a post. Replies go with it. */
+  async deletePost(
+    fellowshipId: string,
+    postId: string,
+    userId: string,
+    asManager = false,
+  ) {
+    const post = await this.prisma.fellowshipPost.findFirst({
+      where: { id: postId, fellowshipId },
+      select: {
+        author: { select: { userId: true } },
+        fellowship: { select: { leader: { select: { userId: true } } } },
+      },
+    });
+    if (!post) throw new NotFoundException('Wall post not found');
+    if (
+      !asManager &&
+      post.author.userId !== userId &&
+      post.fellowship.leader.userId !== userId
+    )
+      throw new ForbiddenException();
+    await this.prisma.fellowshipPost.deleteMany({
+      where: { id: postId, fellowshipId },
+    });
+  }
+
   private async findFellowship(slugOrId: string) {
     const fellowship = await this.prisma.fellowship.findFirst({
       where: { OR: [{ id: slugOrId }, { slug: slugOrId }] },
@@ -519,12 +555,17 @@ export class FellowshipsService {
     };
   }
 
-  private async requireLeader(fellowshipId: string, userId: string) {
+  private async requireLeader(
+    fellowshipId: string,
+    userId: string,
+    asManager: boolean,
+  ) {
     const fellowship = await this.prisma.fellowship.findUnique({
       where: { id: fellowshipId },
       select: { leaderMemberId: true },
     });
     if (!fellowship) throw new NotFoundException('Fellowship not found');
+    if (asManager) return;
     const member = await this.prisma.member.findUnique({
       where: { userId },
       select: { id: true },

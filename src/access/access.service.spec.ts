@@ -63,7 +63,10 @@ describe('access management', () => {
       description: null,
       scopes: [{ id: 'scope', name: 'events:read' }],
     });
-    tx.permissionProfile.create.mockResolvedValue({ id: 'profile' });
+    tx.permissionProfile.create.mockResolvedValue({
+      id: 'profile',
+      scopes: [],
+    });
     tx.user.update.mockResolvedValue({
       id: 'target',
       role: { name: 'admin' },
@@ -143,6 +146,7 @@ describe('access management', () => {
   it('only creates profiles with scopes the manager holds', async () => {
     await expect(service.create(manager.id, dto)).resolves.toEqual({
       id: 'profile',
+      scopes: [],
     });
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'Serializable',
@@ -251,6 +255,7 @@ describe('access management', () => {
     ]);
     await expect(service.create(manager.id, dto)).resolves.toEqual({
       id: 'profile',
+      scopes: [],
     });
     tx.user.findUnique.mockResolvedValueOnce(superAdmin);
     await expect(
@@ -288,5 +293,75 @@ describe('access management', () => {
         permissionProfileId: 'profile',
       }),
     ).resolves.toMatchObject({ role: 'admin' });
+  });
+});
+
+describe('scope descriptions', () => {
+  it('labels scopes and orders them by catalog category', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      { id: '2', name: 'testimonies:moderate' },
+      { id: '3', name: 'legacy:thing' },
+      { id: '1', name: 'access:read' },
+    ]);
+    const service = new AccessService({
+      scope: { findMany },
+    } as unknown as PrismaService);
+    const scopes = await service.scopes();
+    expect(scopes.map((scope) => scope.name)).toEqual([
+      'access:read',
+      'testimonies:moderate',
+      'legacy:thing',
+    ]);
+    expect(scopes[0]).toMatchObject({
+      id: '1',
+      label: 'View access settings',
+      category: 'Access & permissions',
+    });
+    expect(scopes[2]).toMatchObject({
+      label: 'legacy:thing',
+      category: 'Other',
+    });
+  });
+
+  it('labels the scopes inside each profile', async () => {
+    const service = new AccessService({
+      permissionProfile: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'p',
+            name: 'Comms',
+            description: null,
+            scopes: [{ id: 's', name: 'newsletter:send' }],
+          },
+        ]),
+      },
+    } as unknown as PrismaService);
+    const [profile] = await service.profiles();
+    expect(profile.scopes[0]).toMatchObject({
+      name: 'newsletter:send',
+      label: 'Send newsletters',
+    });
+  });
+});
+
+describe('scope sync', () => {
+  it('adds missing catalog scopes without deleting unknown ones', async () => {
+    const createMany = vi.fn().mockResolvedValue({ count: 2 });
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([{ name: 'access:read' }, { name: 'legacy:thing' }]);
+    const deleteMany = vi.fn();
+    const service = new AccessService({
+      scope: { createMany, findMany, deleteMany },
+    } as unknown as PrismaService);
+    await service.syncScopes();
+    expect(createMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        { name: 'access:read' },
+        { name: 'feed:moderate' },
+      ]),
+      skipDuplicates: true,
+    });
+    expect(deleteMany).not.toHaveBeenCalled();
   });
 });

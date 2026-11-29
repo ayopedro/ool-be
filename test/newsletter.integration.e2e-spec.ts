@@ -34,10 +34,10 @@ for (const [method, types] of Object.entries({
   subscribe: [SubscribeDto],
   confirm: [NewsletterTokenDto],
   unsubscribe: [NewsletterTokenDto],
-  send: [Object, SendNewsletterDto],
-  campaign: [Object, String],
-  retry: [Object, String, RetryNewsletterDto],
-  cancel: [Object, String],
+  send: [SendNewsletterDto],
+  campaign: [String],
+  retry: [String, RetryNewsletterDto],
+  cancel: [String],
 })) {
   Reflect.defineMetadata(
     'design:paramtypes',

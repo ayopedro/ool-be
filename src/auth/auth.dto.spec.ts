@@ -20,13 +20,17 @@ describe('signup and password validation', () => {
   });
 
   it.each([
-    'alllowercase123!',
-    'ALLUPPERCASE123!',
-    'NoDigitsHere!',
-    'NoSymbols123',
-    'Été123456789!',
-    'ValidPass123🙂',
-    'Aa1!',
+    'short1a',
+    'no digits here',
+    '12345678',
+    '!!!!????',
+    '        ',
+    '🙂🙂🙂🙂🙂🙂🙂1',
+    'password1',
+    'Password123!',
+    'QWERTY123',
+    'abcd1234',
+    'abcdefg1',
   ])(
     'rejects invalid new password %s for signup, reset and change',
     (password) => {
@@ -47,25 +51,33 @@ describe('signup and password validation', () => {
     },
   );
 
-  it.each(['ValidPassword123!', 'NoSymbols123 '])(
-    'accepts a compliant new password',
-    (password) => {
-      expect(
-        validateSync(
-          Object.assign(new CompletePasswordDto(), {
-            token: 'token',
-            password,
-          }),
-        ),
-      ).toHaveLength(0);
-      expect(
-        validateSync(
-          Object.assign(new ChangePasswordDto(), {
-            currentPassword: 'existing',
-            newPassword: password,
-          }),
-        ),
-      ).toHaveLength(0);
-    },
-  );
+  it.each([
+    'tr4ilmix',
+    'alllowercase123',
+    'passphrase with spaces 4',
+    'Été123456789',
+    'ValidPass123🙂',
+    'pässwörd1',
+    '密码密码密码密码1',
+    'line\nbreak 1',
+    '🙂🙂🙂🙂🙂🙂a1',
+    'ValidPassword123!',
+  ])('accepts a compliant new password', (password) => {
+    expect(
+      validateSync(
+        Object.assign(new CompletePasswordDto(), {
+          token: 'token',
+          password,
+        }),
+      ),
+    ).toHaveLength(0);
+    expect(
+      validateSync(
+        Object.assign(new ChangePasswordDto(), {
+          currentPassword: 'existing',
+          newPassword: password,
+        }),
+      ),
+    ).toHaveLength(0);
+  });
 });

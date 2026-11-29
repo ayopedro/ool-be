@@ -1,0 +1,205 @@
+export interface ScopeInfo {
+  label: string;
+  description: string;
+  category: string;
+  /** Scopes this one grants as well. Holding it counts as holding them. */
+  includes?: readonly string[];
+  /** Gives access to private information; the UI should warn before granting it. */
+  sensitive?: boolean;
+}
+
+/**
+ * Every scope the API checks, with the wording the admin UI shows for it.
+ * The seed creates one database row per entry. Add new scopes here first.
+ */
+export const SCOPE_CATALOG = {
+  'access:read': {
+    category: 'Access & permissions',
+    label: 'View access settings',
+    description:
+      'See permission profiles, the list of permissions and which profile a user has.',
+  },
+  'access:manage': {
+    category: 'Access & permissions',
+    label: 'Manage access',
+    description:
+      'Create, edit and delete permission profiles, look up accounts and make people admins. Admins can only grant permissions they already have.',
+  },
+  'audit:read': {
+    category: 'Access & permissions',
+    label: 'View audit log',
+    description: 'See the history of changes made across the system.',
+  },
+  'member:read': {
+    category: 'Members',
+    label: 'View member records',
+    description: 'See the full member list and membership overview.',
+  },
+  'member:edit': {
+    category: 'Members',
+    label: 'Edit member records',
+    description: "Edit members' details and suspend or reinstate members.",
+  },
+  'member:manage': {
+    category: 'Members',
+    label: 'Manage members',
+    description:
+      'Everything in "View member records" and "Edit member records".',
+    includes: ['member:read', 'member:edit'],
+  },
+  'departments:view': {
+    category: 'Departments',
+    label: 'View all departments',
+    description:
+      'See every department, including archived ones and ones they are not part of.',
+  },
+  'departments:create': {
+    category: 'Departments',
+    label: 'Create departments',
+    description: 'Create departments and choose their leaders.',
+  },
+  'departments:edit': {
+    category: 'Departments',
+    label: 'Edit departments',
+    description: "Change a department's details.",
+  },
+  'departments:archive': {
+    category: 'Departments',
+    label: 'Archive departments',
+    description: 'Archive departments and restore archived ones.',
+  },
+  'departments:manage-members': {
+    category: 'Departments',
+    label: 'Manage department members',
+    description: 'Add people to departments and remove them.',
+  },
+  'groups:write': {
+    category: 'Groups',
+    label: 'Manage groups',
+    description: 'Create, edit and archive groups.',
+  },
+  'groups:members:read': {
+    category: 'Groups',
+    label: 'View group members',
+    description: 'See the members of any group, not just their own.',
+  },
+  'groups:members:write': {
+    category: 'Groups',
+    label: 'Manage group members',
+    description:
+      'Add and remove group members and approve or decline requests to join.',
+  },
+  'fellowships:create': {
+    category: 'Fellowships',
+    label: 'Create fellowships',
+    description: 'Set up new fellowships.',
+  },
+  'fellowships:manage': {
+    category: 'Fellowships',
+    label: 'Manage fellowships',
+    description:
+      'Approve or decline requests to join any fellowship and delete posts on fellowship walls, for example when a leader is away.',
+  },
+  'manuals:manage': {
+    category: 'Fellowships',
+    label: 'Manage manuals',
+    description:
+      'Add, edit and delete lessons in the fellowship and Sunday school manuals.',
+  },
+  'events:write': {
+    category: 'Events & announcements',
+    label: 'Manage events',
+    description: 'Create and edit events and upload event images.',
+  },
+  'announcements:write': {
+    category: 'Events & announcements',
+    label: 'Manage announcements',
+    description:
+      'Draft, publish and delete announcements and upload their images.',
+  },
+  'feed:moderate': {
+    category: 'Events & announcements',
+    label: 'Moderate the feed',
+    description: "Remove members' posts from the feed.",
+  },
+  'bulletins:write': {
+    category: 'Events & announcements',
+    label: 'Publish bulletins',
+    description: 'Create bulletins and upload their PDFs.',
+  },
+  'livestream:manage': {
+    category: 'Events & announcements',
+    label: 'Manage livestream',
+    description: 'Change the livestream settings.',
+  },
+  'newsletter:send': {
+    category: 'Newsletter & email',
+    label: 'Send newsletters',
+    description:
+      'Send newsletters, check their progress and retry or cancel them.',
+  },
+  'email-settings:manage': {
+    category: 'Newsletter & email',
+    label: 'Manage email settings',
+    description:
+      'Change the settings for sign-in and newsletter emails, and cancel newsletters being sent.',
+  },
+  'testimonies:moderate': {
+    category: 'Pastoral care',
+    label: 'Moderate testimonies',
+    description: 'Review submitted testimonies and approve or reject them.',
+  },
+  'counselling:read': {
+    category: 'Pastoral care',
+    label: 'View counselling requests',
+    description:
+      'Read counselling requests. These are private, so grant this only to pastoral staff.',
+    sensitive: true,
+  },
+  'feedback:read': {
+    category: 'Pastoral care',
+    label: 'View feedback',
+    description: 'Read the private feedback members have submitted.',
+    sensitive: true,
+  },
+} as const satisfies Record<string, ScopeInfo>;
+
+export type ScopeName = keyof typeof SCOPE_CATALOG;
+
+export const SCOPE_NAMES = Object.keys(SCOPE_CATALOG) as ScopeName[];
+
+export function isKnownScope(name: string): name is ScopeName {
+  return Object.hasOwn(SCOPE_CATALOG, name);
+}
+
+/** Scopes whose holders also count as holding `name`. */
+export function scopesGranting(name: string): string[] {
+  return SCOPE_NAMES.filter((candidate) =>
+    (SCOPE_CATALOG[candidate] as ScopeInfo).includes?.includes(name),
+  );
+}
+
+/** Adds every scope the given ones include. */
+export function expandScopes(names: string[]): string[] {
+  const result = new Set(names);
+  for (const name of names) {
+    if (!isKnownScope(name)) continue;
+    for (const included of (SCOPE_CATALOG[name] as ScopeInfo).includes ?? [])
+      result.add(included);
+  }
+  return [...result];
+}
+
+export function describeScope<T extends { name: string }>(scope: T) {
+  const info: ScopeInfo = isKnownScope(scope.name)
+    ? SCOPE_CATALOG[scope.name]
+    : { label: scope.name, description: '', category: 'Other' };
+  return {
+    ...scope,
+    label: info.label,
+    description: info.description,
+    category: info.category,
+    includes: [...(info.includes ?? [])],
+    sensitive: info.sensitive ?? false,
+  };
+}
