@@ -586,6 +586,7 @@ model Announcement {
   title       String
   body        String
   date        String?
+  time        String?
   location    String?
   imageUrl    String?
   imageAlt    String?

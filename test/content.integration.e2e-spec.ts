@@ -248,14 +248,40 @@ describe.skipIf(!databaseUrl)(
       const standalone = await request(server)
         .post('/announcements')
         .set('Authorization', bearer(adminId))
-        .send({ title: 'Standalone', body: '' })
+        .send({ title: 'Standalone', body: '', time: '23:59' })
         .expect(201);
       standaloneId = standalone.body.data.id;
       expect(standalone.body.data).toMatchObject({
         status: 'DRAFT',
         eventId: null,
         publishedAt: null,
+        time: '23:59',
       });
+      for (const time of ['24:00', '12:60', '9:30', '09:30Z']) {
+        await request(server)
+          .patch(`/announcements/${standaloneId}`)
+          .set('Authorization', bearer(adminId))
+          .send({ time })
+          .expect(400);
+      }
+      const timed = await request(server)
+        .patch(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ time: '09:30' })
+        .expect(200);
+      expect(timed.body.data.time).toBe('09:30');
+      const preserved = await request(server)
+        .patch(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ body: 'Updated' })
+        .expect(200);
+      expect(preserved.body.data.time).toBe('09:30');
+      const clearedTime = await request(server)
+        .patch(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(adminId))
+        .send({ time: null })
+        .expect(200);
+      expect(clearedTime.body.data.time).toBeNull();
 
       const created = await request(server)
         .post('/events')
@@ -303,6 +329,7 @@ describe.skipIf(!databaseUrl)(
         title: input.title,
         body: input.description,
         date: input.date,
+        time: null,
         location: input.location,
         eventId,
         status: 'DRAFT',
@@ -342,7 +369,11 @@ describe.skipIf(!databaseUrl)(
       await request(server)
         .patch(`/announcements/${announcementId}`)
         .set('Authorization', bearer(adminId))
-        .send({ imageUrl: 'https://example.test/image.png', body: 'Reviewed' })
+        .send({
+          imageUrl: 'https://example.test/image.png',
+          body: 'Reviewed',
+          time: '10:00',
+        })
         .expect(200);
       await request(server)
         .patch(`/announcements/${announcementId}`)
@@ -370,6 +401,7 @@ describe.skipIf(!databaseUrl)(
           expect.objectContaining({
             id: announcementId,
             body: 'Reviewed',
+            time: '10:00',
             imageUrl: null,
             status: 'PUBLISHED',
             publishedAt: published.body.data.publishedAt,
