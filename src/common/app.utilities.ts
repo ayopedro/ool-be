@@ -10,11 +10,7 @@ export class AppUtilities {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  static hashVerificationCode(
-    id: string,
-    code: string,
-    secret: string,
-  ): string {
+  static hashVerificationCode(id: string, code: string, secret: string): string {
     return createHmac('sha256', secret).update(`${id}:${code}`).digest('hex');
   }
 
