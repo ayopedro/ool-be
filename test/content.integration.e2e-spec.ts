@@ -62,7 +62,7 @@ describe.skipIf(!databaseUrl)(
       vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
       vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
       vi.stubEnv('SENDGRID_API_KEY', 'test-provider-key');
-      vi.stubEnv('IMAGE_STORAGE_PROVIDER', '');
+      vi.stubEnv('STORAGE_PROVIDER', '');
       prisma = new PrismaService(
         new ConfigService<AppConfig, true>(configuration()),
       );

@@ -10,7 +10,7 @@ import { PDFDocument } from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
-import { BulletinStorage } from './bulletin.storage';
+import { ObjectStorage, STORAGE_FOLDERS } from '../storage/object-storage';
 
 export const MAX_BULLETIN_BYTES = 10 * 1024 * 1024;
 const metadata = {
@@ -95,7 +95,7 @@ async function validatePdf(
 export class BulletinService {
   constructor(
     @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(BulletinStorage) private readonly storage: BulletinStorage,
+    @Inject(ObjectStorage) private readonly storage: ObjectStorage,
   ) {}
 
   async list() {
@@ -131,8 +131,8 @@ export class BulletinService {
     ) {
       throw new ConflictException('A bulletin already exists for this Sunday');
     }
-    const objectKey = `bulletins/${randomUUID()}.pdf`;
-    await this.storage.put(objectKey, pdf);
+    const objectKey = `${STORAGE_FOLDERS.bulletins}/${randomUUID()}.pdf`;
+    await this.storage.put(objectKey, pdf, 'application/pdf');
     try {
       const result = await this.prisma.bulletin.create({
         data: { sundayDate: date, title: trimmedTitle, objectKey },
@@ -162,8 +162,8 @@ export class BulletinService {
     ) {
       throw new NotFoundException('Bulletin not found');
     }
-    const objectKey = `bulletins/${randomUUID()}.pdf`;
-    await this.storage.put(objectKey, pdf);
+    const objectKey = `${STORAGE_FOLDERS.bulletins}/${randomUUID()}.pdf`;
+    await this.storage.put(objectKey, pdf, 'application/pdf');
     const result = await this.prisma.bulletin.updateMany({
       where: { id },
       data: { objectKey },
