@@ -15,6 +15,7 @@ import type {
   FeedQueryDto,
 } from './feed.dto';
 
+import { mentionedMemberIds, withoutMentionMarkup } from './mentions';
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
   FELLOWSHIP_POST = 'FELLOWSHIP_POST',
@@ -86,64 +87,111 @@ export class FeedService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async list(userId: string, query: FeedQueryDto) {
+  /** One feed item, presented exactly as in the feed (reactions and comment counts included). */
+  async item(userId: string, type: FeedType, sourceId: string) {
+    const page = await this.list(
+      userId,
+      { limit: 1 },
+      { item: { type, sourceId } },
+    );
+    const found = page.items[0];
+    if (!found) throw new NotFoundException('Feed item not found');
+    return found;
+  }
+
+  async list(
+    userId: string,
+    query: FeedQueryDto,
+    only: { item?: { type: FeedType; sourceId: string } } = {},
+  ) {
     const member = await this.requireMember(userId);
     const cursor = query.cursor ? this.decodeCursor(query.cursor) : undefined;
     const limit = query.limit ?? 20;
+    const onlyMine = Boolean(query.mine);
+    // "My posts" only has things members write; a single item only queries its own source.
+    const wants = (type: FeedType) =>
+      only.item
+        ? only.item.type === type
+        : !onlyMine ||
+          type === FeedType.MEMBER_POST ||
+          type === FeedType.FELLOWSHIP_POST;
+    const idWhere = (type: FeedType) =>
+      only.item?.type === type ? { id: only.item.sourceId } : {};
+    const authorWhere = onlyMine
+      ? { author: { userId, user: activeUser } }
+      : { author: { user: activeUser } };
 
-    const fellowshipIds = await this.memberFellowshipIds(member.id);
+    const fellowshipIds = wants(FeedType.FELLOWSHIP_POST)
+      ? await this.memberFellowshipIds(member.id)
+      : [];
     const [announcements, recognitions, memberPosts, fellowshipPosts] =
       await Promise.all([
-        this.prisma.announcement.findMany({
-          where: {
-            status: 'PUBLISHED',
-            ...(cursor ? this.announcementCursorWhere(cursor) : {}),
-          },
-          select: { id: true, title: true, body: true, publishedAt: true },
-          orderBy: [
-            { publishedAt: { sort: 'desc', nulls: 'last' } },
-            { id: 'desc' },
-          ],
-          take: limit + 1,
-        }),
-        this.prisma.recognition.findMany({
-          where: cursor ? this.cursorWhere(cursor, FeedType.RECOGNITION) : {},
-          select: {
-            id: true,
-            content: true,
-            authorName: true,
-            recipientName: true,
-            createdAt: true,
-          },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: limit + 1,
-        }),
-        this.prisma.memberPost.findMany({
-          where: {
-            author: { user: activeUser },
-            ...(cursor ? this.cursorWhere(cursor, FeedType.MEMBER_POST) : {}),
-          },
-          select: {
-            id: true,
-            content: true,
-            createdAt: true,
-            author: {
-              select: {
-                userId: true,
-                firstName: true,
-                lastName: true,
+        !wants(FeedType.ANNOUNCEMENT)
+          ? Promise.resolve([])
+          : this.prisma.announcement.findMany({
+              where: {
+                status: 'PUBLISHED',
+                ...idWhere(FeedType.ANNOUNCEMENT),
+                ...(cursor ? this.announcementCursorWhere(cursor) : {}),
               },
-            },
-          },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: limit + 1,
-        }),
+              select: { id: true, title: true, body: true, publishedAt: true },
+              orderBy: [
+                { publishedAt: { sort: 'desc', nulls: 'last' } },
+                { id: 'desc' },
+              ],
+              take: limit + 1,
+            }),
+        !wants(FeedType.RECOGNITION)
+          ? Promise.resolve([])
+          : this.prisma.recognition.findMany({
+              where: {
+                ...idWhere(FeedType.RECOGNITION),
+                ...(cursor
+                  ? this.cursorWhere(cursor, FeedType.RECOGNITION)
+                  : {}),
+              },
+              select: {
+                id: true,
+                content: true,
+                authorName: true,
+                recipientName: true,
+                createdAt: true,
+              },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: limit + 1,
+            }),
+        !wants(FeedType.MEMBER_POST)
+          ? Promise.resolve([])
+          : this.prisma.memberPost.findMany({
+              where: {
+                ...authorWhere,
+                ...idWhere(FeedType.MEMBER_POST),
+                ...(cursor
+                  ? this.cursorWhere(cursor, FeedType.MEMBER_POST)
+                  : {}),
+              },
+              select: {
+                id: true,
+                content: true,
+                createdAt: true,
+                author: {
+                  select: {
+                    userId: true,
+                    firstName: true,
+                    lastName: true,
+                  },
+                },
+              },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              take: limit + 1,
+            }),
         fellowshipIds.length
           ? this.prisma.fellowshipPost.findMany({
               where: {
                 fellowshipId: { in: fellowshipIds },
                 parentId: null,
-                author: { user: activeUser },
+                ...authorWhere,
+                ...idWhere(FeedType.FELLOWSHIP_POST),
                 ...(cursor
                   ? this.cursorWhere(cursor, FeedType.FELLOWSHIP_POST)
                   : {}),
@@ -335,6 +383,15 @@ export class FeedService {
         },
       },
     });
+    await this.notifications.mentioned({
+      memberIds: mentionedMemberIds(post.content),
+      actorMemberId: member.id,
+      actorName: `${member.firstName} ${member.lastName}`.trim(),
+      kind: 'MEMBER_POST',
+      id: post.id,
+      preview: withoutMentionMarkup(post.content),
+      inComment: false,
+    });
     return {
       id: `MEMBER_POST:${post.id}`,
       sourceId: post.id,
@@ -510,6 +567,7 @@ export class FeedService {
     const member = await this.requireMember(userId);
     const visible = await this.visibleItem(member, type, sourceId);
     const source = this.commentableSource(type, sourceId);
+    const pageSize = query.limit ?? COMMENT_PAGE_SIZE;
     const anchor = query.before
       ? await this.prisma.feedComment.findFirst({
           where: { id: query.before, ...source },
@@ -530,7 +588,7 @@ export class FeedService {
         member: { user: activeUser },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: COMMENT_PAGE_SIZE + 1,
+      take: pageSize + 1,
       select: {
         id: true,
         body: true,
@@ -542,12 +600,12 @@ export class FeedService {
     const isPostOwner = visible.author?.userId === userId;
     return {
       items: rows
-        .slice(0, COMMENT_PAGE_SIZE)
+        .slice(0, pageSize)
         .reverse()
         .map((comment) =>
           this.presentComment(comment, member.id, asModerator || isPostOwner),
         ),
-      hasEarlier: rows.length > COMMENT_PAGE_SIZE,
+      hasEarlier: rows.length > pageSize,
     };
   }
 
@@ -581,9 +639,19 @@ export class FeedService {
         actorName: `${member.firstName} ${member.lastName}`.trim(),
         kind: 'MEMBER_POST',
         id: sourceId,
-        preview: body,
+        preview: withoutMentionMarkup(body),
       });
     }
+    if (type !== FeedType.FELLOWSHIP_POST)
+      await this.notifications.mentioned({
+        memberIds: mentionedMemberIds(body),
+        actorMemberId: member.id,
+        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        kind: type,
+        id: sourceId,
+        preview: withoutMentionMarkup(body),
+        inComment: true,
+      });
     return this.presentComment(comment, member.id, false);
   }
 

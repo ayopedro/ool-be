@@ -32,6 +32,7 @@ describe('FeedService', () => {
   const reactionsFindUnique = vi.fn();
   const reacted = vi.fn();
   const commented = vi.fn();
+  const mentioned = vi.fn();
   const commentsGroupBy = vi.fn();
   const commentsFindMany = vi.fn();
   const commentsFindFirst = vi.fn();
@@ -102,7 +103,63 @@ describe('FeedService', () => {
     service = new FeedService(prisma, {
       reacted,
       commented,
+      mentioned,
     } as unknown as NotificationsService);
+  });
+
+  it('lists only my own posts when asked', async () => {
+    memberPostsFindMany.mockResolvedValue([
+      {
+        id: postId,
+        content: 'Mine',
+        createdAt,
+        author: { userId, firstName: 'Alex', lastName: 'Member' },
+      },
+    ]);
+    const result = await service.list(userId, { mine: true });
+    expect(announcementsFindMany).not.toHaveBeenCalled();
+    expect(recognitionsFindMany).not.toHaveBeenCalled();
+    expect(memberPostsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          author: expect.objectContaining({ userId }),
+        }),
+      }),
+    );
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ sourceId: postId, isOwner: true });
+  });
+
+  it('returns a single item with its counts, or 404 when it is not visible', async () => {
+    memberPostsFindMany.mockResolvedValue([
+      {
+        id: postId,
+        content: 'Hello',
+        createdAt,
+        author: { userId: 'someone', firstName: 'Sam', lastName: 'A' },
+      },
+    ]);
+    commentsGroupBy.mockResolvedValue([
+      {
+        announcementId: null,
+        recognitionId: null,
+        memberPostId: postId,
+        _count: { _all: 4 },
+      },
+    ]);
+    const item = await service.item(userId, FeedType.MEMBER_POST, postId);
+    expect(memberPostsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: postId }),
+      }),
+    );
+    expect(announcementsFindMany).not.toHaveBeenCalled();
+    expect(item).toMatchObject({ sourceId: postId, commentCount: 4 });
+
+    memberPostsFindMany.mockResolvedValue([]);
+    await expect(
+      service.item(userId, FeedType.MEMBER_POST, postId),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('merges feed sources and limits fellowship posts to approved memberships', async () => {
@@ -631,6 +688,26 @@ describe('FeedService', () => {
       });
     });
 
+    it('notifies people mentioned in a comment and keeps the preview readable', async () => {
+      const mentionedId = '0d9f2c3e-1111-4a5b-8c9d-000000000009';
+      const body = `Happy birthday @[Grace Eze](${mentionedId})!`;
+      commentsCreate.mockResolvedValue(row(commentId, 0));
+      await service.createComment(userId, FeedType.MEMBER_POST, postId, body);
+      expect(mentioned).toHaveBeenCalledWith(
+        expect.objectContaining({
+          memberIds: [mentionedId],
+          actorMemberId: memberId,
+          kind: 'MEMBER_POST',
+          id: postId,
+          preview: 'Happy birthday @Grace Eze!',
+          inComment: true,
+        }),
+      );
+      expect(commented).toHaveBeenCalledWith(
+        expect.objectContaining({ preview: 'Happy birthday @Grace Eze!' }),
+      );
+    });
+
     it('does not notify people commenting on their own post', async () => {
       memberPostsFindFirst.mockResolvedValue({
         id: postId,
@@ -689,6 +766,25 @@ describe('FeedService', () => {
         isOwner: false,
         canDelete: false,
       });
+    });
+
+    it('honours a smaller limit for feed previews', async () => {
+      commentsFindMany.mockResolvedValue(
+        Array.from({ length: 3 }, (_, index) =>
+          row(`c${index}`, 3 - index, 'someone-else'),
+        ),
+      );
+      const result = await service.listComments(
+        userId,
+        FeedType.MEMBER_POST,
+        postId,
+        { limit: 2 },
+      );
+      expect(commentsFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({ take: 3 }),
+      );
+      expect(result.items.map((item) => item.id)).toEqual(['c1', 'c0']);
+      expect(result.hasEarlier).toBe(true);
     });
 
     it('lets the post author and moderators delete other people’s comments', async () => {

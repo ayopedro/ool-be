@@ -303,6 +303,65 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Tells people they were mentioned in a post or comment. One notification per person and post,
+   * refreshed by later mentions. Never throws: a failed notification must not undo the post.
+   */
+  async mentioned(target: {
+    memberIds: string[];
+    actorMemberId: string;
+    actorName: string;
+    kind: 'MEMBER_POST' | 'ANNOUNCEMENT' | 'RECOGNITION';
+    id: string;
+    preview: string;
+    inComment: boolean;
+  }) {
+    const type = NotificationType.MENTION;
+    const memberIds = target.memberIds.filter(
+      (id) => id !== target.actorMemberId,
+    );
+    if (!memberIds.length) return;
+    try {
+      const recipients = await this.prisma.member.findMany({
+        where: {
+          id: { in: memberIds },
+          user: {
+            isActive: true,
+            isSuspended: false,
+            emailVerified: true,
+            notificationTypeMutes: { none: { type } },
+          },
+        },
+        select: { userId: true },
+      });
+      const preview =
+        target.preview.length > 80
+          ? `${target.preview.slice(0, 77)}…`
+          : target.preview;
+      const data = {
+        title: 'You were mentioned',
+        body: `${target.actorName} mentioned you in a ${target.inComment ? 'comment' : 'post'}: “${preview}”`,
+        targetKind: target.kind,
+        fellowshipId: null,
+      };
+      await Promise.all(
+        recipients.map(({ userId }) =>
+          this.prisma.notification.upsert({
+            where: {
+              userId_type_targetId: { userId, type, targetId: target.id },
+            },
+            create: { userId, type, targetId: target.id, ...data },
+            update: { ...data, readAt: null, createdAt: new Date() },
+          }),
+        ),
+      );
+    } catch (error) {
+      this.logger.error(
+        `Failed to send mention notifications: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   /** Tells a post's author someone commented. Repeated comments update one notification per post. */
   async commented(target: {
     recipientUserId: string;
