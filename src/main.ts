@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { json } from 'express';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import type { AppConfig } from './config/configuration';
 import { setupSwagger } from './swagger';
@@ -17,8 +18,10 @@ async function bootstrap() {
   app.enableCors();
   // Wrapped so Nest doesn't see a layer named `jsonParser` and skip its global JSON parser.
   const telemetryJson = json({ limit: '16kb' });
-  app.use('/telemetry/browser', (req, res, next) =>
-    telemetryJson(req, res, next),
+  app.use(
+    '/telemetry/browser',
+    (req: Request, res: Response, next: NextFunction) =>
+      telemetryJson(req, res, next),
   );
   app.use(telemetryMiddleware);
   app.enableShutdownHooks();
