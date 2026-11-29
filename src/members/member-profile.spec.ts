@@ -94,4 +94,29 @@ describe('member profiles', () => {
       phone: '07700 900222',
     });
   });
+
+  it('never shows a member’s age band to other members', async () => {
+    const { members } = service(record({ ageVisible: true }));
+    expect(await members.profile('viewer', memberId)).toMatchObject({
+      ageBand: null,
+    });
+  });
+
+  it('counts every member with a date of birth in the age statistics', async () => {
+    const findMany = vi
+      .fn()
+      .mockResolvedValue([{ dateOfBirth: new Date('1990-06-01T00:00:00Z') }]);
+    const prisma = {
+      member: {
+        count: vi.fn().mockResolvedValue(1),
+        groupBy: vi.fn().mockResolvedValue([]),
+        findMany,
+      },
+    } as unknown as PrismaService;
+    const overview = await new MemberService(prisma).overview();
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { dateOfBirth: { not: null } } }),
+    );
+    expect(overview.ageBands).toHaveLength(1);
+  });
 });

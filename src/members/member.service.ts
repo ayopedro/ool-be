@@ -24,7 +24,6 @@ const memberSelect = {
   phone: true,
   gender: true,
   dateOfBirth: true,
-  ageVisible: true,
   weddingDate: true,
   celebrationsVisible: true,
   emailVisible: true,
@@ -59,7 +58,8 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     email: admin || member.emailVisible ? member.user.email : null,
     phone: admin || member.phoneVisible ? member.phone : null,
     gender: member.gender,
-    ageBand: member.ageVisible ? ageBandFor(member.dateOfBirth, now) : null,
+    // Age bands are for the church's anonymous statistics: only admins see them per person.
+    ageBand: admin ? ageBandFor(member.dateOfBirth, now) : null,
     ...(admin
       ? { status: status(member.user), lastLogin: member.user.lastLogin }
       : {}),
@@ -156,7 +156,8 @@ export class MemberService {
         }),
         this.prisma.member.groupBy({ by: ['gender'], _count: { _all: true } }),
         this.prisma.member.findMany({
-          where: { ageVisible: true, dateOfBirth: { not: null } },
+          // Every member who has added a date of birth counts towards the age statistics.
+          where: { dateOfBirth: { not: null } },
           select: { dateOfBirth: true },
         }),
       ]);
@@ -188,7 +189,6 @@ export class MemberService {
     return {
       ...presentMember(member, false),
       ageBand: ageBandFor(member.dateOfBirth, new Date()),
-      ageVisible: member.ageVisible,
       dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
       celebrationsVisible: member.celebrationsVisible,
@@ -297,7 +297,12 @@ export class MemberService {
   }
 
   private updateData(dto: UpdateOwnMemberDto) {
-    const { dateOfBirth, weddingDate, ...fields } = dto;
+    // ageVisible is no longer stored: every age band counts towards the statistics.
+    const { dateOfBirth, weddingDate, ...rest } = dto;
+    const { ageVisible: _ignored, ...fields } = rest as typeof rest & {
+      ageVisible?: boolean;
+    };
+    void _ignored;
     const data = {
       ...fields,
       ...(dateOfBirth !== undefined
