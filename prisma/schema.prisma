@@ -317,6 +317,7 @@ model User {
   helpOffers                  HelpOffer[]                  @relation("HelpOfferOwner")
   helpInterests               HelpInterest[]               @relation("HelpInterestUser")
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
+  quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
 
   @@index([permissionProfileId])
   @@map("users")
@@ -397,17 +398,49 @@ enum ManualType {
 }
 
 model ManualLesson {
-  id        String     @id @default(uuid())
-  type      ManualType
-  title     String
-  content   String
-  startYear Int
-  position  Int
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
+  id            String         @id @default(uuid())
+  type          ManualType
+  title         String
+  content       String
+  startYear     Int
+  position      Int
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  quizQuestions QuizQuestion[]
+  quizAttempts  QuizAttempt[]
 
   @@index([type, startYear, position, createdAt, id])
   @@map("manual_lessons")
+}
+
+model QuizQuestion {
+  id           String       @id @default(uuid())
+  lessonId     String
+  position     Int
+  prompt       String
+  options      String[]
+  correctIndex Int
+  explanation  String?
+  lesson       ManualLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, position])
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id        String       @id @default(uuid())
+  lessonId  String
+  userId    String
+  score     Int
+  total     Int
+  answers   Int[]
+  createdAt DateTime     @default(now())
+  lesson    ManualLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  user      User         @relation("QuizAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId, userId, createdAt])
+  @@index([userId, createdAt])
+  @@map("quiz_attempts")
 }
 
 model Fellowship {

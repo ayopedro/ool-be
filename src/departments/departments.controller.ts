@@ -76,6 +76,16 @@ export class DepartmentsController {
     return this.departments.list(req.user, query.archived === 'true');
   }
 
+  @Get('mine')
+  @ApiEnvelope(200, array(department))
+  @ApiOperation({
+    summary: 'List my departments',
+    description: 'Active departments the current user belongs to or leads.',
+  })
+  mine(@Req() req: RequestWithUser) {
+    return this.departments.mine(req.user);
+  }
+
   @Get(':id')
   @ApiEnvelope(200, departmentDetail)
   @ApiErrors(400, 404)
