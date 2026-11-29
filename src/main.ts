@@ -15,7 +15,11 @@ async function bootstrap() {
   );
   const app = await NestFactory.create(AppModule);
   app.enableCors();
-  app.use('/telemetry/browser', json({ limit: '16kb' }));
+  // Wrapped so Nest doesn't see a layer named `jsonParser` and skip its global JSON parser.
+  const telemetryJson = json({ limit: '16kb' });
+  app.use('/telemetry/browser', (req, res, next) =>
+    telemetryJson(req, res, next),
+  );
   app.use(telemetryMiddleware);
   app.enableShutdownHooks();
   setupSwagger(app);
