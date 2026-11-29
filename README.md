@@ -234,6 +234,20 @@ started, settings can be corrected without cancelling the campaign.
 To create the first admin, set `BOOTSTRAP_ADMIN_EMAIL`,
 `BOOTSTRAP_ADMIN_PASSWORD` and `BOOTSTRAP_ADMIN_SCOPES` (comma-separated) in
 `.env`, then run `pnpm run db:bootstrap-admin`.
+Unknown scope names are rejected.
+
+### Permissions
+
+Every scope is defined in `src/auth/scope-catalog.ts` with the display name,
+description and category the admin UI shows; `GET /access/scopes` returns them.
+A scope can include others (`member:manage` includes `member:read` and
+`member:edit`), and sensitive scopes are flagged so the UI can warn before
+granting them. Protect admin endpoints with `@AdminScopes(...)`, which requires
+both the admin role and one of the scopes. On startup the API adds any catalog
+scope missing from the database, so a new scope can be granted once deployed.
+
+Passwords must be at least 8 characters with a letter and a number. Any
+characters are allowed, and common passwords are rejected.
 
 ## API documentation
 

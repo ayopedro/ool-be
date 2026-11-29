@@ -14,7 +14,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   array,
@@ -67,7 +67,7 @@ export class GroupsController {
   @ApiEnvelope(201, group)
   @ApiErrors(400)
   @ApiOperation({ summary: 'Create a group' })
-  @Scopes('groups:write')
+  @AdminScopes('groups:write')
   create(@Body() body: CreateGroupDto) {
     return this.groups.create(body);
   }
@@ -77,7 +77,7 @@ export class GroupsController {
   @ApiEnvelope(200, group)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Update a group' })
-  @Scopes('groups:write')
+  @AdminScopes('groups:write')
   update(@Param('id') id: string, @Body() body: UpdateGroupDto) {
     return this.groups.update(id, body);
   }
@@ -87,7 +87,7 @@ export class GroupsController {
   @ApiOperation({ summary: 'Archive a group' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
-  @Scopes('groups:write')
+  @AdminScopes('groups:write')
   archive(@Param('id') id: string) {
     return this.groups.archive(id);
   }
@@ -130,7 +130,7 @@ export class GroupsController {
   @ApiOperation({ summary: 'Add a group member' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404, 409)
-  @Scopes('groups:members:write')
+  @AdminScopes('groups:members:write')
   addMember(@Param('id') id: string, @Param('memberId') memberId: string) {
     return this.groups.addMember(id, memberId);
   }
@@ -140,7 +140,7 @@ export class GroupsController {
   @ApiOperation({ summary: 'Remove a group member' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
-  @Scopes('groups:members:write')
+  @AdminScopes('groups:members:write')
   removeMember(@Param('id') id: string, @Param('memberId') memberId: string) {
     return this.groups.removeMember(id, memberId);
   }
@@ -149,7 +149,7 @@ export class GroupsController {
   @ApiEnvelope(200, array(groupMemberRequest))
   @ApiErrors(404)
   @ApiOperation({ summary: 'List group join requests' })
-  @Scopes('groups:members:write')
+  @AdminScopes('groups:members:write')
   requests(@Param('id') id: string) {
     return this.groups.requests(id);
   }
@@ -159,7 +159,7 @@ export class GroupsController {
   @ApiOperation({ summary: 'Approve a group join request' })
   @ApiEnvelope(201, nullData)
   @ApiErrors(404, 409)
-  @Scopes('groups:members:write')
+  @AdminScopes('groups:members:write')
   approve(@Param('id') id: string, @Param('memberId') memberId: string) {
     return this.groups.addMember(id, memberId, true);
   }
@@ -169,7 +169,7 @@ export class GroupsController {
   @ApiOperation({ summary: 'Reject a group join request' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
-  @Scopes('groups:members:write')
+  @AdminScopes('groups:members:write')
   reject(@Param('id') id: string, @Param('memberId') memberId: string) {
     return this.groups.removeMember(id, memberId, true);
   }

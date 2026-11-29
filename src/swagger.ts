@@ -6,6 +6,7 @@ import { AUTH_STRATEGY_KEY } from './common/decorators/auth-strategy.decorator';
 import { IS_PUBLIC_KEY } from './common/decorators/is-public.decorator';
 import { OPTIONAL_AUTH_KEY } from './common/decorators/optional-auth.decorator';
 import { SCOPES_KEY } from './common/decorators/scopes.decorator';
+import { ADMIN_ONLY_KEY } from './common/decorators/admin-scopes.decorator';
 import { AUTH_TOKEN_TYPE } from './auth/auth.constants';
 import { envelopeSchema, errorSchema } from './common/swagger-responses';
 
@@ -44,6 +45,7 @@ export function createSwaggerDocument(app: INestApplication) {
     {
       security: Record<string, string[]>[];
       scopes?: string[];
+      adminOnly: boolean;
       uuidParams: string[];
     }
   >();
@@ -88,6 +90,9 @@ export function createSwaggerDocument(app: INestApplication) {
               ? []
               : [{ [scheme]: [] }],
           scopes: reflector.getAllAndOverride<string[]>(SCOPES_KEY, targets),
+          adminOnly:
+            reflector.getAllAndOverride<boolean>(ADMIN_ONLY_KEY, targets) ===
+            true,
           uuidParams,
         });
       }
@@ -112,7 +117,7 @@ export function createSwaggerDocument(app: INestApplication) {
         }
       }
       if (policy.scopes?.length) {
-        const scopeDescription = `Requires at least one scope: ${policy.scopes.join(', ')}. Additional authorization rules may apply.`;
+        const scopeDescription = `Requires ${policy.adminOnly ? 'the admin role and ' : ''}at least one scope: ${policy.scopes.join(', ')}. Additional authorization rules may apply.`;
         operation.description = [operation.description, scopeDescription]
           .filter(Boolean)
           .join('\n\n');

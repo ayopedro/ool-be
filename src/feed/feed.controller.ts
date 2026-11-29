@@ -18,7 +18,10 @@ import {
   ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
-import type { RequestWithUser } from '../auth/authenticated-request';
+import {
+  isAdminWith,
+  type RequestWithUser,
+} from '../auth/authenticated-request';
 import { Audit } from '../audit/audit-action.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { object, page } from '../common/swagger-models';
@@ -113,14 +116,19 @@ export class FeedController {
   @ApiEnvelope(200, nullData)
   @ApiErrors(400, 401, 404)
   @ApiOperation({
-    summary: 'Delete my text post',
-    description: 'Only the post author can delete it.',
+    summary: 'Delete a text post',
+    description:
+      'Allowed for the post author, or the admin role with feed:moderate.',
   })
   deletePost(
     @Req() request: RequestWithUser,
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
   ) {
-    return this.feed.deletePost(request.user.id, sourceId);
+    return this.feed.deletePost(
+      request.user.id,
+      sourceId,
+      isAdminWith(request.user, 'feed:moderate'),
+    );
   }
 
   @Put('items/:type/:sourceId/reaction')

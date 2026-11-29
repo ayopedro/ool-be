@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Delete,
-  ForbiddenException,
   Get,
   Inject,
   Param,
@@ -16,7 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import {
   array,
   moderationTestimony,
@@ -29,10 +28,6 @@ import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { FeedQueryDto, SetReactionDto } from '../feed/feed.dto';
 import { SubmitTestimonyDto } from './testimonies.dto';
 import { TestimoniesService } from './testimonies.service';
-
-function requireAdmin(request: RequestWithUser) {
-  if (request.user.role.name !== 'admin') throw new ForbiddenException();
-}
 
 @ApiTags('Testimonies')
 @Controller('testimonies')
@@ -98,20 +93,19 @@ export class TestimoniesController {
   }
 
   @Get('pending')
-  @Scopes('testimonies:moderate')
+  @AdminScopes('testimonies:moderate')
   @ApiOperation({
     summary: 'List testimonies awaiting review',
     description: 'Requires the admin role.',
   })
   @ApiEnvelope(200, array(moderationTestimony))
-  pending(@Req() request: RequestWithUser) {
-    requireAdmin(request);
+  pending() {
     return this.testimonies.pending();
   }
 
   @Post(':id/approve')
   @Audit('testimony_approve')
-  @Scopes('testimonies:moderate')
+  @AdminScopes('testimonies:moderate')
   @ApiOperation({
     summary: 'Approve a pending testimony',
     description: 'Requires the admin role.',
@@ -122,13 +116,12 @@ export class TestimoniesController {
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    requireAdmin(request);
     return this.testimonies.review(id, 'APPROVED');
   }
 
   @Post(':id/reject')
   @Audit('testimony_reject')
-  @Scopes('testimonies:moderate')
+  @AdminScopes('testimonies:moderate')
   @ApiOperation({
     summary: 'Reject a pending testimony',
     description: 'Requires the admin role.',
@@ -139,7 +132,6 @@ export class TestimoniesController {
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    requireAdmin(request);
     return this.testimonies.review(id, 'REJECTED');
   }
 }

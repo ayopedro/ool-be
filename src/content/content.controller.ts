@@ -15,7 +15,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { hasScope, type RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   announcement,
@@ -30,10 +30,6 @@ import {
   UpdateEventDto,
 } from './content.dto';
 import { ContentService } from './content.service';
-
-export function requireAdmin(request: RequestWithUser) {
-  if (request.user.role.name !== 'admin') throw new ForbiddenException();
-}
 
 @Controller()
 export class ContentController {
@@ -70,9 +66,8 @@ export class ContentController {
     description:
       'Requires the admin role. Creating an announcement also requires announcements:write. startsAt and startTimezone must be set or cleared together and match the event date and timezone offset.',
   })
-  @Scopes('events:write')
+  @AdminScopes('events:write')
   createEvent(@Req() req: RequestWithUser, @Body() dto: CreateEventRequestDto) {
-    requireAdmin(req);
     if (dto.createAnnouncement && !hasScope(req.user, 'announcements:write')) {
       throw new ForbiddenException();
     }
@@ -89,13 +84,12 @@ export class ContentController {
     description:
       'Requires the admin role. Update startsAt and startTimezone together; they must match the event date and timezone offset.',
   })
-  @Scopes('events:write')
+  @AdminScopes('events:write')
   updateEvent(
     @Req() req: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateEventDto,
   ) {
-    requireAdmin(req);
     return this.content.updateEvent(id, dto);
   }
 
@@ -115,9 +109,8 @@ export class ContentController {
     summary: 'List announcement drafts',
     description: 'Requires the admin role.',
   })
-  @Scopes('announcements:write')
-  drafts(@Req() req: RequestWithUser) {
-    requireAdmin(req);
+  @AdminScopes('announcements:write')
+  drafts() {
     return this.content.drafts();
   }
 
@@ -130,12 +123,11 @@ export class ContentController {
     summary: 'Create an announcement draft',
     description: 'Requires the admin role.',
   })
-  @Scopes('announcements:write')
+  @AdminScopes('announcements:write')
   createAnnouncement(
     @Req() req: RequestWithUser,
     @Body() dto: CreateAnnouncementDto,
   ) {
-    requireAdmin(req);
     return this.content.createAnnouncement(dto);
   }
 
@@ -148,13 +140,12 @@ export class ContentController {
     summary: 'Update an announcement draft',
     description: 'Requires the admin role.',
   })
-  @Scopes('announcements:write')
+  @AdminScopes('announcements:write')
   updateAnnouncement(
     @Req() req: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateAnnouncementDto,
   ) {
-    requireAdmin(req);
     return this.content.updateAnnouncement(id, dto);
   }
 
@@ -167,9 +158,8 @@ export class ContentController {
     summary: 'Publish an announcement',
     description: 'Requires the admin role.',
   })
-  @Scopes('announcements:write')
+  @AdminScopes('announcements:write')
   publish(@Req() req: RequestWithUser, @Param('id', ParseUUIDPipe) id: string) {
-    requireAdmin(req);
     return this.content.publish(id);
   }
 
@@ -182,12 +172,11 @@ export class ContentController {
     summary: 'Delete an announcement',
     description: 'Requires the admin role and announcements:write scope.',
   })
-  @Scopes('announcements:write')
+  @AdminScopes('announcements:write')
   deleteAnnouncement(
     @Req() req: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    requireAdmin(req);
     return this.content.deleteAnnouncement(id);
   }
 }

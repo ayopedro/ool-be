@@ -23,7 +23,7 @@ for (const [controller, method, types] of [
   [RecognitionFeedbackController, 'list', [ListRecognitionFeedbackDto]],
   [RecognitionFeedbackController, 'recipients', [RecipientQueryDto]],
   [FeedbackController, 'submit', [SubmitFeedbackDto]],
-  [FeedbackController, 'list', [Object, ListRecognitionFeedbackDto]],
+  [FeedbackController, 'list', [ListRecognitionFeedbackDto]],
 ] as const) {
   Reflect.defineMetadata(
     'design:paramtypes',

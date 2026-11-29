@@ -1,17 +1,8 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Header,
-  Inject,
-  Put,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, Header, Inject, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
-import { AdminGuard } from '../auth/admin.guard';
 import { IsPublic } from '../common/decorators/is-public.decorator';
-import { Scopes } from '../common/decorators/scopes.decorator';
+import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { LivestreamSettingsDto } from './livestream-settings.dto';
@@ -41,8 +32,7 @@ export class LivestreamSettingsController {
 
   @Put()
   @Audit('livestream_settings_update')
-  @UseGuards(AdminGuard)
-  @Scopes('livestream:manage')
+  @AdminScopes('livestream:manage')
   @Header('Cache-Control', 'no-store')
   @ApiBearerAuth('access-token')
   @ApiOperation({

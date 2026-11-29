@@ -53,7 +53,7 @@ Reflect.defineMetadata(
 );
 Reflect.defineMetadata(
   'design:paramtypes',
-  [Object, AccountLookupQueryDto],
+  [AccountLookupQueryDto],
   AccessController.prototype,
   'users',
 );
@@ -65,7 +65,7 @@ Reflect.defineMetadata(
 );
 Reflect.defineMetadata(
   'design:paramtypes',
-  [Object, String],
+  [String],
   NewsletterController.prototype,
   'cancel',
 );
@@ -750,15 +750,16 @@ describe('authentication and scopes (e2e)', () => {
       })
       .expect(400);
     for (const path of ['/auth/signup/complete', '/auth/password/reset']) {
-      await request(app.getHttpServer())
-        .post(path)
-        .send({ token: 'token', password: 'lowercase123!' })
-        .expect(400);
+      for (const password of ['short1', 'no digits here', 'Password1!'])
+        await request(app.getHttpServer())
+          .post(path)
+          .send({ token: 'token', password })
+          .expect(400);
     }
     await request(app.getHttpServer())
       .post('/auth/password/change')
       .set('Authorization', `Bearer ${token()}`)
-      .send({ currentPassword: 'existing', newPassword: 'lowercase123!' })
+      .send({ currentPassword: 'existing', newPassword: 'Password1!' })
       .expect(400);
   });
 
@@ -771,6 +772,14 @@ describe('authentication and scopes (e2e)', () => {
     findUnique.mockResolvedValue({
       ...activeUser,
       role: { name: 'auditor', scopes: [{ name: 'audit:read' }] },
+    });
+    await request(app.getHttpServer())
+      .get('/audit')
+      .set('Authorization', `Bearer ${token()}`)
+      .expect(403);
+    findUnique.mockResolvedValue({
+      ...activeUser,
+      role: { name: 'admin', scopes: [{ name: 'audit:read' }] },
     });
     await request(app.getHttpServer())
       .get('/audit?limit=2&offset=1')
