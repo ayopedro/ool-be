@@ -9,11 +9,16 @@ import {
   ParseUUIDPipe,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { FEEDBACK_READ_SCOPE } from '../auth/authenticated-request';
+import {
+  FEEDBACK_READ_SCOPE,
+  type RequestWithUser,
+} from '../auth/authenticated-request';
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { array, object, simpleMember } from '../common/swagger-models';
@@ -53,13 +58,19 @@ export class RecognitionFeedbackController {
   ) {}
 
   @Get('recipients')
-  @IsPublic()
+  @OptionalAuth()
   @UseGuards(ThrottlerGuard)
-  @ApiOperation({ summary: 'Search active registered recipients by name' })
+  @ApiOperation({
+    summary: 'Search members, groups, departments or fellowships by name',
+    description: 'Signed-in members never see themselves in the results.',
+  })
   @ApiEnvelope(200, object({ items: array(simpleMember), nextOffset }))
   @ApiErrors(400, 429)
-  recipients(@Query() query: RecipientQueryDto) {
-    return this.service.recipients(query);
+  recipients(
+    @Req() request: Partial<RequestWithUser>,
+    @Query() query: RecipientQueryDto,
+  ) {
+    return this.service.recipients(query, request.user);
   }
 
   @Get()
@@ -83,13 +94,19 @@ export class RecognitionFeedbackController {
   }
 
   @Post()
-  @IsPublic()
+  @OptionalAuth()
   @UseGuards(ThrottlerGuard)
-  @ApiOperation({ summary: 'Recognize a registered member or group' })
+  @ApiOperation({
+    summary: 'Recognise a member, group, department or fellowship',
+    description: 'Members cannot recognise themselves.',
+  })
   @ApiEnvelope(201, recognition)
   @ApiErrors(400, 404, 429, 500)
-  submit(@Body() dto: SubmitRecognitionDto) {
-    return this.service.submitRecognition(dto);
+  submit(
+    @Req() request: Partial<RequestWithUser>,
+    @Body() dto: SubmitRecognitionDto,
+  ) {
+    return this.service.submitRecognition(dto, request.user);
   }
 }
 
@@ -102,15 +119,22 @@ export class FeedbackController {
   ) {}
 
   @Post()
-  @IsPublic()
+  @OptionalAuth()
   @UseGuards(ThrottlerGuard)
   @HttpCode(202)
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Submit private feedback' })
+  @ApiOperation({
+    summary: 'Submit private feedback',
+    description:
+      'Open to everyone. Signed-in members are named from their profile unless they stay anonymous.',
+  })
   @ApiEnvelope(202, nullData)
   @ApiErrors(400, 429, 500)
-  submit(@Body() dto: SubmitFeedbackDto) {
-    return this.service.submitFeedback(dto);
+  submit(
+    @Req() request: Partial<RequestWithUser>,
+    @Body() dto: SubmitFeedbackDto,
+  ) {
+    return this.service.submitFeedback(dto, request.user);
   }
 
   @Get()

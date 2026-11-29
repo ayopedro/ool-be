@@ -24,8 +24,8 @@ export enum FeedType {
 }
 const feedTypes = Object.values(FeedType);
 /** Feed items that take comments. Fellowship posts use replies on the fellowship wall instead. */
+/** Announcements only take reactions; member posts and recognitions also take comments. */
 const commentSource = {
-  ANNOUNCEMENT: 'announcementId',
   MEMBER_POST: 'memberPostId',
   RECOGNITION: 'recognitionId',
 } as const;
@@ -48,7 +48,12 @@ type FeedCursorWhere = {
     { createdAt: { lt: Date } } | { createdAt: Date; id?: { lt: string } }
   )[];
 };
-type FeedAuthor = { id: string | null; displayName: string | null };
+/** `id` is the user id; `memberId` links to the member profile. */
+type FeedAuthor = {
+  id: string | null;
+  memberId?: string;
+  displayName: string | null;
+};
 type FeedItem = {
   id: string;
   sourceId: string;
@@ -176,6 +181,7 @@ export class FeedService {
                 createdAt: true,
                 author: {
                   select: {
+                    id: true,
                     userId: true,
                     firstName: true,
                     lastName: true,
@@ -202,6 +208,7 @@ export class FeedService {
                 createdAt: true,
                 author: {
                   select: {
+                    id: true,
                     userId: true,
                     firstName: true,
                     lastName: true,
@@ -246,6 +253,7 @@ export class FeedService {
         text: item.content,
         author: {
           id: item.author.userId,
+          memberId: item.author.id,
           displayName:
             `${item.author.firstName} ${item.author.lastName}`.trim(),
         },
@@ -259,6 +267,7 @@ export class FeedService {
         text: item.content,
         author: {
           id: item.author.userId,
+          memberId: item.author.id,
           displayName:
             `${item.author.firstName} ${item.author.lastName}`.trim(),
         },
@@ -376,6 +385,7 @@ export class FeedService {
         createdAt: true,
         author: {
           select: {
+            id: true,
             userId: true,
             firstName: true,
             lastName: true,
@@ -400,6 +410,7 @@ export class FeedService {
       text: post.content,
       author: {
         id: post.author.userId,
+        memberId: post.author.id,
         displayName: `${post.author.firstName} ${post.author.lastName}`.trim(),
       },
       isOwner: true,
@@ -541,11 +552,17 @@ export class FeedService {
     },
     viewerMemberId: string,
     canModerate: boolean,
+    reactions: {
+      counts?: Record<FeedReactionType, number>;
+      mine?: FeedReactionType | null;
+    } = {},
   ) {
     return {
       id: comment.id,
       body: comment.body,
       createdAt: comment.createdAt,
+      reactionCounts: reactions.counts ?? emptyReactionCounts(),
+      myReaction: reactions.mine ?? null,
       author: {
         id: comment.memberId,
         displayName:
@@ -564,9 +581,9 @@ export class FeedService {
     query: CommentQueryDto,
     asModerator = false,
   ) {
+    const source = this.commentableSource(type, sourceId);
     const member = await this.requireMember(userId);
     const visible = await this.visibleItem(member, type, sourceId);
-    const source = this.commentableSource(type, sourceId);
     const pageSize = query.limit ?? COMMENT_PAGE_SIZE;
     const anchor = query.before
       ? await this.prisma.feedComment.findFirst({
@@ -598,13 +615,35 @@ export class FeedService {
       },
     });
     const isPostOwner = visible.author?.userId === userId;
+    const page = rows.slice(0, pageSize).reverse();
+    const ids = page.map((comment) => comment.id);
+    const [counts, mine] = ids.length
+      ? await Promise.all([
+          this.prisma.feedCommentReaction.groupBy({
+            by: ['commentId', 'reaction'],
+            where: { commentId: { in: ids } },
+            _count: { _all: true },
+          }),
+          this.prisma.feedCommentReaction.findMany({
+            where: { commentId: { in: ids }, memberId: member.id },
+            select: { commentId: true, reaction: true },
+          }),
+        ])
+      : [[], []];
+    const countsById = new Map<string, Record<FeedReactionType, number>>();
+    for (const row of counts) {
+      const entry = countsById.get(row.commentId) ?? emptyReactionCounts();
+      entry[row.reaction] = row._count._all;
+      countsById.set(row.commentId, entry);
+    }
+    const mineById = new Map(mine.map((row) => [row.commentId, row.reaction]));
     return {
-      items: rows
-        .slice(0, pageSize)
-        .reverse()
-        .map((comment) =>
-          this.presentComment(comment, member.id, asModerator || isPostOwner),
-        ),
+      items: page.map((comment) =>
+        this.presentComment(comment, member.id, asModerator || isPostOwner, {
+          counts: countsById.get(comment.id),
+          mine: mineById.get(comment.id),
+        }),
+      ),
       hasEarlier: rows.length > pageSize,
     };
   }
@@ -615,9 +654,9 @@ export class FeedService {
     sourceId: string,
     body: string,
   ) {
+    const source = this.commentableSource(type, sourceId);
     const member = await this.requireMember(userId);
     const visible = await this.visibleItem(member, type, sourceId);
-    const source = this.commentableSource(type, sourceId);
     const comment = await this.prisma.feedComment.create({
       data: { memberId: member.id, body, ...source },
       select: {
@@ -671,6 +710,54 @@ export class FeedService {
         comment.memberPost?.author.userId === userId);
     if (!allowed) throw new NotFoundException('Comment not found');
     await this.prisma.feedComment.delete({ where: { id: commentId } });
+  }
+
+  /** Adds, changes or (with null) removes the member's reaction to a comment. */
+  async setCommentReaction(
+    userId: string,
+    commentId: string,
+    reaction: FeedReactionType | null,
+  ) {
+    const member = await this.requireMember(userId);
+    const comment = await this.prisma.feedComment.findFirst({
+      where: { id: commentId, member: { user: activeUser } },
+      select: {
+        id: true,
+        memberPostId: true,
+        recognitionId: true,
+        member: { select: { userId: true } },
+      },
+    });
+    const source = comment?.memberPostId
+      ? { type: FeedType.MEMBER_POST as const, id: comment.memberPostId }
+      : comment?.recognitionId
+        ? { type: FeedType.RECOGNITION as const, id: comment.recognitionId }
+        : null;
+    if (!comment || !source) throw new NotFoundException('Comment not found');
+    await this.visibleItem(member, source.type, source.id);
+    const key = { commentId_memberId: { commentId, memberId: member.id } };
+    if (!reaction) {
+      await this.prisma.feedCommentReaction.deleteMany({
+        where: { commentId, memberId: member.id },
+      });
+      return;
+    }
+    const existing = await this.prisma.feedCommentReaction.findUnique({
+      where: key,
+      select: { reaction: true },
+    });
+    await this.prisma.feedCommentReaction.upsert({
+      where: key,
+      create: { commentId, memberId: member.id, reaction },
+      update: { reaction },
+    });
+    if (!existing && comment.member.userId !== userId)
+      await this.notifications.commentReacted({
+        recipientUserId: comment.member.userId,
+        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        kind: source.type,
+        id: source.id,
+      });
   }
 
   private reactionId(reaction: ReactionSource) {

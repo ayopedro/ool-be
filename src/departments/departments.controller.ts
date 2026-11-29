@@ -86,6 +86,15 @@ export class DepartmentsController {
     return this.departments.mine(req.user);
   }
 
+  @Get('my-requests')
+  @ApiOperation({
+    summary: 'Departments I have asked to join',
+    description: 'Pending requests, newest first.',
+  })
+  myRequests(@Req() req: RequestWithUser) {
+    return this.departments.myRequests(req.user);
+  }
+
   @Get(':id')
   @ApiEnvelope(200, departmentDetail)
   @ApiErrors(400, 404)
@@ -151,6 +160,68 @@ export class DepartmentsController {
   @AdminScopes('departments:archive')
   restore(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, false);
+  }
+
+  @Post(':id/join')
+  @ApiErrors(400, 403, 404, 409)
+  @ApiOperation({
+    summary: 'Ask to join a public department',
+    description: 'The department leader is told and can approve or decline.',
+  })
+  requestToJoin(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.departments.requestToJoin(req.user, id);
+  }
+
+  @Delete(':id/join')
+  @HttpCode(200)
+  @ApiErrors(400, 403)
+  @ApiOperation({ summary: 'Cancel your request to join a department' })
+  cancelRequest(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.departments.cancelRequest(req.user, id);
+  }
+
+  @Get(':id/requests')
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({
+    summary: 'Requests to join a department',
+    description:
+      'For the department leader and admins who manage department members.',
+  })
+  requests(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.departments.requests(req.user, id);
+  }
+
+  @Post(':id/requests/:memberId/approve')
+  @Audit('department_member_add')
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({ summary: 'Approve a request to join a department' })
+  approveRequest(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+  ) {
+    return this.departments.approveRequest(req.user, id, memberId);
+  }
+
+  @Delete(':id/requests/:memberId')
+  @HttpCode(200)
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({ summary: 'Decline a request to join a department' })
+  declineRequest(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+  ) {
+    return this.departments.declineRequest(req.user, id, memberId);
   }
 
   @Put(':id/members/:memberId')

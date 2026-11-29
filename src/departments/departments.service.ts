@@ -235,7 +235,11 @@ export class DepartmentsService {
     });
   }
 
-  async addMember(id: string, memberId: string) {
+  async addMember(
+    id: string,
+    memberId: string,
+    message?: { title: string; body: string },
+  ) {
     let membership;
     let alreadyMember = false;
     try {
@@ -247,6 +251,9 @@ export class DepartmentsService {
             select: { memberId: true },
           }),
         );
+        await tx.departmentJoinRequest.deleteMany({
+          where: { departmentId: id, memberId },
+        });
         return tx.departmentMembership.upsert({
           where: { departmentId_memberId: { departmentId: id, memberId } },
           create: { departmentId: id, memberId },
@@ -270,8 +277,10 @@ export class DepartmentsService {
       if (department && member)
         await this.notifications.membership({
           recipientUserId: member.userId,
-          title: 'Added to a department',
-          body: `You were added to ${department.name}. Say hello on the department wall.`,
+          title: message?.title ?? 'Added to a department',
+          body:
+            message?.body ??
+            `You were added to ${department.name}. Say hello on the department wall.`,
           kind: 'DEPARTMENT',
           id,
         });
@@ -293,6 +302,156 @@ export class DepartmentsService {
     } catch (error) {
       this.throwKnownError(error);
     }
+  }
+
+  /** The member asking (or being asked about). */
+  private async memberFor(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true, firstName: true, lastName: true },
+    });
+    if (!member) throw new ForbiddenException('A member profile is required');
+    return member;
+  }
+
+  /** The department's leader, or an admin who manages department members. */
+  private async requireMemberManager(user: AuthenticatedUser, id: string) {
+    const department = await this.prisma.department.findFirst({
+      where: { id, archived: false },
+      select: {
+        id: true,
+        name: true,
+        leaderUserId: true,
+        leader: { select: { member: { select: { userId: true } } } },
+      },
+    });
+    if (!department) throw new NotFoundException('Department not found');
+    const isLeader =
+      department.leaderUserId === user.id ||
+      department.leader?.member.userId === user.id;
+    const isAdmin =
+      user.role.name === 'admin' &&
+      hasScope(user, 'departments:manage-members');
+    if (!isLeader && !isAdmin) throw new ForbiddenException();
+    return department;
+  }
+
+  /** Ask to join a public department. The leader is told. */
+  async requestToJoin(user: AuthenticatedUser, id: string) {
+    const member = await this.memberFor(user.id);
+    const department = await this.prisma.department.findFirst({
+      where: { id, archived: false, isPublic: true },
+      select: {
+        name: true,
+        leaderUserId: true,
+        leader: { select: { member: { select: { userId: true } } } },
+        memberships: {
+          where: { memberId: member.id },
+          select: { memberId: true },
+        },
+      },
+    });
+    if (!department) throw new NotFoundException('Department not found');
+    if (department.memberships.length)
+      throw new ConflictException('You are already in this department');
+    await this.prisma.departmentJoinRequest.upsert({
+      where: {
+        departmentId_memberId: { departmentId: id, memberId: member.id },
+      },
+      create: { departmentId: id, memberId: member.id },
+      update: {},
+    });
+    const leaderUserId =
+      department.leader?.member.userId ?? department.leaderUserId;
+    if (leaderUserId && leaderUserId !== user.id)
+      await this.notifications?.membership({
+        recipientUserId: leaderUserId,
+        title: 'New request to join',
+        body: `${member.firstName} ${member.lastName} would like to join ${department.name}.`,
+        kind: 'DEPARTMENT',
+        id,
+      });
+    return { departmentId: id, status: 'pending' as const };
+  }
+
+  async cancelRequest(user: AuthenticatedUser, id: string) {
+    const member = await this.memberFor(user.id);
+    await this.prisma.departmentJoinRequest.deleteMany({
+      where: { departmentId: id, memberId: member.id },
+    });
+    return { departmentId: id, status: 'none' as const };
+  }
+
+  /** Departments the member has asked to join, newest first. */
+  async myRequests(user: AuthenticatedUser) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId: user.id },
+      select: { id: true },
+    });
+    if (!member) return [];
+    const requests = await this.prisma.departmentJoinRequest.findMany({
+      where: { memberId: member.id, department: { archived: false } },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        createdAt: true,
+        department: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            tagline: true,
+            image: true,
+            hue: true,
+          },
+        },
+      },
+    });
+    return requests;
+  }
+
+  async requests(user: AuthenticatedUser, id: string) {
+    await this.requireMemberManager(user, id);
+    return this.prisma.departmentJoinRequest.findMany({
+      where: { departmentId: id },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        createdAt: true,
+        member: { select: { id: true, firstName: true, lastName: true } },
+      },
+    });
+  }
+
+  async approveRequest(user: AuthenticatedUser, id: string, memberId: string) {
+    const department = await this.requireMemberManager(user, id);
+    const removed = await this.prisma.departmentJoinRequest.deleteMany({
+      where: { departmentId: id, memberId },
+    });
+    if (!removed.count) throw new NotFoundException('Request not found');
+    return this.addMember(id, memberId, {
+      title: 'Join request approved',
+      body: `You're now part of ${department.name}. Say hello on the department wall.`,
+    });
+  }
+
+  async declineRequest(user: AuthenticatedUser, id: string, memberId: string) {
+    const department = await this.requireMemberManager(user, id);
+    const removed = await this.prisma.departmentJoinRequest.deleteMany({
+      where: { departmentId: id, memberId },
+    });
+    if (!removed.count) throw new NotFoundException('Request not found');
+    const member = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: { userId: true },
+    });
+    if (member)
+      await this.notifications?.membership({
+        recipientUserId: member.userId,
+        title: 'Join request declined',
+        body: `Your request to join ${department.name} wasn't accepted this time.`,
+        kind: 'DEPARTMENT',
+        id,
+      });
+    return { departmentId: id, memberId };
   }
 
   private async lockDepartment(

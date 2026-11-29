@@ -68,10 +68,15 @@ export class CreatePrayerRequestDto {
 }
 
 export class ListPrayerRequestsDto {
-  @ApiPropertyOptional({ enum: ['open', 'archived'], default: 'open' })
+  @ApiPropertyOptional({
+    enum: ['open', 'prayed'],
+    default: 'open',
+    description:
+      'Open: nobody has marked it prayed for yet. Prayed: at least one intercessor has.',
+  })
   @IsOptional()
-  @IsIn(['open', 'archived'])
-  status: 'open' | 'archived' = 'open';
+  @IsIn(['open', 'prayed'])
+  status: 'open' | 'prayed' = 'open';
 
   @ApiPropertyOptional({ default: 0, minimum: 0 })
   @Transform(number)
@@ -86,10 +91,4 @@ export class ListPrayerRequestsDto {
   @Min(1)
   @Max(50)
   limit = 20;
-}
-
-export class ArchivePrayerRequestDto {
-  @ApiProperty()
-  @IsBoolean()
-  archived: boolean;
 }

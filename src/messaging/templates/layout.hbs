@@ -1,74 +1,79 @@
-<html lang='en'>
+<!doctype html>
+<html lang='en-GB'>
   <head>
     <meta charset='utf-8' />
     <meta name='viewport' content='width=device-width, initial-scale=1' />
-    <title>RCCG Oasis of Life</title>
+    <meta name='color-scheme' content='light' />
+    <title>Oasis of Life</title>
   </head>
-  <body
-    style='margin:0;padding:0;background-color:#f3f6f8;color:#182230;font-family:Arial,Helvetica,sans-serif;'
-  >
-    <table
-      role='presentation'
-      width='100%'
-      cellpadding='0'
-      cellspacing='0'
-      border='0'
-      style='background-color:#f3f6f8;'
-    >
+  <body style='margin:0;padding:0;background-color:#eef3f0;color:#1f3b30;font-family:Arial,Helvetica,sans-serif;'>
+    {{#if preheader}}<div style='display:none;max-height:0;overflow:hidden;opacity:0;color:#eef3f0;'>{{preheader}}</div>{{/if}}
+    <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='background-color:#eef3f0;'>
       <tr>
-        <td align='center' style='padding:32px 16px;'>
-          <table
-            role='presentation'
-            width='100%'
-            cellpadding='0'
-            cellspacing='0'
-            border='0'
-            style='max-width:600px;background-color:#ffffff;border:1px solid #e3e9ee;border-radius:12px;'
-          >
+        <td align='center' style='padding:32px 12px;'>
+          <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='max-width:600px;'>
             <tr>
-              <td
-                style='padding:20px 32px;background-color:#17324d;border-radius:12px 12px 0 0;'
-              >
-                <table
-                  role='presentation'
-                  cellpadding='0'
-                  cellspacing='0'
-                  border='0'
-                >
+              <td style='padding:28px 32px;background-color:#176f5e;background-image:linear-gradient(135deg,#123b32 0%,#176f5e 65%,#2f8f74 100%);border-radius:16px 16px 0 0;'>
+                <table role='presentation' cellpadding='0' cellspacing='0' border='0'>
                   <tr>
                     <td style='padding:0 16px 0 0;vertical-align:middle;'>
-                      <img
-                        src='cid:{{logoCid}}'
-                        width='56'
-                        height='56'
-                        alt='RCCG logo'
-                        style='display:block;width:56px;height:56px;border:0;outline:none;text-decoration:none;'
-                      />
+                      <img src='cid:{{logoCid}}' width='60' height='60' alt='RCCG logo' style='display:block;width:60px;height:60px;border:0;border-radius:50%;background-color:#ffffff;outline:none;text-decoration:none;' />
                     </td>
                     <td style='vertical-align:middle;'>
-                      <p
-                        style='margin:0;color:#ffffff;font-size:18px;font-weight:bold;letter-spacing:0.2px;'
-                      >OOL</p>
-                      <p
-                        style='margin:4px 0 0;color:#dbe8f2;font-size:13px;line-height:20px;'
-                      >RCCG Oasis of Life</p>
+                      <p style='margin:0;color:#ffffff;font-size:20px;font-weight:bold;letter-spacing:0.2px;'>Oasis of Life</p>
+                      <p style='margin:4px 0 0;color:#cfe7dc;font-size:13px;line-height:19px;'>RCCG Oasis of Life · A parish of the Redeemed Christian Church of God</p>
                     </td>
                   </tr>
                 </table>
               </td>
             </tr>
             <tr>
-              <td
-                style='padding:32px;font-size:16px;line-height:26px;color:#263544;'
-              >
+              <td style='height:4px;line-height:4px;font-size:0;background-color:#d9a441;'>&nbsp;</td>
+            </tr>
+            <tr>
+              <td style='padding:36px 32px 28px;background-color:#ffffff;font-size:16px;line-height:26px;color:#2d4a3d;'>
                 {{{body}}}
               </td>
             </tr>
             <tr>
-              <td
-                style='padding:20px 32px;border-top:1px solid #e8edf1;color:#667482;font-size:12px;line-height:18px;'
-              >
-                RCCG Oasis of Life
+              <td style='padding:0 32px 28px;background-color:#ffffff;'>
+                <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='background-color:#f5faf7;border:1px solid #e0ece5;border-radius:12px;'>
+                  <tr>
+                    <td style='padding:20px 22px;'>
+                      <p style='margin:0 0 12px;color:#176f5e;font-size:12px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;'>Join us this week</p>
+                      <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='font-size:14px;line-height:21px;color:#2d4a3d;'>
+                        <tr>
+                          <td style='padding:4px 0;font-weight:bold;'>Sunday Services</td>
+                          <td align='right' style='padding:4px 0;color:#536b5f;'>9:00am &amp; 11:00am</td>
+                        </tr>
+                        <tr>
+                          <td style='padding:4px 0;font-weight:bold;'>Midweek Service · Wednesdays</td>
+                          <td align='right' style='padding:4px 0;color:#536b5f;'>7:00pm</td>
+                        </tr>
+                        <tr>
+                          <td style='padding:4px 0;font-weight:bold;'>Prayer Hour · Fridays</td>
+                          <td align='right' style='padding:4px 0;color:#536b5f;'>6:00pm</td>
+                        </tr>
+                      </table>
+                      <p style='margin:12px 0 0;color:#536b5f;font-size:13px;line-height:20px;'>In person at 118–120 Lodge Road, or online on our livestream and on Zoom (ID 612 910 0568).</p>
+                      {{#if siteUrl}}<p style='margin:14px 0 0;'><a href='{{siteUrl}}/visit' style='display:inline-block;padding:10px 18px;background-color:#176f5e;border-radius:999px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;'>Plan your visit</a></p>{{/if}}
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td style='padding:0 32px 32px;background-color:#ffffff;border-radius:0 0 16px 16px;'>
+                <p style='margin:0;padding:16px 20px;border-left:3px solid #d9a441;background-color:#fdf8ee;color:#5b4a26;font-family:Georgia,"Times New Roman",serif;font-size:15px;font-style:italic;line-height:24px;'>“The Lord bless you and keep you; the Lord make his face shine on you and be gracious to you.” <span style='font-style:normal;font-size:13px;color:#8a7542;'>Numbers 6:24–25</span></p>
+              </td>
+            </tr>
+            <tr>
+              <td style='padding:24px 32px;color:#64766d;font-size:12px;line-height:19px;text-align:center;'>
+                <p style='margin:0 0 6px;font-weight:bold;color:#3c5a4c;'>RCCG Oasis of Life</p>
+                <p style='margin:0 0 6px;'>Oasis of Life Centre, 118–120 Lodge Road, Southampton SO14 6QS</p>
+                <p style='margin:0 0 6px;'>+44 (0) 2382 549777 · info@rccgsouthampton.org</p>
+                {{#if siteUrl}}<p style='margin:0 0 6px;'><a href='{{siteUrl}}' style='color:#176f5e;text-decoration:underline;'>Visit our website</a> · <a href='{{siteUrl}}/prayer' style='color:#176f5e;text-decoration:underline;'>Share a prayer request</a></p>{{/if}}
+                <p style='margin:10px 0 0;color:#8a9a92;'>You’re receiving this because of your account or subscription with Oasis of Life.</p>
               </td>
             </tr>
           </table>

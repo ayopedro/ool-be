@@ -192,6 +192,55 @@ export class MemberService {
     };
   }
 
+  /**
+   * A member's profile as other members see it: contact details, what they belong to, the
+   * celebrations they chose to share and their latest posts.
+   */
+  async profile(viewerUserId: string, id: string, now = new Date()) {
+    const member = await this.prisma.member.findFirst({
+      where: { id, user: statusWhere(MemberStatus.ACTIVE) },
+      select: {
+        ...memberSelect,
+        userId: true,
+        groups: {
+          where: { group: { archivedAt: null } },
+          select: { group: { select: { id: true, slug: true, name: true } } },
+        },
+        departments: {
+          where: { department: { archived: false, isPublic: true } },
+          select: {
+            department: { select: { id: true, slug: true, name: true } },
+          },
+        },
+        fellowships: {
+          select: {
+            fellowship: { select: { id: true, slug: true, name: true } },
+          },
+        },
+        memberPosts: {
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 5,
+          select: { id: true, content: true, createdAt: true },
+        },
+      },
+    });
+    if (!member) throw new NotFoundException('Member not found');
+    const dayMonth = (date: Date | null) =>
+      member.celebrationsVisible && date
+        ? { month: date.getUTCMonth() + 1, day: date.getUTCDate() }
+        : null;
+    return {
+      ...presentMember(member, false, now),
+      isSelf: member.userId === viewerUserId,
+      birthday: dayMonth(member.dateOfBirth),
+      weddingAnniversary: dayMonth(member.weddingDate),
+      groups: member.groups.map((entry) => entry.group),
+      departments: member.departments.map((entry) => entry.department),
+      fellowships: member.fellowships.map((entry) => entry.fellowship),
+      recentPosts: member.memberPosts,
+    };
+  }
+
   async celebrations(query: CelebrationQueryDto, now = new Date()) {
     const members = await this.prisma.member.findMany({
       where: {

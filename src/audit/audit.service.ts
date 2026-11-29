@@ -37,6 +37,7 @@ export type AuditAction =
   | 'fellowship_post_delete'
   | 'manual_lesson_create'
   | 'department_post_delete'
+  | 'group_post_delete'
   | 'quiz_update'
   | 'manual_lesson_update'
   | 'manual_lesson_delete'
@@ -55,6 +56,7 @@ export type AuditAction =
   | 'auth_email_settings_update'
   | 'newsletter_email_settings_update'
   | 'livestream_settings_update'
+  | 'church_settings_update'
   | 'homepage_settings_update'
   | 'bulletin_create'
   | 'bulletin_replace';

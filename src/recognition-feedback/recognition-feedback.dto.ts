@@ -3,6 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsIn,
+  IsOptional,
   IsString,
   IsUUID,
   Matches,
@@ -30,20 +31,30 @@ export class SubmitFeedbackDto {
   @ApiPropertyOptional({
     maxLength: 120,
     description:
-      'Required for named submissions; omit for anonymous submissions.',
+      'Needed for named submissions from people who are not signed in. Signed-in members are named from their profile.',
   })
   @Transform(trim)
-  @ValidateIf((dto: SubmitFeedbackDto) => !dto.anonymous)
+  @ValidateIf(
+    (dto: SubmitFeedbackDto) => !dto.anonymous && dto.authorName !== undefined,
+  )
   @IsString()
   @Matches(/\S/)
   @MaxLength(120)
   authorName?: string;
 }
 
+export const RECIPIENT_TYPES = [
+  'MEMBER',
+  'GROUP',
+  'DEPARTMENT',
+  'FELLOWSHIP',
+] as const;
+export type RecipientType = (typeof RECIPIENT_TYPES)[number];
+
 export class SubmitRecognitionDto extends SubmitFeedbackDto {
-  @ApiProperty({ enum: ['MEMBER', 'GROUP'] })
-  @IsIn(['MEMBER', 'GROUP'])
-  recipientType: 'MEMBER' | 'GROUP';
+  @ApiProperty({ enum: RECIPIENT_TYPES })
+  @IsIn(RECIPIENT_TYPES)
+  recipientType: RecipientType;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
@@ -60,4 +71,9 @@ export class RecipientQueryDto extends ListCounsellingRequestsDto {
   @MaxLength(120)
   @Matches(/^[^%_\\]+$/)
   q: string;
+
+  @ApiPropertyOptional({ enum: RECIPIENT_TYPES, default: 'MEMBER' })
+  @IsOptional()
+  @IsIn(RECIPIENT_TYPES)
+  type: RecipientType = 'MEMBER';
 }

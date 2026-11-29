@@ -7,6 +7,7 @@ import {
   IsString,
   IsTimeZone,
   IsUrl,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -104,6 +105,14 @@ export class CreateFellowshipDto {
   @IsString()
   @MaxLength(1000)
   address?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Who leads it. Defaults to the admin creating it.',
+  })
+  @IsOptional()
+  @IsUUID()
+  leaderMemberId?: string;
 }
 
 export class CreateFellowshipPostDto {

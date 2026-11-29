@@ -228,4 +228,19 @@ describe('BibleService', () => {
       },
     ]);
   });
+
+  it('retries a YouVersion server error before giving up', async () => {
+    let failures = 1;
+    const { service: bible, calls } = service({
+      ...routes,
+      '/bibles': () =>
+        failures-- > 0
+          ? new Response('Connection terminated to backend', { status: 500 })
+          : routes['/bibles'](),
+    });
+    await expect(bible.versions()).resolves.toHaveLength(1);
+    expect(calls.filter((url) => url.pathname === '/v1/bibles')).toHaveLength(
+      2,
+    );
+  });
 });

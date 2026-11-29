@@ -28,6 +28,25 @@ model HomepageSettings {
   @@map("homepage_settings")
 }
 
+/**
+ * Church-wide settings admins control: the site banner, giving accounts and the prayer line.
+ */
+model ChurchSettings {
+  id               String    @id
+  intercessorPhone String?
+  givingAccounts   Json      @default("[]")
+  bannerEnabled    Boolean   @default(false)
+  bannerMessage    String?
+  bannerTone       String    @default("info")
+  bannerAudience   String    @default("everyone")
+  bannerLinkUrl    String?
+  bannerLinkLabel  String?
+  bannerUpdatedAt  DateTime?
+  updatedAt        DateTime  @updatedAt
+
+  @@map("church_settings")
+}
+
 model LivestreamSettings {
   id      String  @id
   url     String
@@ -176,6 +195,8 @@ model CounsellingRequest {
 enum RecognitionRecipientType {
   MEMBER
   GROUP
+  DEPARTMENT
+  FELLOWSHIP
 }
 
 model Recognition {
@@ -325,30 +346,33 @@ model User {
 }
 
 model Member {
-  id                  String                        @id @default(uuid())
-  userId              String                        @unique
-  firstName           String
-  lastName            String
-  phone               String?
-  gender              MemberGender                  @default(UNSPECIFIED)
-  ageBand             AgeBand?
-  dateOfBirth         DateTime?                     @db.Date
-  ageVisible          Boolean                       @default(false)
-  weddingDate         DateTime?                     @db.Date
-  celebrationsVisible Boolean                       @default(false)
-  user                User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  departments         DepartmentMembership[]
-  groups              GroupMember[]
-  groupRequests       GroupJoinRequest[]
-  ledFellowships      Fellowship[]                  @relation("FellowshipLeader")
-  fellowships         FellowshipMembership[]
-  fellowshipRequests  FellowshipMembershipRequest[]
-  fellowshipPosts     FellowshipPost[]
-  memberPosts         MemberPost[]
-  feedReactions       FeedReaction[]
-  testimonies         Testimony[]
-  feedComments        FeedComment[]
-  departmentPosts     DepartmentPost[]
+  id                   String                        @id @default(uuid())
+  userId               String                        @unique
+  firstName            String
+  lastName             String
+  phone                String?
+  gender               MemberGender                  @default(UNSPECIFIED)
+  ageBand              AgeBand?
+  dateOfBirth          DateTime?                     @db.Date
+  ageVisible           Boolean                       @default(false)
+  weddingDate          DateTime?                     @db.Date
+  celebrationsVisible  Boolean                       @default(false)
+  user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departments          DepartmentMembership[]
+  groups               GroupMember[]
+  groupRequests        GroupJoinRequest[]
+  ledFellowships       Fellowship[]                  @relation("FellowshipLeader")
+  fellowships          FellowshipMembership[]
+  fellowshipRequests   FellowshipMembershipRequest[]
+  fellowshipPosts      FellowshipPost[]
+  memberPosts          MemberPost[]
+  feedReactions        FeedReaction[]
+  testimonies          Testimony[]
+  feedComments         FeedComment[]
+  feedCommentReactions FeedCommentReaction[]
+  departmentPosts      DepartmentPost[]
+  departmentRequests   DepartmentJoinRequest[]
+  groupPosts           GroupPost[]
 
   @@map("members")
 }
@@ -532,6 +556,23 @@ model DepartmentPost {
   @@map("department_posts")
 }
 
+model GroupPost {
+  id        String      @id @default(uuid())
+  groupId   String
+  authorId  String
+  parentId  String?
+  content   String
+  createdAt DateTime    @default(now())
+  group     Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  author    Member      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    GroupPost?  @relation("GroupPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   GroupPost[] @relation("GroupPostReplies")
+
+  @@index([groupId, parentId, createdAt, id])
+  @@index([authorId])
+  @@map("group_posts")
+}
+
 model MemberPost {
   id        String         @id @default(uuid())
   content   String
@@ -584,23 +625,37 @@ model FeedReaction {
 }
 
 model FeedComment {
-  id             String        @id @default(uuid())
+  id             String                @id @default(uuid())
   memberId       String
   body           String
   announcementId String?
   recognitionId  String?
   memberPostId   String?
-  createdAt      DateTime      @default(now())
-  member         Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  announcement   Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
-  recognition    Recognition?  @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
-  memberPost     MemberPost?   @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
+  createdAt      DateTime              @default(now())
+  member         Member                @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  announcement   Announcement?         @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  recognition    Recognition?          @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  memberPost     MemberPost?           @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
+  reactions      FeedCommentReaction[]
 
   @@index([announcementId, createdAt])
   @@index([recognitionId, createdAt])
   @@index([memberPostId, createdAt])
   @@index([memberId])
   @@map("feed_comments")
+}
+
+model FeedCommentReaction {
+  commentId String
+  memberId  String
+  reaction  FeedReactionType
+  createdAt DateTime         @default(now())
+  comment   FeedComment      @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  member    Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, memberId])
+  @@index([memberId])
+  @@map("feed_comment_reactions")
 }
 
 enum NotificationType {
@@ -614,6 +669,7 @@ enum NotificationType {
   DEPARTMENT_POST
   MEMBERSHIP
   MENTION
+  GROUP_POST
 }
 
 enum NotificationTargetKind {
@@ -682,6 +738,7 @@ model Group {
   archivedAt  DateTime?
   members     GroupMember[]
   requests    GroupJoinRequest[]
+  posts       GroupPost[]
 
   @@map("groups")
 }
@@ -710,8 +767,8 @@ model GroupJoinRequest {
 }
 
 model Department {
-  id             String                 @id @default(uuid())
-  slug           String                 @unique
+  id             String                  @id @default(uuid())
+  slug           String                  @unique
   name           String
   tagline        String
   description    String
@@ -721,14 +778,30 @@ model Department {
   activities     String[]
   image          String?
   hue            String?
-  isPublic       Boolean                @default(false)
-  archived       Boolean                @default(false)
-  memberships    DepartmentMembership[] @relation("DepartmentMemberships")
-  leader         DepartmentMembership?  @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
-  leaderUser     User?                  @relation("DepartmentLeaderUser", fields: [leaderUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  isPublic       Boolean                 @default(false)
+  archived       Boolean                 @default(false)
+  memberships    DepartmentMembership[]  @relation("DepartmentMemberships")
+  leader         DepartmentMembership?   @relation("DepartmentLeader", fields: [id, leaderMemberId], references: [departmentId, memberId], onDelete: Restrict, onUpdate: Cascade)
+  leaderUser     User?                   @relation("DepartmentLeaderUser", fields: [leaderUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   posts          DepartmentPost[]
+  joinRequests   DepartmentJoinRequest[]
 
   @@map("departments")
+}
+
+/**
+ * A member asking to join a public department; the leader or an admin approves or declines it.
+ */
+model DepartmentJoinRequest {
+  departmentId String
+  memberId     String
+  createdAt    DateTime   @default(now())
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  member       Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([departmentId, memberId])
+  @@index([memberId])
+  @@map("department_join_requests")
 }
 
 model DepartmentMembership {

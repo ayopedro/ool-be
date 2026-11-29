@@ -40,19 +40,38 @@ export function inlineImagesFor(html: string | undefined): InlineImage[] {
   return html?.includes(`cid:${EMAIL_LOGO_CID}`) ? [logo] : [];
 }
 
-function render(body: string): string {
-  return layout({ body, logoCid: EMAIL_LOGO_CID });
+/** The public website, for links in the footer (left out when it isn't configured). */
+function siteUrl() {
+  const value = process.env.NEWSLETTER_FRONTEND_URL?.trim().replace(/\/+$/, '');
+  return value && /^https?:\/\//.test(value) ? value : undefined;
+}
+
+function render(body: string, preheader?: string): string {
+  return layout({
+    body,
+    logoCid: EMAIL_LOGO_CID,
+    preheader,
+    siteUrl: siteUrl(),
+  });
 }
 
 export function authenticationEmailHtml(
   isVerification: boolean,
   code: string,
 ): string {
-  return render(authentication({ isVerification, code }));
+  return render(
+    authentication({ isVerification, code }),
+    isVerification
+      ? 'Your Oasis of Life verification code'
+      : 'Your Oasis of Life password reset code',
+  );
 }
 
 export function newsletterConfirmationEmailHtml(link: string): string {
-  return render(newsletterConfirmation({ link }));
+  return render(
+    newsletterConfirmation({ link }),
+    'One click to confirm your Oasis of Life newsletter',
+  );
 }
 
 export function newsletterCampaignEmailHtml(

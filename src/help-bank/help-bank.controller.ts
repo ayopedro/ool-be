@@ -143,6 +143,16 @@ export class HelpBankController {
     return this.service.listOffers(query, request.user);
   }
 
+  @Get('categories')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'Categories with approved offers',
+    description: 'Each category and how many offers it has, most first.',
+  })
+  categories() {
+    return this.service.categories();
+  }
+
   @Post('photos')
   @UseGuards(ThrottlerGuard)
   @ApiOperation({

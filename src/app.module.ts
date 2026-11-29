@@ -81,6 +81,10 @@ import { FeedModule } from './feed/feed.module';
 import { HomepageSettingsController } from './homepage/homepage-settings.controller';
 import { HomepageSettingsService } from './homepage/homepage-settings.service';
 import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
+import { ChurchSettingsController } from './church-settings/church-settings.controller';
+import { GroupWallController } from './groups/group-wall.controller';
+import { GroupWallService } from './groups/group-wall.service';
+import { ChurchSettingsService } from './church-settings/church-settings.service';
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
 import { BulletinController } from './bulletins/bulletin.controller';
 import { BulletinService } from './bulletins/bulletin.service';
@@ -133,6 +137,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     RecognitionFeedbackController,
     FeedbackController,
     LivestreamSettingsController,
+    ChurchSettingsController,
+    GroupWallController,
     HomepageSettingsController,
     BulletinController,
     TelemetryController,
@@ -154,6 +160,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     TestimoniesService,
     RecognitionFeedbackService,
     LivestreamSettingsService,
+    ChurchSettingsService,
+    GroupWallService,
     HomepageSettingsService,
     BulletinService,
     ObjectStorage,

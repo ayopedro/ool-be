@@ -88,6 +88,7 @@ describe('scope inclusion', () => {
       'member:edit',
       'member:manage',
       'member:read',
+      'member:suspend',
     ]);
     expect(scopesGranting('member:read')).toEqual(['member:manage']);
   });

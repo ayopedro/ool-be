@@ -78,6 +78,9 @@ export class NotificationsService {
       where: {
         AND: [
           this.visibleTo(userId),
+          ...(query.status
+            ? [{ readAt: query.status === 'unread' ? null : { not: null } }]
+            : []),
           ...(cursor
             ? [
                 {
@@ -362,6 +365,53 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Tells a comment's author someone reacted to it. The notification points at the post the
+   * comment is on, so it opens with its comments. Never throws.
+   */
+  async commentReacted(target: {
+    recipientUserId: string;
+    actorName: string;
+    kind: 'MEMBER_POST' | 'RECOGNITION';
+    id: string;
+  }) {
+    const type = NotificationType.REACTION;
+    try {
+      const recipient = await this.prisma.user.findFirst({
+        where: {
+          id: target.recipientUserId,
+          isActive: true,
+          isSuspended: false,
+          emailVerified: true,
+          notificationTypeMutes: { none: { type } },
+        },
+        select: { id: true },
+      });
+      if (!recipient) return;
+      const data = {
+        title: 'New reaction',
+        body: `${target.actorName} reacted to your comment`,
+        targetKind: target.kind,
+        fellowshipId: null,
+      };
+      await this.prisma.notification.upsert({
+        where: {
+          userId_type_targetId: {
+            userId: recipient.id,
+            type,
+            targetId: target.id,
+          },
+        },
+        create: { userId: recipient.id, type, targetId: target.id, ...data },
+        update: { ...data, readAt: null, createdAt: new Date() },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send comment reaction notification: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   /** Tells a post's author someone commented. Repeated comments update one notification per post. */
   async commented(target: {
     recipientUserId: string;
@@ -486,6 +536,72 @@ export class NotificationsService {
           userId_type_targetId: { userId, type, targetId: post.departmentId },
         },
         create: { userId, type, targetId: post.departmentId, ...data },
+        update: { ...data, readAt: null, createdAt: new Date() },
+      });
+    }
+  }
+
+  /** Group wall activity, like department walls: one notification per group, refreshed by new posts. */
+  async groupPost(
+    tx: Prisma.TransactionClient,
+    post: {
+      id: string;
+      groupId: string;
+      authorId: string;
+      parentId: string | null;
+      content: string;
+    },
+  ) {
+    const type = NotificationType.GROUP_POST;
+    const group = await tx.group.findUniqueOrThrow({
+      where: { id: post.groupId },
+      select: { name: true },
+    });
+    const eligible = {
+      isActive: true,
+      isSuspended: false,
+      emailVerified: true,
+      notificationTypeMutes: { none: { type } },
+    };
+    const recipients = post.parentId
+      ? await tx.member.findMany({
+          where: {
+            id: { not: post.authorId },
+            user: eligible,
+            groupPosts: {
+              some: {
+                OR: [{ id: post.parentId }, { parentId: post.parentId }],
+              },
+            },
+          },
+          select: { userId: true },
+        })
+      : (
+          await tx.groupMember.findMany({
+            where: {
+              groupId: post.groupId,
+              memberId: { not: post.authorId },
+              member: { user: eligible },
+            },
+            select: { member: { select: { userId: true } } },
+          })
+        ).map(({ member }) => member);
+    const preview =
+      post.content.length > 80 ? `${post.content.slice(0, 77)}…` : post.content;
+    const data = {
+      title: post.parentId
+        ? `New reply in ${group.name}`
+        : `New post in ${group.name}`,
+      body: preview,
+      targetKind: 'GROUP' as const,
+      fellowshipId: null,
+    };
+    for (const { userId } of recipients) {
+      await tx.notification.upsert({
+        where: {
+          userId_type_targetId: { userId, type, targetId: post.groupId },
+        },
+        create: { userId, type, targetId: post.groupId, ...data },
         update: { ...data, readAt: null, createdAt: new Date() },
       });
     }
