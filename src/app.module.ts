@@ -48,6 +48,8 @@ import { AccessService } from './access/access.service';
 import { GroupsModule } from './groups/groups.module';
 import { FellowshipsModule } from './fellowships/fellowships.module';
 import { DepartmentsController } from './departments/departments.controller';
+import { DepartmentWallController } from './departments/department-wall.controller';
+import { DepartmentWallService } from './departments/department-wall.service';
 import { DepartmentsService } from './departments/departments.service';
 import { NewsletterModule } from './newsletter/newsletter.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -118,6 +120,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     MemberController,
     AccessController,
     DepartmentsController,
+    DepartmentWallController,
     ContentController,
     UploadController,
     BibleController,
@@ -139,6 +142,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     MemberService,
     AccessService,
     DepartmentsService,
+    DepartmentWallService,
     ContentService,
     UploadService,
     BibleService,

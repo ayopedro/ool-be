@@ -1,5 +1,19 @@
-import { Controller, Get, Inject, Param, UseGuards } from '@nestjs/common';
-import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiOperation,
+  ApiParam,
+  ApiPropertyOptional,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsInt, IsOptional, Min } from 'class-validator';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { array, object } from '../common/swagger-models';
@@ -20,9 +34,31 @@ const version = object({
 const passage = object({
   passageId: { ...text, example: 'JHN.3.16' },
   reference: { ...text, example: 'John 3:16' },
-  text,
+  text: {
+    ...text,
+    description: 'Plain text without verse numbers, one paragraph per line.',
+  },
+  blocks: {
+    type: 'array',
+    description:
+      'Paragraphs and headings. Paragraph segments carry `verse` where a verse starts, `wj` for words of Jesus and `em` for italics.',
+    items: { type: 'object' },
+  },
   version,
 });
+
+export class BibleVersionQueryDto {
+  @ApiPropertyOptional({
+    type: 'integer',
+    description:
+      'A version id from /bible/versions. Defaults to the church’s version.',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version?: number;
+}
 
 @ApiTags('Bible')
 @Controller('bible')
@@ -67,8 +103,23 @@ export class BibleController {
     ),
   )
   @ApiErrors(401, 502, 503)
-  books() {
-    return this.bible.books();
+  books(@Query() query: BibleVersionQueryDto) {
+    return this.bible.books(query.version);
+  }
+
+  @Get('versions')
+  @ApiOperation({
+    summary: 'Bible versions available to read',
+    description:
+      'English versions the app is licensed for, and which one is the default.',
+  })
+  @ApiErrors(401, 502, 503)
+  async versions() {
+    const [versions, defaultId] = await Promise.all([
+      this.bible.versions(),
+      this.bible.defaultVersionId(),
+    ]);
+    return { defaultId, versions };
   }
 
   @Get('passages/:passageId')
@@ -82,7 +133,10 @@ export class BibleController {
   @ApiParam({ name: 'passageId', example: 'JHN.3.16' })
   @ApiEnvelope(200, passage)
   @ApiErrors(400, 401, 404, 429, 502, 503)
-  passage(@Param('passageId') passageId: string) {
-    return this.bible.passage(passageId);
+  passage(
+    @Param('passageId') passageId: string,
+    @Query() query: BibleVersionQueryDto,
+  ) {
+    return this.bible.passage(passageId, query.version);
   }
 }

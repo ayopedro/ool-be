@@ -362,6 +362,125 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * A new department wall post tells the department's members. A reply tells the people already
+   * in that thread (the post's author and earlier repliers), not the whole department.
+   */
+  async departmentPost(
+    tx: Prisma.TransactionClient,
+    post: {
+      id: string;
+      departmentId: string;
+      authorId: string;
+      parentId: string | null;
+      content: string;
+    },
+  ) {
+    const type = NotificationType.DEPARTMENT_POST;
+    const department = await tx.department.findUniqueOrThrow({
+      where: { id: post.departmentId },
+      select: { name: true },
+    });
+    const eligible = {
+      isActive: true,
+      isSuspended: false,
+      emailVerified: true,
+      notificationTypeMutes: { none: { type } },
+    };
+    const recipients = post.parentId
+      ? await tx.member.findMany({
+          where: {
+            id: { not: post.authorId },
+            user: eligible,
+            departmentPosts: {
+              some: {
+                OR: [{ id: post.parentId }, { parentId: post.parentId }],
+              },
+            },
+          },
+          select: { userId: true },
+        })
+      : (
+          await tx.departmentMembership.findMany({
+            where: {
+              departmentId: post.departmentId,
+              memberId: { not: post.authorId },
+              member: { user: eligible },
+            },
+            select: { member: { select: { userId: true } } },
+          })
+        ).map(({ member }) => member);
+    const preview =
+      post.content.length > 80 ? `${post.content.slice(0, 77)}…` : post.content;
+    const data = {
+      title: post.parentId
+        ? `New reply in ${department.name}`
+        : `New post in ${department.name}`,
+      body: preview,
+      targetKind: 'DEPARTMENT_POST' as const,
+      fellowshipId: null,
+    };
+    // One notification per department, refreshed by new activity, so a busy wall doesn't flood people.
+    for (const { userId } of recipients) {
+      await tx.notification.upsert({
+        where: {
+          userId_type_targetId: { userId, type, targetId: post.departmentId },
+        },
+        create: { userId, type, targetId: post.departmentId, ...data },
+        update: { ...data, readAt: null, createdAt: new Date() },
+      });
+    }
+  }
+
+  /**
+   * Joining activity that concerns one person: a request approved or declined, being added, or
+   * (for leaders) someone asking to join. One notification per group, fellowship or department.
+   * Never throws: a failed notification must not undo the change that caused it.
+   */
+  async membership(target: {
+    recipientUserId: string;
+    title: string;
+    body: string;
+    kind: 'GROUP' | 'FELLOWSHIP' | 'DEPARTMENT';
+    id: string;
+  }) {
+    const type = NotificationType.MEMBERSHIP;
+    try {
+      const recipient = await this.prisma.user.findFirst({
+        where: {
+          id: target.recipientUserId,
+          isActive: true,
+          isSuspended: false,
+          emailVerified: true,
+          notificationTypeMutes: { none: { type } },
+        },
+        select: { id: true },
+      });
+      if (!recipient) return;
+      const data = {
+        title: target.title,
+        body: target.body,
+        targetKind: target.kind,
+        fellowshipId: target.kind === 'FELLOWSHIP' ? target.id : null,
+      };
+      await this.prisma.notification.upsert({
+        where: {
+          userId_type_targetId: {
+            userId: recipient.id,
+            type,
+            targetId: target.id,
+          },
+        },
+        create: { userId: recipient.id, type, targetId: target.id, ...data },
+        update: { ...data, readAt: null, createdAt: new Date() },
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send membership notification: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
   async announcementPublished(
     tx: Prisma.TransactionClient,
     announcement: { id: string; title: string },

@@ -47,7 +47,10 @@ function service(
 }
 
 const routes = {
-  '/bibles': () => json({ data: [{ id: 111 }] }),
+  '/bibles': () =>
+    json({
+      data: [{ id: 111, abbreviation: 'BSB', title: 'Berean Standard Bible' }],
+    }),
   '/bibles/111': () =>
     json({
       id: 111,
@@ -58,7 +61,8 @@ const routes = {
   '/bibles/111/passages/JHN.3.16': () =>
     json({
       id: 'JHN.3.16',
-      content: 'For God so loved the world... ',
+      content:
+        '<div><div class="p"><span class="yv-v" v="16"></span><span class="yv-vlbl">16</span>For God so loved the world... </div></div>',
       reference: 'John 3:16',
     }),
   '/verse-of-the-days/60': () => json({ day: 60, passage_id: 'JHN.3.16' }),
@@ -101,6 +105,13 @@ describe('BibleService', () => {
       passageId: 'JHN.3.16',
       reference: 'John 3:16',
       text: 'For God so loved the world...',
+      blocks: [
+        {
+          kind: 'paragraph',
+          style: 'p',
+          segments: [{ text: 'For God so loved the world... ', verse: '16' }],
+        },
+      ],
       version: {
         id: 111,
         abbreviation: 'BSB',
@@ -126,7 +137,34 @@ describe('BibleService', () => {
       calls
         .find((url) => url.pathname.includes('passages'))
         ?.searchParams.get('format'),
-    ).toBe('text');
+    ).toBe('html');
+  });
+
+  it('prefers NKJV when it is licensed and no Bible is configured', async () => {
+    const { service: bible } = service({
+      ...routes,
+      '/bibles': () =>
+        json({
+          data: [
+            { id: 111, abbreviation: 'BSB', title: 'Berean Standard Bible' },
+            { id: 114, abbreviation: 'NKJV', title: 'New King James Version' },
+          ],
+        }),
+    });
+    expect(await bible.defaultVersionId()).toBe(114);
+  });
+
+  it('falls back to the first licensed version when no preferred one is', async () => {
+    const { service: bible } = service(routes);
+    expect(await bible.defaultVersionId()).toBe(111);
+  });
+
+  it('only reads versions the app is licensed for', async () => {
+    const { service: bible, calls } = service(routes);
+    await expect(bible.passage('JHN.3.16', 999)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(calls.some((url) => url.pathname.includes('passages'))).toBe(false);
   });
 
   it('rejects malformed passage ids before calling YouVersion', async () => {

@@ -10,6 +10,10 @@ import { CacheService } from '../cache/cache.service';
 import type { AppConfig } from '../config/configuration';
 import { dayInTimeZone, PASSAGE_ID_PATTERN } from './bible-dates';
 import { YouVersionClient } from './youversion.client';
+import { parsePassageHtml, passagePlainText } from './passage-format';
+
+/** Preferred versions, in order, when YOUVERSION_BIBLE_ID is not set. The first one licensed wins. */
+export const PREFERRED_VERSIONS = ['NKJV', 'KJV', 'NIVUK11', 'NIV11'];
 
 /** Lets tests replace the HTTP client. */
 export const BIBLE_FETCH = 'BIBLE_FETCH';
@@ -73,22 +77,55 @@ export class BibleService {
     return value;
   }
 
-  /** The configured Bible, or the first English Bible the app key is licensed for. */
-  private async bibleId(): Promise<number> {
-    if (this.configuredBibleId) return this.configuredBibleId;
-    return this.cached('bible:default-id', DAY, async () => {
+  /** English Bibles the app key is licensed for. */
+  async versions() {
+    return this.cached('bible:versions', DAY, async () => {
       const { data } = await this.client.get<{ data: ApiBible[] }>('/bibles', {
         'language_ranges[]': 'en',
-        page_size: '1',
+        page_size: '100',
       });
-      if (!data[0])
-        throw new ServiceUnavailableException('No Bible is licensed yet');
-      return data[0].id;
+      return data.map((bible) => ({
+        id: bible.id,
+        abbreviation: bible.abbreviation ?? '',
+        title: bible.localized_title ?? bible.title ?? '',
+      }));
     });
   }
 
-  async version(): Promise<BibleVersion> {
-    const id = await this.bibleId();
+  /**
+   * The Bible to use: a requested version (it must be licensed), else YOUVERSION_BIBLE_ID,
+   * else the first preferred version that is licensed (NKJV first), else the first licensed one.
+   */
+  private async bibleId(requested?: number): Promise<number> {
+    if (requested !== undefined) {
+      const versions = await this.versions();
+      if (!versions.some((version) => version.id === requested))
+        throw new BadRequestException('That Bible version is not available');
+      return requested;
+    }
+    if (this.configuredBibleId) return this.configuredBibleId;
+    const versions = await this.versions();
+    const preferred = PREFERRED_VERSIONS.map((abbreviation) =>
+      versions.find(
+        (version) => version.abbreviation.toUpperCase() === abbreviation,
+      ),
+    ).find(Boolean);
+    const chosen = preferred ?? versions[0];
+    if (!chosen)
+      throw new ServiceUnavailableException('No Bible is licensed yet');
+    return chosen.id;
+  }
+
+  async defaultVersionId() {
+    return this.bibleId();
+  }
+
+  async version(requested?: number): Promise<BibleVersion> {
+    return this.versionById(await this.bibleId(requested));
+  }
+
+  /** Version details for an id that has already been resolved and checked. */
+  private versionById(id: number): Promise<BibleVersion> {
     return this.cached(`bible:${id}:version`, DAY, async () => {
       const bible = await this.client.get<ApiBible>(`/bibles/${id}`);
       const copyright =
@@ -102,25 +139,28 @@ export class BibleService {
     });
   }
 
-  async passage(passageId: string) {
+  /** A passage as plain text plus structured blocks with verse numbers, paragraphs and headings. */
+  async passage(passageId: string, requestedVersion?: number) {
     if (!PASSAGE_ID_PATTERN.test(passageId))
       throw new BadRequestException(
         'Use a passage like JHN.3.16, JHN.3.16-18 or JHN.3',
       );
-    const id = await this.bibleId();
+    const id = await this.bibleId(requestedVersion);
     const [passage, version] = await Promise.all([
-      this.cached(`bible:${id}:passage:${passageId}`, DAY, () =>
+      this.cached(`bible:${id}:passage-html:${passageId}`, DAY, () =>
         this.client.get<ApiPassage>(
           `/bibles/${id}/passages/${encodeURIComponent(passageId)}`,
-          { format: 'text' },
+          { format: 'html' },
         ),
       ),
-      this.version(),
+      this.versionById(id),
     ]);
+    const blocks = parsePassageHtml(passage.content);
     return {
       passageId: passage.id,
       reference: passage.reference,
-      text: passage.content.trim(),
+      text: passagePlainText(blocks),
+      blocks,
       version,
     };
   }
@@ -138,8 +178,8 @@ export class BibleService {
     return { date, ...(await this.passage(passage_id)) };
   }
 
-  async books() {
-    const id = await this.bibleId();
+  async books(requestedVersion?: number) {
+    const id = await this.bibleId(requestedVersion);
     return this.cached(`bible:${id}:books`, DAY, async () => {
       const index = await this.client.get<ApiIndex>(`/bibles/${id}/index`);
       return index.books.map((book) => ({

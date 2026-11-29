@@ -2,14 +2,17 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   hasScope,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
 import { randomUUID } from 'node:crypto';
 import type {
@@ -65,7 +68,12 @@ function presentDepartment<
 
 @Injectable()
 export class DepartmentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Optional()
+    @Inject(NotificationsService)
+    private readonly notifications?: NotificationsService,
+  ) {}
 
   async listEligibleLeaders() {
     const users = await this.prisma.user.findMany({
@@ -228,9 +236,17 @@ export class DepartmentsService {
   }
 
   async addMember(id: string, memberId: string) {
+    let membership;
+    let alreadyMember = false;
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      membership = await this.prisma.$transaction(async (tx) => {
         await this.lockDepartment(tx, id, true);
+        alreadyMember = Boolean(
+          await tx.departmentMembership.findUnique({
+            where: { departmentId_memberId: { departmentId: id, memberId } },
+            select: { memberId: true },
+          }),
+        );
         return tx.departmentMembership.upsert({
           where: { departmentId_memberId: { departmentId: id, memberId } },
           create: { departmentId: id, memberId },
@@ -240,6 +256,27 @@ export class DepartmentsService {
     } catch (error) {
       this.throwKnownError(error);
     }
+    if (!alreadyMember && this.notifications) {
+      const [department, member] = await Promise.all([
+        this.prisma.department.findUnique({
+          where: { id },
+          select: { name: true },
+        }),
+        this.prisma.member.findUnique({
+          where: { id: memberId },
+          select: { userId: true },
+        }),
+      ]);
+      if (department && member)
+        await this.notifications.membership({
+          recipientUserId: member.userId,
+          title: 'Added to a department',
+          body: `You were added to ${department.name}. Say hello on the department wall.`,
+          kind: 'DEPARTMENT',
+          id,
+        });
+    }
+    return membership;
   }
 
   async removeMember(id: string, memberId: string) {

@@ -147,39 +147,99 @@ export class FellowshipsService {
   }
 
   async requestMembership(fellowshipId: string, userId: string) {
-    return this.prisma.$transaction(
-      async (tx) => {
-        const fellowship = await tx.fellowship.findUnique({
-          where: { id: fellowshipId },
-          select: { leaderMemberId: true },
-        });
-        if (!fellowship) throw new NotFoundException('Fellowship not found');
-        const member = await tx.member.findUnique({
-          where: { userId },
-          select: { id: true },
-        });
-        if (!member)
-          throw new ForbiddenException('A member profile is required');
-        if (member.id === fellowship.leaderMemberId)
-          return { status: 'LEADER' as const };
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          const fellowship = await tx.fellowship.findUnique({
+            where: { id: fellowshipId },
+            select: { leaderMemberId: true },
+          });
+          if (!fellowship) throw new NotFoundException('Fellowship not found');
+          const member = await tx.member.findUnique({
+            where: { userId },
+            select: { id: true },
+          });
+          if (!member)
+            throw new ForbiddenException('A member profile is required');
+          if (member.id === fellowship.leaderMemberId)
+            return { status: 'LEADER' as const };
 
-        const key = { fellowshipId, memberId: member.id };
-        if (
-          await tx.fellowshipMembership.findUnique({
+          const key = { fellowshipId, memberId: member.id };
+          if (
+            await tx.fellowshipMembership.findUnique({
+              where: { fellowshipId_memberId: key },
+            })
+          ) {
+            return { status: 'MEMBER' as const };
+          }
+          await tx.fellowshipMembershipRequest.upsert({
             where: { fellowshipId_memberId: key },
-          })
-        ) {
-          return { status: 'MEMBER' as const };
-        }
-        await tx.fellowshipMembershipRequest.upsert({
-          where: { fellowshipId_memberId: key },
-          create: key,
-          update: {},
-        });
-        return { status: 'PENDING' as const };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+            create: key,
+            update: {},
+          });
+          return { status: 'PENDING' as const, requesterId: member.id };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      )
+      .then(async (result) => {
+        if (result.status !== 'PENDING' || !('requesterId' in result))
+          return result;
+        await this.notifyLeaderOfRequest(fellowshipId, result.requesterId);
+        return { status: result.status };
+      });
+  }
+
+  private async notifyLeaderOfRequest(
+    fellowshipId: string,
+    requesterId: string,
+  ) {
+    const [fellowship, requester] = await Promise.all([
+      this.prisma.fellowship.findUnique({
+        where: { id: fellowshipId },
+        select: { name: true, leader: { select: { userId: true } } },
+      }),
+      this.prisma.member.findUnique({
+        where: { id: requesterId },
+        select: { firstName: true, lastName: true },
+      }),
+    ]);
+    if (!fellowship || !requester) return;
+    await this.notifications.membership({
+      recipientUserId: fellowship.leader.userId,
+      title: 'New membership request',
+      body: `${requester.firstName} ${requester.lastName} asked to join ${fellowship.name}.`,
+      kind: 'FELLOWSHIP',
+      id: fellowshipId,
+    });
+  }
+
+  private async notifyRequester(
+    fellowshipId: string,
+    memberId: string,
+    approved: boolean,
+  ) {
+    const [fellowship, member] = await Promise.all([
+      this.prisma.fellowship.findUnique({
+        where: { id: fellowshipId },
+        select: { name: true },
+      }),
+      this.prisma.member.findUnique({
+        where: { id: memberId },
+        select: { userId: true },
+      }),
+    ]);
+    if (!fellowship || !member) return;
+    await this.notifications.membership({
+      recipientUserId: member.userId,
+      title: approved
+        ? 'Welcome to the fellowship'
+        : 'Membership request declined',
+      body: approved
+        ? `Your request to join ${fellowship.name} was approved.`
+        : `Your request to join ${fellowship.name} wasn’t approved this time.`,
+      kind: 'FELLOWSHIP',
+      id: fellowshipId,
+    });
   }
 
   async requests(fellowshipId: string, userId: string, asManager = false) {
@@ -208,26 +268,31 @@ export class FellowshipsService {
     asManager = false,
   ) {
     await this.requireLeader(fellowshipId, userId, asManager);
-    return this.prisma.$transaction(
-      async (tx) => {
-        const key = { fellowshipId, memberId };
-        const request = await tx.fellowshipMembershipRequest.findUnique({
-          where: { fellowshipId_memberId: key },
-        });
-        if (!request)
-          throw new NotFoundException('Membership request not found');
-        await tx.fellowshipMembership.upsert({
-          where: { fellowshipId_memberId: key },
-          create: key,
-          update: {},
-        });
-        await tx.fellowshipMembershipRequest.delete({
-          where: { fellowshipId_memberId: key },
-        });
-        return { status: 'MEMBER' as const };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+    return this.prisma
+      .$transaction(
+        async (tx) => {
+          const key = { fellowshipId, memberId };
+          const request = await tx.fellowshipMembershipRequest.findUnique({
+            where: { fellowshipId_memberId: key },
+          });
+          if (!request)
+            throw new NotFoundException('Membership request not found');
+          await tx.fellowshipMembership.upsert({
+            where: { fellowshipId_memberId: key },
+            create: key,
+            update: {},
+          });
+          await tx.fellowshipMembershipRequest.delete({
+            where: { fellowshipId_memberId: key },
+          });
+          return { status: 'MEMBER' as const };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      )
+      .then(async (result) => {
+        await this.notifyRequester(fellowshipId, memberId, true);
+        return result;
+      });
   }
 
   async reject(
@@ -242,6 +307,7 @@ export class FellowshipsService {
     });
     if (!result.count)
       throw new NotFoundException('Membership request not found');
+    await this.notifyRequester(fellowshipId, memberId, false);
   }
 
   async posts(

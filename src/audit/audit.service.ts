@@ -36,6 +36,7 @@ export type AuditAction =
   | 'fellowship_reply_create'
   | 'fellowship_post_delete'
   | 'manual_lesson_create'
+  | 'department_post_delete'
   | 'quiz_update'
   | 'manual_lesson_update'
   | 'manual_lesson_delete'
