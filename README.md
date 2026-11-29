@@ -162,6 +162,18 @@ The server listens on port 3000 unless `PORT` is set. Once it is running:
 
 Access and refresh tokens use separate bearer schemes in Swagger.
 
+`GET /audit` requires `audit:read` and lists authentication events and
+successful authenticated mutations for access profiles and role assignments,
+member profiles, groups, departments, fellowships and their memberships and
+posts, manual lessons, events, announcements, feed posts, testimonies, and
+email and livestream settings. Entries contain only the action, actor user ID,
+and timestamp; they do not contain resource IDs, request data, or credentials.
+They describe successful requests, including idempotent requests that may not
+change data. Public submissions, reactions, notifications, uploads, newsletter
+campaign operations, and background or direct database changes are not covered.
+Audit writes are best-effort and logged on failure, not transactional with the
+operation, so a successful operation can lack an audit entry.
+
 Member profile phone numbers can be updated via `PATCH /members/me` or
 `PATCH /members/admin/:id`. Submit a valid international number or a UK
 national number (maximum 40 characters); extensions are not supported. New

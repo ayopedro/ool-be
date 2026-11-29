@@ -12,6 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminGuard } from '../auth/admin.guard';
+import { Audit } from '../audit/audit-action.decorator';
 import type {
   AuthenticatedRequest,
   RequestWithUser,
@@ -144,6 +145,7 @@ export class FellowshipsController {
   }
 
   @Post()
+  @Audit('fellowship_create')
   @ApiEnvelope(201, fellowshipSchema)
   @ApiErrors(400, 401, 403)
   @ApiOperation({
@@ -171,6 +173,7 @@ export class FellowshipsController {
   }
 
   @Post(':id/membership-requests')
+  @Audit('fellowship_membership_request')
   @ApiEnvelope(201, fellowshipMembership)
   @ApiErrors(400, 403, 404)
   @ApiOperation({ summary: 'Request fellowship membership' })
@@ -182,6 +185,7 @@ export class FellowshipsController {
   }
 
   @Post(':id/membership-requests/:memberId/approve')
+  @Audit('fellowship_membership_approve')
   @ApiEnvelope(201, approvedFellowshipMembership)
   @ApiErrors(400, 403, 404)
   @ApiOperation({
@@ -197,6 +201,7 @@ export class FellowshipsController {
   }
 
   @Delete(':id/membership-requests/:memberId')
+  @Audit('fellowship_membership_reject')
   @ApiOperation({
     summary: 'Reject a fellowship membership request',
     description: 'Requires fellowship leadership.',
@@ -236,6 +241,7 @@ export class FellowshipsController {
   }
 
   @Post(':id/posts')
+  @Audit('fellowship_post_create')
   @ApiEnvelope(201, fellowshipPost)
   @ApiErrors(400, 403, 404)
   @ApiOperation({
@@ -268,6 +274,7 @@ export class FellowshipsController {
   }
 
   @Post(':id/posts/:postId/replies')
+  @Audit('fellowship_reply_create')
   @ApiEnvelope(201, fellowshipPost)
   @ApiErrors(400, 403, 404)
   @ApiOperation({

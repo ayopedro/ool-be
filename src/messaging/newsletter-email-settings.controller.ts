@@ -8,6 +8,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import { AdminGuard } from '../auth/admin.guard';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { object } from '../common/swagger-models';
@@ -55,6 +56,7 @@ export class NewsletterEmailSettingsController {
   }
 
   @Put()
+  @Audit('newsletter_email_settings_update')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Save newsletter email settings' })
   @ApiEnvelope(200, settingsSchema)

@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { RequestWithUser } from '../auth/authenticated-request';
+import { Audit } from '../audit/audit-action.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { object, page } from '../common/swagger-models';
 import { FeedReactionType } from '../generated/prisma/enums';
@@ -87,6 +88,7 @@ export class FeedController {
   }
 
   @Post('posts')
+  @Audit('feed_post_create')
   @ApiEnvelope(201, feedItem)
   @ApiErrors(400, 401, 403)
   @ApiOperation({
@@ -101,6 +103,7 @@ export class FeedController {
   }
 
   @Delete('posts/:sourceId')
+  @Audit('feed_post_delete')
   @ApiEnvelope(200, nullData)
   @ApiErrors(400, 401, 404)
   @ApiOperation({

@@ -11,6 +11,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
@@ -62,6 +63,7 @@ export class GroupsController {
   }
 
   @Post()
+  @Audit('group_create')
   @ApiEnvelope(201, group)
   @ApiErrors(400)
   @ApiOperation({ summary: 'Create a group' })
@@ -71,6 +73,7 @@ export class GroupsController {
   }
 
   @Patch(':id')
+  @Audit('group_update')
   @ApiEnvelope(200, group)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Update a group' })
@@ -80,6 +83,7 @@ export class GroupsController {
   }
 
   @Delete(':id')
+  @Audit('group_archive')
   @ApiOperation({ summary: 'Archive a group' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
@@ -100,6 +104,7 @@ export class GroupsController {
   }
 
   @Post(':id/join')
+  @Audit('group_join')
   @ApiOperation({ summary: 'Join or request to join a group' })
   @ApiEnvelope(201, {
     type: 'object',
@@ -112,6 +117,7 @@ export class GroupsController {
   }
 
   @Delete(':id/join')
+  @Audit('group_leave')
   @ApiOperation({ summary: 'Leave a group or cancel a join request' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(403, 404)
@@ -120,6 +126,7 @@ export class GroupsController {
   }
 
   @Put(':id/members/:memberId')
+  @Audit('group_member_add')
   @ApiOperation({ summary: 'Add a group member' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404, 409)
@@ -129,6 +136,7 @@ export class GroupsController {
   }
 
   @Delete(':id/members/:memberId')
+  @Audit('group_member_remove')
   @ApiOperation({ summary: 'Remove a group member' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
@@ -147,6 +155,7 @@ export class GroupsController {
   }
 
   @Post(':id/requests/:memberId/approve')
+  @Audit('group_request_approve')
   @ApiOperation({ summary: 'Approve a group join request' })
   @ApiEnvelope(201, nullData)
   @ApiErrors(404, 409)
@@ -156,6 +165,7 @@ export class GroupsController {
   }
 
   @Delete(':id/requests/:memberId')
+  @Audit('group_request_reject')
   @ApiOperation({ summary: 'Reject a group join request' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)

@@ -13,6 +13,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
@@ -50,6 +51,7 @@ export abstract class ManualController {
   }
 
   @Post('lessons')
+  @Audit('manual_lesson_create')
   @ApiEnvelope(201, manualLesson)
   @ApiErrors(400)
   @ApiOperation({
@@ -63,6 +65,7 @@ export abstract class ManualController {
   }
 
   @Patch('lessons/:id')
+  @Audit('manual_lesson_update')
   @ApiEnvelope(200, manualLesson)
   @ApiErrors(400, 404)
   @ApiOperation({
@@ -80,6 +83,7 @@ export abstract class ManualController {
   }
 
   @Delete('lessons/:id')
+  @Audit('manual_lesson_delete')
   @ApiOperation({
     summary: 'Delete a manual lesson',
     description: 'Requires the admin role.',

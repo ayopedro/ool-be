@@ -9,6 +9,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
@@ -59,6 +60,7 @@ export class MemberController {
   }
 
   @Patch('me')
+  @Audit('member_profile_update')
   @ApiEnvelope(200, ownMember)
   @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Update the current member profile' })
@@ -95,6 +97,7 @@ export class MemberController {
   }
 
   @Patch('admin/:id')
+  @Audit('member_admin_update')
   @ApiEnvelope(200, adminMember)
   @ApiErrors(400, 404)
   @ApiOperation({
@@ -112,6 +115,7 @@ export class MemberController {
   }
 
   @Patch('admin/:id/suspension')
+  @Audit('member_suspension_update')
   @ApiEnvelope(200, adminMember)
   @ApiErrors(400, 404)
   @ApiOperation({
