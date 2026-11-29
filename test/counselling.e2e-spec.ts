@@ -105,16 +105,13 @@ describe('counselling requests (e2e)', () => {
         message: 'Please contact me',
       },
     });
-    await request(app.getHttpServer())
-      .post('/counselling/requests')
-      .send({ email: 'person@example.test' })
-      .expect(202);
-    expect(create).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it('rejects invalid or extra fields', async () => {
     for (const body of [
       { email: 'bad' },
+      { email: 'person@example.test' },
       { email: 'person@example.test', message: '   ' },
       { email: 'person@example.test', name: null },
       { email: 'person@example.test', message: 'x'.repeat(2001) },
