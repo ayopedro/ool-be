@@ -29,6 +29,8 @@ const member = {
 };
 
 describe('access management', () => {
+  const findUsers = vi.fn();
+  const countUsers = vi.fn();
   const tx = {
     user: { findUnique: vi.fn(), count: vi.fn(), update: vi.fn() },
     scope: { findMany: vi.fn() },
@@ -43,6 +45,7 @@ describe('access management', () => {
   const transaction = vi.fn();
   const service = new AccessService({
     $transaction: transaction,
+    user: { findMany: findUsers, count: countUsers },
   } as unknown as PrismaService);
   const dto = { name: 'Events', scopeIds: ['scope'] };
 
@@ -66,6 +69,75 @@ describe('access management', () => {
       role: { name: 'admin' },
       permissionProfile: { id: 'profile', name: 'Events' },
     });
+  });
+
+  it('searches account identity with literal terms and paginates minimal results', async () => {
+    findUsers.mockResolvedValue([
+      {
+        id: 'target',
+        email: 'target@example.test',
+        member: { firstName: 'Alice', lastName: 'Smith' },
+      },
+      { id: 'unprofiled', email: 'other@example.test', member: null },
+    ]);
+    countUsers.mockResolvedValue(5);
+    await expect(
+      service.users({ search: 'Smith A_%', page: 2, pageSize: 2 }),
+    ).resolves.toEqual({
+      data: [
+        {
+          id: 'target',
+          email: 'target@example.test',
+          firstName: 'Alice',
+          lastName: 'Smith',
+        },
+        {
+          id: 'unprofiled',
+          email: 'other@example.test',
+          firstName: null,
+          lastName: null,
+        },
+      ],
+      total: 5,
+      page: 2,
+      pageSize: 2,
+      totalPages: 3,
+    });
+    const where = {
+      OR: [
+        { email: { contains: 'Smith A\\_\\%', mode: 'insensitive' } },
+        {
+          member: {
+            AND: [
+              {
+                OR: [
+                  { firstName: { contains: 'Smith', mode: 'insensitive' } },
+                  { lastName: { contains: 'Smith', mode: 'insensitive' } },
+                ],
+              },
+              {
+                OR: [
+                  { firstName: { contains: 'A\\_\\%', mode: 'insensitive' } },
+                  { lastName: { contains: 'A\\_\\%', mode: 'insensitive' } },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    expect(findUsers).toHaveBeenCalledWith({
+      where,
+      select: {
+        id: true,
+        email: true,
+        member: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: [{ email: 'asc' }, { id: 'asc' }],
+      skip: 2,
+      take: 2,
+    });
+    expect(countUsers).toHaveBeenCalledWith({ where });
   });
 
   it('only creates profiles with scopes the manager holds', async () => {

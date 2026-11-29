@@ -16,6 +16,7 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
   let targetId: string;
   let profileId: string;
   let scopeId: string;
+  const lookupIds: string[] = [];
 
   beforeAll(async () => {
     vi.stubEnv('DATABASE_URL', databaseUrl);
@@ -78,7 +79,9 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
   afterAll(async () => {
     if (!prisma) return;
     await prisma.user.deleteMany({
-      where: { id: { in: [managerId, targetId].filter(Boolean) } },
+      where: {
+        id: { in: [managerId, targetId, ...lookupIds].filter(Boolean) },
+      },
     });
     await prisma.permissionProfile.deleteMany({
       where: { name: { endsWith: suffix } },
@@ -86,6 +89,68 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
     if (scopeId) await prisma.scope.deleteMany({ where: { id: scopeId } });
     await prisma.$disconnect();
     vi.unstubAllEnvs();
+  });
+
+  it('searches and paginates account identities without exposing other fields', async () => {
+    const role = await prisma.role.findUniqueOrThrow({
+      where: { name: 'member' },
+    });
+    const marker = suffix.replace(/-/g, '');
+    const named = await prisma.user.create({
+      data: {
+        email: `a-${marker}@example.test`,
+        roleId: role.id,
+        isActive: false,
+        member: { create: { firstName: `Alice${marker}`, lastName: 'Smith' } },
+      },
+    });
+    lookupIds.push(named.id);
+    const noProfile = await prisma.user.create({
+      data: { email: `b-${marker}@example.test`, roleId: role.id },
+    });
+    lookupIds.push(noProfile.id);
+    const page = await service.users({ search: marker, page: 1, pageSize: 1 });
+    expect(page).toEqual({
+      data: [
+        {
+          id: named.id,
+          email: named.email,
+          firstName: `Alice${marker}`,
+          lastName: 'Smith',
+        },
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 1,
+      totalPages: 2,
+    });
+    expect(
+      (await service.users({ search: marker, page: 2, pageSize: 1 })).data,
+    ).toEqual([
+      {
+        id: noProfile.id,
+        email: noProfile.email,
+        firstName: null,
+        lastName: null,
+      },
+    ]);
+    expect(
+      (
+        await service.users({
+          search: `sMiTh ALICE${marker}`,
+          page: 1,
+          pageSize: 20,
+        })
+      ).data,
+    ).toEqual(page.data);
+    expect(
+      (await service.users({ search: `%${marker}`, page: 1, pageSize: 20 }))
+        .total,
+    ).toBe(0);
+    expect(
+      (await service.users({ search: `_${marker}`, page: 1, pageSize: 20 }))
+        .total,
+    ).toBe(0);
   });
 
   it('creates a profile, applies its scopes to an admin, and clears it on demotion', async () => {

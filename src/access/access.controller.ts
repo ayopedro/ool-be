@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -16,13 +17,19 @@ import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
   array,
+  accountLookup,
   idResult,
+  memberPage,
   profile,
   scope,
   userAccess,
 } from '../common/swagger-models';
 import type { RequestWithUser } from '../auth/authenticated-request';
-import { AssignRoleDto, PermissionProfileDto } from './access.dto';
+import {
+  AccountLookupQueryDto,
+  AssignRoleDto,
+  PermissionProfileDto,
+} from './access.dto';
 import { AccessService } from './access.service';
 
 @ApiTags('Access')
@@ -57,6 +64,22 @@ export class AccessController {
   scopes(@Req() request: RequestWithUser) {
     this.admin(request);
     return this.access.scopes();
+  }
+
+  @Get('users')
+  @ApiEnvelope(200, memberPage(accountLookup))
+  @ApiErrors(400, 403)
+  @ApiOperation({
+    summary: 'Find user accounts for access management',
+    description: 'Requires the admin role and access:manage scope.',
+  })
+  @Scopes('access:manage')
+  users(
+    @Req() request: RequestWithUser,
+    @Query() query: AccountLookupQueryDto,
+  ) {
+    this.admin(request);
+    return this.access.users(query);
   }
 
   @Get('users/:id')

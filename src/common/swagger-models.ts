@@ -75,6 +75,12 @@ export const userAccess = object({
   isSuperAdmin: { type: 'boolean' },
   permissionProfile: { ...scope, nullable: true },
 });
+export const accountLookup = object({
+  id,
+  email: text,
+  firstName: nullableText,
+  lastName: nullableText,
+});
 export const idResult = object({ id });
 
 export const group = object({
