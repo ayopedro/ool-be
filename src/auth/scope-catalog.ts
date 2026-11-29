@@ -127,6 +127,12 @@ export const SCOPE_CATALOG = {
     label: 'Publish bulletins',
     description: 'Create bulletins and upload their PDFs.',
   },
+  'homepage:manage': {
+    category: 'Events & announcements',
+    label: 'Manage the homepage',
+    description:
+      'Change the photo at the top of the homepage and upload new ones.',
+  },
   'livestream:manage': {
     category: 'Events & announcements',
     label: 'Manage livestream',

@@ -19,6 +19,15 @@ model Bulletin {
   @@map("bulletins")
 }
 
+model HomepageSettings {
+  id           String   @id
+  heroImageUrl String?
+  heroImageAlt String?
+  updatedAt    DateTime @updatedAt
+
+  @@map("homepage_settings")
+}
+
 model LivestreamSettings {
   id      String  @id
   url     String

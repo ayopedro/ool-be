@@ -52,6 +52,7 @@ export type AuditAction =
   | 'auth_email_settings_update'
   | 'newsletter_email_settings_update'
   | 'livestream_settings_update'
+  | 'homepage_settings_update'
   | 'bulletin_create'
   | 'bulletin_replace';
 
