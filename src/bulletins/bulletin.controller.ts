@@ -24,7 +24,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
-import { IsString } from 'class-validator';
+import { IsString, ValidateIf } from 'class-validator';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminGuard } from '../auth/admin.guard';
 import { IsPublic } from '../common/decorators/is-public.decorator';
@@ -35,14 +35,19 @@ import { BulletinService, MAX_BULLETIN_BYTES } from './bulletin.service';
 class CreateBulletinDto {
   @IsString()
   sundayDate!: string;
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  title?: string;
 }
 
 const bulletinSchema = {
   type: 'object' as const,
-  required: ['id', 'sundayDate', 'createdAt'],
+  required: ['id', 'sundayDate', 'title', 'createdAt'],
   properties: {
     id: { type: 'string' as const, format: 'uuid' },
     sundayDate: { type: 'string' as const, format: 'date' },
+    title: { type: 'string' as const, nullable: true },
     createdAt: { type: 'string' as const, format: 'date-time' },
   },
 };
@@ -109,6 +114,10 @@ export class BulletinController {
       required: ['sundayDate', 'file'],
       properties: {
         sundayDate: { type: 'string', format: 'date' },
+        title: {
+          type: 'string',
+          description: 'Optional; trimmed, nonblank, at most 200 characters',
+        },
         file: { type: 'string', format: 'binary' },
       },
     },
@@ -119,7 +128,7 @@ export class BulletinController {
     @Body() body: CreateBulletinDto,
     @UploadedFile() file: { buffer: Buffer } | undefined,
   ) {
-    return this.bulletins.create(body.sundayDate, file);
+    return this.bulletins.create(body.sundayDate, file, body.title);
   }
 
   @Put(':id/pdf')

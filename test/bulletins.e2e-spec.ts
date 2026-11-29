@@ -14,7 +14,13 @@ import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 const userId = '8d1ba26f-d08f-4f4f-9f8c-f2f58ce914a1';
 const id = '0363dc9c-b934-4431-8c82-a9bc2e74557c';
 const bearer = `Bearer ${sign({ sub: userId, type: 'access', ver: 0 }, 'test-access-secret', { expiresIn: '5m' })}`;
-type Row = { id: string; sundayDate: Date; objectKey: string; createdAt: Date };
+type Row = {
+  id: string;
+  sundayDate: Date;
+  title: string | null;
+  objectKey: string;
+  createdAt: Date;
+};
 
 describe('bulletins', () => {
   let app: INestApplication;
@@ -39,7 +45,11 @@ describe('bulletins', () => {
     },
   );
   const create = vi.fn(
-    async ({ data }: { data: { sundayDate: Date; objectKey: string } }) => {
+    async ({
+      data,
+    }: {
+      data: { sundayDate: Date; title: string | null; objectKey: string };
+    }) => {
       row = { ...data, id, createdAt: new Date('2026-11-29T00:00:00Z') };
       return row;
     },
@@ -120,11 +130,13 @@ describe('bulletins', () => {
       .post('/bulletins')
       .set('Authorization', bearer)
       .field('sundayDate', '2026-11-29')
+      .field('title', '  First Sunday  ')
       .attach('file', pdf, 'bulletin.pdf')
       .expect(201);
     expect(created.body.data).toEqual({
       id,
       sundayDate: '2026-11-29',
+      title: 'First Sunday',
       createdAt: '2026-11-29T00:00:00.000Z',
     });
     const listed = await request(app.getHttpServer())
@@ -132,7 +144,7 @@ describe('bulletins', () => {
       .expect(200);
     expect(listed.body.data).toEqual([created.body.data]);
     expect(findMany).toHaveBeenCalledWith({
-      select: { id: true, sundayDate: true, createdAt: true },
+      select: { id: true, sundayDate: true, title: true, createdAt: true },
       orderBy: { sundayDate: 'desc' },
     });
     const response = await request(app.getHttpServer())
@@ -153,11 +165,12 @@ describe('bulletins', () => {
     doc.addPage();
     doc.addPage();
     const replacement = Buffer.from(await doc.save());
-    await request(app.getHttpServer())
+    const replaced = await request(app.getHttpServer())
       .put(`/bulletins/${id}/pdf`)
       .set('Authorization', bearer)
       .attach('file', replacement, 'updated.pdf')
       .expect(200);
+    expect(replaced.body.data).toEqual(created.body.data);
     expect(row!.objectKey).not.toBe(oldKey);
     expect(objects.get(oldKey)).toEqual(pdf);
     expect(
@@ -167,6 +180,69 @@ describe('bulletins', () => {
           .expect(200)
       ).body,
     ).toEqual(replacement);
+  });
+
+  it('accepts omitted titles for existing clients and preserves them on replacement', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/bulletins')
+      .set('Authorization', bearer)
+      .field('sundayDate', '2026-11-29')
+      .attach('file', pdf, 'b.pdf')
+      .expect(201);
+    expect(created.body.data.title).toBeNull();
+    expect(
+      (await request(app.getHttpServer()).get('/bulletins')).body.data[0].title,
+    ).toBeNull();
+    const replaced = await request(app.getHttpServer())
+      .put(`/bulletins/${id}/pdf`)
+      .set('Authorization', bearer)
+      .attach('file', pdf, 'b.pdf')
+      .expect(200);
+    expect(replaced.body.data.title).toBeNull();
+  });
+
+  it('returns a legacy bulletin without a title', async () => {
+    row = {
+      id,
+      sundayDate: new Date('2026-11-29T00:00:00Z'),
+      title: null,
+      objectKey: 'bulletins/legacy.pdf',
+      createdAt: new Date('2026-11-29T00:00:00Z'),
+    };
+    const listed = await request(app.getHttpServer())
+      .get('/bulletins')
+      .expect(200);
+    expect(listed.body.data[0].title).toBeNull();
+  });
+
+  it('validates titles before uploading the PDF', async () => {
+    for (const title of ['', '   ', 'x'.repeat(201)]) {
+      await request(app.getHttpServer())
+        .post('/bulletins')
+        .set('Authorization', bearer)
+        .field('sundayDate', '2026-11-29')
+        .field('title', title)
+        .attach('file', pdf, 'b.pdf')
+        .expect(400);
+    }
+    expect(put).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .post('/bulletins')
+      .set('Authorization', bearer)
+      .field('sundayDate', '2026-11-29')
+      .field('title', 'First')
+      .field('title', 'Second')
+      .attach('file', pdf, 'b.pdf')
+      .expect(400);
+    expect(put).not.toHaveBeenCalled();
+    const created = await request(app.getHttpServer())
+      .post('/bulletins')
+      .set('Authorization', bearer)
+      .field('sundayDate', '2026-11-29')
+      .field('title', 'x'.repeat(200))
+      .attach('file', pdf, 'b.pdf')
+      .expect(201);
+    expect(created.body.data.title).toBe('x'.repeat(200));
   });
 
   it('enforces admin and scope before accepting uploads', async () => {
