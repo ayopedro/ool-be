@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import {
+  EMAIL_LOGO_CID,
+  inlineImagesFor,
   authenticationEmailHtml,
   newsletterCampaignEmailHtml,
   newsletterConfirmationEmailHtml,
 } from './email-templates';
 
 describe('email templates', () => {
+  it('shows the RCCG logo in every email as an inline image', () => {
+    for (const html of [
+      authenticationEmailHtml(false, '123456'),
+      newsletterConfirmationEmailHtml('https://example.test'),
+      newsletterCampaignEmailHtml('<p>Hi</p>', 'https://example.test'),
+    ]) {
+      expect(html).toContain(`src='cid:${EMAIL_LOGO_CID}'`);
+      expect(html).toContain("alt='RCCG logo'");
+      const [logo] = inlineImagesFor(html);
+      expect(logo).toMatchObject({
+        cid: EMAIL_LOGO_CID,
+        contentType: 'image/png',
+      });
+      // PNG signature
+      expect(logo.content.subarray(1, 4).toString()).toBe('PNG');
+    }
+    expect(inlineImagesFor('<p>No logo</p>')).toEqual([]);
+    expect(inlineImagesFor(undefined)).toEqual([]);
+  });
+
   it('renders authentication codes in a responsive OOL email and escapes dynamic content', () => {
     const html = authenticationEmailHtml(true, '<123&>');
 
