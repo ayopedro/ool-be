@@ -55,6 +55,78 @@ model NewsletterEmailSettings {
   @@map("newsletter_email_settings")
 }
 
+enum HelpOfferType {
+  ITEM
+  SERVICE
+  ROOM
+}
+
+enum HelpOfferStatus {
+  PENDING
+  APPROVED
+  CHANGES_REQUESTED
+  DECLINED
+  CLOSED
+}
+
+enum HelpRequestStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+model HelpOffer {
+  id               String          @id @default(uuid())
+  ownerUserId      String
+  type             HelpOfferType
+  title            String
+  category         String
+  description      String
+  location         String?
+  roomPrice        String?
+  roomAvailability String?
+  photos           String[]
+  status           HelpOfferStatus @default(PENDING)
+  reviewNote       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  owner            User            @relation("HelpOfferOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  interests        HelpInterest[]
+
+  @@index([status, createdAt, id])
+  @@index([ownerUserId])
+  @@map("help_offers")
+}
+
+model HelpInterest {
+  offerId   String
+  userId    String
+  message   String?
+  createdAt DateTime  @default(now())
+  offer     HelpOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  user      User      @relation("HelpInterestUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, userId])
+  @@index([userId])
+  @@map("help_interests")
+}
+
+model HelpRequest {
+  id        String            @id @default(uuid())
+  userId    String
+  title     String
+  details   String
+  status    HelpRequestStatus @default(OPEN)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  user      User              @relation("HelpRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, createdAt, id])
+  @@index([userId])
+  @@map("help_requests")
+}
+
 model PrayerRequest {
   id          String          @id @default(uuid())
   name        String?
@@ -233,6 +305,9 @@ model User {
   notificationFellowshipMutes NotificationFellowshipMute[]
   ledDepartments              Department[]                 @relation("DepartmentLeaderUser")
   prayerSupports              PrayerSupport[]
+  helpOffers                  HelpOffer[]                  @relation("HelpOfferOwner")
+  helpInterests               HelpInterest[]               @relation("HelpInterestUser")
+  helpRequests                HelpRequest[]                @relation("HelpRequestUser")
 
   @@index([permissionProfileId])
   @@map("users")

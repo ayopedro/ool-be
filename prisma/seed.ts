@@ -55,6 +55,7 @@ async function seed() {
     'counselling:read',
     'feedback:read',
     'testimonies:moderate',
+    'helpbank:moderate',
   ]) {
     await prisma.scope.upsert({
       where: { name },
