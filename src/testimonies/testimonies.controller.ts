@@ -10,6 +10,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
@@ -44,6 +45,7 @@ export class TestimoniesController {
   }
 
   @Post()
+  @Audit('testimony_submit')
   @ApiOperation({ summary: 'Submit a testimony for review' })
   @ApiEnvelope(201, submittedTestimony)
   @ApiErrors(400, 404)
@@ -64,6 +66,7 @@ export class TestimoniesController {
   }
 
   @Post(':id/approve')
+  @Audit('testimony_approve')
   @Scopes('testimonies:moderate')
   @ApiOperation({
     summary: 'Approve a pending testimony',
@@ -80,6 +83,7 @@ export class TestimoniesController {
   }
 
   @Post(':id/reject')
+  @Audit('testimony_reject')
   @Scopes('testimonies:moderate')
   @ApiOperation({
     summary: 'Reject a pending testimony',

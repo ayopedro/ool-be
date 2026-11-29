@@ -13,6 +13,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import {
@@ -99,6 +100,7 @@ export class AccessController {
   }
 
   @Post('profiles')
+  @Audit('access_profile_create')
   @ApiEnvelope(201, profile)
   @ApiErrors(400, 409)
   @ApiOperation({
@@ -111,6 +113,7 @@ export class AccessController {
   }
 
   @Patch('profiles/:id')
+  @Audit('access_profile_update')
   @ApiEnvelope(200, profile)
   @ApiErrors(400, 404, 409)
   @ApiOperation({
@@ -127,6 +130,7 @@ export class AccessController {
   }
 
   @Delete('profiles/:id')
+  @Audit('access_profile_delete')
   @ApiEnvelope(200, idResult)
   @ApiErrors(400, 404, 409)
   @ApiOperation({
@@ -142,6 +146,7 @@ export class AccessController {
   }
 
   @Patch('users/:id/role')
+  @Audit('access_role_assign')
   @ApiEnvelope(200, userAccess)
   @ApiErrors(400, 404, 409)
   @ApiOperation({

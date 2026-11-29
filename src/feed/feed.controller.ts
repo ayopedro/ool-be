@@ -19,6 +19,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { RequestWithUser } from '../auth/authenticated-request';
+import { Audit } from '../audit/audit-action.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { object, page } from '../common/swagger-models';
 import { FeedReactionType } from '../generated/prisma/enums';
@@ -33,7 +34,13 @@ const feedItem = object(
       type: 'string',
       enum: ['ANNOUNCEMENT', 'FELLOWSHIP_POST', 'RECOGNITION', 'MEMBER_POST'],
     },
-    createdAt: { type: 'string', format: 'date-time' },
+    createdAt: {
+      type: 'string',
+      format: 'date-time',
+      nullable: true,
+      description:
+        'Publication time for announcements, or creation time for other items. Null for historical announcements with unknown publication time.',
+    },
     text: { type: 'string' },
     author: {
       oneOf: [
@@ -80,13 +87,14 @@ export class FeedController {
   @ApiOperation({
     summary: 'List my personalized feed',
     description:
-      'Requires a signed-in member. Includes published announcements, public recognitions, member posts, and posts from approved fellowships the member belongs to.',
+      'Requires a signed-in member. Includes published announcements, public recognitions, member posts, and posts from approved fellowships the member belongs to. Announcements with unknown publication times appear last.',
   })
   list(@Req() request: RequestWithUser, @Query() query: FeedQueryDto) {
     return this.feed.list(request.user.id, query);
   }
 
   @Post('posts')
+  @Audit('feed_post_create')
   @ApiEnvelope(201, feedItem)
   @ApiErrors(400, 401, 403)
   @ApiOperation({
@@ -101,6 +109,7 @@ export class FeedController {
   }
 
   @Delete('posts/:sourceId')
+  @Audit('feed_post_delete')
   @ApiEnvelope(200, nullData)
   @ApiErrors(400, 401, 404)
   @ApiOperation({

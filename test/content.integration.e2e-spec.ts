@@ -254,6 +254,7 @@ describe.skipIf(!databaseUrl)(
       expect(standalone.body.data).toMatchObject({
         status: 'DRAFT',
         eventId: null,
+        publishedAt: null,
       });
 
       const created = await request(server)
@@ -306,6 +307,7 @@ describe.skipIf(!databaseUrl)(
         eventId,
         status: 'DRAFT',
         imageUrl: null,
+        publishedAt: null,
       });
       expect(
         (await request(server).get('/events').expect(200)).body.data,
@@ -352,10 +354,15 @@ describe.skipIf(!databaseUrl)(
         .set('Authorization', bearer(adminId))
         .send({ title: null })
         .expect(400);
-      await request(server)
+      const beforePublish = Date.now();
+      const published = await request(server)
         .post(`/announcements/${announcementId}/publish`)
         .set('Authorization', bearer(adminId))
         .expect(201);
+      const publishedAt = Date.parse(published.body.data.publishedAt);
+      expect(publishedAt).toBeGreaterThanOrEqual(beforePublish);
+      expect(publishedAt).toBeLessThanOrEqual(Date.now());
+      expect(published.body.data.createdAt).toBe(draft.createdAt);
       expect(
         (await request(server).get('/announcements').expect(200)).body.data,
       ).toEqual(
@@ -365,6 +372,7 @@ describe.skipIf(!databaseUrl)(
             body: 'Reviewed',
             imageUrl: null,
             status: 'PUBLISHED',
+            publishedAt: published.body.data.publishedAt,
           }),
         ]),
       );
@@ -373,6 +381,60 @@ describe.skipIf(!databaseUrl)(
         .set('Authorization', bearer(adminId))
         .send({ body: 'Changed' })
         .expect(409);
+
+      await request(server)
+        .delete(`/announcements/${standaloneId}`)
+        .expect(401);
+      await request(server)
+        .delete(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(memberId))
+        .expect(403);
+      await request(server)
+        .delete(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(eventOnlyId))
+        .expect(403);
+      await request(server)
+        .delete('/announcements/not-a-uuid')
+        .set('Authorization', bearer(adminId))
+        .expect(400);
+      const deletedDraft = await request(server)
+        .delete(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(adminId))
+        .expect(200);
+      expect(deletedDraft.body.data).toBeNull();
+      await request(server)
+        .delete(`/announcements/${standaloneId}`)
+        .set('Authorization', bearer(adminId))
+        .expect(404);
+      await prisma.notification.create({
+        data: {
+          userId: adminId,
+          type: 'ANNOUNCEMENT',
+          title: 'News',
+          body: 'News',
+          targetKind: 'ANNOUNCEMENT',
+          targetId: announcementId,
+        },
+      });
+      await request(server)
+        .delete(`/announcements/${announcementId}`)
+        .set('Authorization', bearer(adminId))
+        .expect(200);
+      expect(
+        await prisma.notification.count({
+          where: { targetId: announcementId },
+        }),
+      ).toBe(0);
+      expect(
+        await prisma.event.findUnique({ where: { id: eventId } }),
+      ).not.toBeNull();
+      expect(
+        (await request(server).get('/announcements').expect(200)).body.data,
+      ).not.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: announcementId }),
+        ]),
+      );
     });
 
     it('validates uploaded content and refuses uploads without storage', async () => {

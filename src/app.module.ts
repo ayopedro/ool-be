@@ -42,6 +42,7 @@ import { MemberController } from './members/member.controller';
 import { MemberService } from './members/member.service';
 import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
+import { AuditInterceptor } from './audit/audit.interceptor';
 import { AccessController } from './access/access.controller';
 import { AccessService } from './access/access.service';
 import { GroupsModule } from './groups/groups.module';
@@ -188,6 +189,12 @@ import { LivestreamSettingsService } from './livestream/livestream-settings.serv
       provide: APP_INTERCEPTOR,
       useFactory: (logger: Logger) => new RequestInterceptor(logger),
       inject: [Logger],
+    },
+    {
+      provide: APP_INTERCEPTOR,
+      useFactory: (reflector: Reflector, audit: AuditService, logger: Logger) =>
+        new AuditInterceptor(reflector, audit, logger),
+      inject: [Reflector, AuditService, Logger],
     },
     {
       provide: APP_INTERCEPTOR,

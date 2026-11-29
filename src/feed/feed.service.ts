@@ -24,7 +24,7 @@ const reactionSource = {
   RECOGNITION: 'recognitionId',
 } as const;
 type FeedCursor = {
-  createdAt: string;
+  createdAt: string | null;
   type: FeedType;
   sourceId: string;
 };
@@ -38,7 +38,7 @@ type FeedItem = {
   id: string;
   sourceId: string;
   type: FeedType;
-  createdAt: Date;
+  createdAt: Date | null;
   text: string;
   author: FeedAuthor | null;
   isOwner: boolean;
@@ -79,10 +79,13 @@ export class FeedService {
         this.prisma.announcement.findMany({
           where: {
             status: 'PUBLISHED',
-            ...(cursor ? this.cursorWhere(cursor, FeedType.ANNOUNCEMENT) : {}),
+            ...(cursor ? this.announcementCursorWhere(cursor) : {}),
           },
-          select: { id: true, title: true, body: true, createdAt: true },
-          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, title: true, body: true, publishedAt: true },
+          orderBy: [
+            { publishedAt: { sort: 'desc', nulls: 'last' } },
+            { id: 'desc' },
+          ],
           take: limit + 1,
         }),
         this.prisma.recognition.findMany({
@@ -151,7 +154,7 @@ export class FeedService {
         id: `ANNOUNCEMENT:${item.id}`,
         sourceId: item.id,
         type: FeedType.ANNOUNCEMENT,
-        createdAt: item.createdAt,
+        createdAt: item.publishedAt,
         text: item.body,
         title: item.title,
         author: null,
@@ -200,7 +203,10 @@ export class FeedService {
     ];
 
     items.sort((left, right) => {
-      const byDate = right.createdAt.getTime() - left.createdAt.getTime();
+      if (left.createdAt === null && right.createdAt !== null) return 1;
+      if (left.createdAt !== null && right.createdAt === null) return -1;
+      const byDate =
+        (right.createdAt?.getTime() ?? 0) - (left.createdAt?.getTime() ?? 0);
       if (byDate) return byDate;
       return right.id < left.id ? -1 : right.id > left.id ? 1 : 0;
     });
@@ -260,7 +266,7 @@ export class FeedService {
       nextCursor:
         hasMore && last
           ? this.encodeCursor({
-              createdAt: last.createdAt.toISOString(),
+              createdAt: last.createdAt?.toISOString() ?? null,
               type: last.type,
               sourceId: last.sourceId,
             })
@@ -425,6 +431,7 @@ export class FeedService {
   }
 
   private cursorWhere(cursor: FeedCursor, type: FeedType): FeedCursorWhere {
+    if (cursor.createdAt === null) return { OR: [] };
     const equalDate =
       type < cursor.type
         ? [{ createdAt: new Date(cursor.createdAt) }]
@@ -441,6 +448,22 @@ export class FeedService {
     };
   }
 
+  private announcementCursorWhere(cursor: FeedCursor) {
+    if (cursor.createdAt === null) {
+      return { publishedAt: null, id: { lt: cursor.sourceId } };
+    }
+    const date = new Date(cursor.createdAt);
+    const equalDate =
+      FeedType.ANNOUNCEMENT < cursor.type
+        ? [{ publishedAt: date }]
+        : cursor.type === FeedType.ANNOUNCEMENT
+          ? [{ publishedAt: date, id: { lt: cursor.sourceId } }]
+          : [];
+    return {
+      OR: [{ publishedAt: { lt: date } }, ...equalDate, { publishedAt: null }],
+    };
+  }
+
   private encodeCursor(cursor: FeedCursor) {
     return Buffer.from(JSON.stringify(cursor)).toString('base64url');
   }
@@ -453,10 +476,12 @@ export class FeedService {
       if (!value || typeof value !== 'object') throw new Error();
       const cursor = value as Record<string, unknown>;
       if (
-        typeof cursor.createdAt !== 'string' ||
-        Number.isNaN(new Date(cursor.createdAt).getTime()) ||
+        (cursor.createdAt !== null &&
+          (typeof cursor.createdAt !== 'string' ||
+            Number.isNaN(new Date(cursor.createdAt).getTime()))) ||
         typeof cursor.type !== 'string' ||
         !feedTypes.includes(cursor.type as FeedType) ||
+        (cursor.createdAt === null && cursor.type !== FeedType.ANNOUNCEMENT) ||
         typeof cursor.sourceId !== 'string' ||
         !isUUID(cursor.sourceId)
       ) {

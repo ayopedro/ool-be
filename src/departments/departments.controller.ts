@@ -13,6 +13,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
@@ -100,6 +101,7 @@ export class DepartmentsController {
   }
 
   @Post()
+  @Audit('department_create')
   @ApiEnvelope(201, department)
   @ApiErrors(400, 409)
   @ApiOperation({ summary: 'Create a department' })
@@ -109,6 +111,7 @@ export class DepartmentsController {
   }
 
   @Patch(':id')
+  @Audit('department_update')
   @ApiEnvelope(200, department)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Update a department' })
@@ -121,6 +124,7 @@ export class DepartmentsController {
   }
 
   @Put(':id/archive')
+  @Audit('department_archive')
   @ApiEnvelope(200, department)
   @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Archive a department' })
@@ -130,6 +134,7 @@ export class DepartmentsController {
   }
 
   @Put(':id/restore')
+  @Audit('department_restore')
   @ApiEnvelope(200, department)
   @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Restore a department' })
@@ -139,6 +144,7 @@ export class DepartmentsController {
   }
 
   @Put(':id/members/:memberId')
+  @Audit('department_member_add')
   @ApiEnvelope(200, departmentMembership)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Add a department member' })
@@ -151,6 +157,7 @@ export class DepartmentsController {
   }
 
   @Delete(':id/members/:memberId')
+  @Audit('department_member_remove')
   @ApiEnvelope(200, departmentMembership)
   @ApiErrors(400, 404, 409)
   @ApiOperation({ summary: 'Remove a department member' })

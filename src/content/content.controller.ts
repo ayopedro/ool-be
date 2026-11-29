@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Inject,
@@ -11,10 +12,11 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Audit } from '../audit/audit-action.decorator';
 import { hasScope, type RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { Scopes } from '../common/decorators/scopes.decorator';
-import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   announcement,
   array,
@@ -59,6 +61,7 @@ export class ContentController {
   }
 
   @Post('events')
+  @Audit('event_create')
   @ApiEnvelope(201, createdEvent)
   @ApiErrors(400)
   @ApiTags('Events')
@@ -77,6 +80,7 @@ export class ContentController {
   }
 
   @Patch('events/:id')
+  @Audit('event_update')
   @ApiEnvelope(200, event)
   @ApiErrors(400, 404)
   @ApiTags('Events')
@@ -118,6 +122,7 @@ export class ContentController {
   }
 
   @Post('announcements')
+  @Audit('announcement_create')
   @ApiEnvelope(201, announcement)
   @ApiErrors(400)
   @ApiTags('Announcements')
@@ -135,6 +140,7 @@ export class ContentController {
   }
 
   @Patch('announcements/:id')
+  @Audit('announcement_update')
   @ApiEnvelope(200, announcement)
   @ApiErrors(400, 404, 409)
   @ApiTags('Announcements')
@@ -153,6 +159,7 @@ export class ContentController {
   }
 
   @Post('announcements/:id/publish')
+  @Audit('announcement_publish')
   @ApiEnvelope(201, announcement)
   @ApiErrors(400, 404, 409)
   @ApiTags('Announcements')
@@ -164,5 +171,23 @@ export class ContentController {
   publish(@Req() req: RequestWithUser, @Param('id', ParseUUIDPipe) id: string) {
     requireAdmin(req);
     return this.content.publish(id);
+  }
+
+  @Delete('announcements/:id')
+  @Audit('announcement_delete')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'Delete an announcement',
+    description: 'Requires the admin role and announcements:write scope.',
+  })
+  @Scopes('announcements:write')
+  deleteAnnouncement(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    requireAdmin(req);
+    return this.content.deleteAnnouncement(id);
   }
 }

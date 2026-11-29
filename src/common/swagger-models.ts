@@ -180,6 +180,11 @@ export const announcement = object({
   status: { type: 'string', enum: ['DRAFT', 'PUBLISHED'] },
   eventId: nullableId,
   createdAt: dateTime,
+  publishedAt: {
+    ...nullableDateTime,
+    description:
+      'Publication time; null for drafts and historical announcements with unknown publication time.',
+  },
 });
 export const createdEvent = object({
   event,
