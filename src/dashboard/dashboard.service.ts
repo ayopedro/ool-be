@@ -1,0 +1,243 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
+import {
+  hasScope,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
+import { MemberService } from '../members/member.service';
+import { daysAgo, weeklyCounts } from './dashboard-buckets';
+
+const WEEKS = 8;
+
+type Attention = { key: string; label: string; count: number; href: string };
+
+@Injectable()
+export class DashboardService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(MemberService) private readonly members: MemberService,
+  ) {}
+
+  async admin(user: AuthenticatedUser, now = new Date()) {
+    const can = (scope: string) => hasScope(user, scope);
+    const canSeeMembers = can('member:read') || can('member:manage');
+    const since = daysAgo(now, WEEKS * 7);
+    const week = daysAgo(now, 7);
+    const today = now.toISOString().slice(0, 10);
+    const fortnight = daysAgo(now, -14).toISOString().slice(0, 10);
+
+    const [
+      overview,
+      lastSeen,
+      posts,
+      recognitions,
+      testimonies,
+      attention,
+      events,
+      celebrations,
+      audit,
+      announcements,
+    ] = await Promise.all([
+      canSeeMembers ? this.members.overview() : null,
+      canSeeMembers ? this.lastSeen(now) : null,
+      this.prisma.memberPost.findMany({
+        where: { createdAt: { gte: since } },
+        select: { createdAt: true },
+      }),
+      this.prisma.recognition.findMany({
+        where: { createdAt: { gte: since } },
+        select: { createdAt: true },
+      }),
+      this.prisma.testimony.findMany({
+        where: { createdAt: { gte: since } },
+        select: { createdAt: true },
+      }),
+      this.attention(user, week),
+      this.prisma.event.findMany({
+        where: { date: { gte: today, lte: fortnight } },
+        orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
+        take: 5,
+        select: {
+          id: true,
+          title: true,
+          date: true,
+          startsAt: true,
+          location: true,
+        },
+      }),
+      this.members.celebrations({ days: 7 }, now),
+      can('audit:read')
+        ? this.prisma.auditEvent.findMany({
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            take: 6,
+            select: { id: true, action: true, userId: true, createdAt: true },
+          })
+        : null,
+      this.prisma.announcement.findMany({
+        where: { status: 'PUBLISHED' },
+        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+        take: 3,
+        select: { id: true, title: true, publishedAt: true },
+      }),
+    ]);
+
+    const actors = audit?.length
+      ? new Map(
+          (
+            await this.prisma.user.findMany({
+              where: {
+                id: { in: [...new Set(audit.map((event) => event.userId))] },
+              },
+              select: {
+                id: true,
+                email: true,
+                member: { select: { firstName: true, lastName: true } },
+              },
+            })
+          ).map((actor) => [
+            actor.id,
+            actor.member
+              ? `${actor.member.firstName} ${actor.member.lastName}`
+              : actor.email,
+          ]),
+        )
+      : null;
+
+    const postWeeks = weeklyCounts(
+      posts.map((row) => row.createdAt),
+      now,
+      WEEKS,
+    );
+    const recognitionWeeks = weeklyCounts(
+      recognitions.map((row) => row.createdAt),
+      now,
+      WEEKS,
+    );
+    const testimonyWeeks = weeklyCounts(
+      testimonies.map((row) => row.createdAt),
+      now,
+      WEEKS,
+    );
+
+    return {
+      members: overview && lastSeen ? { ...overview, lastSeen } : null,
+      activity: postWeeks.map((weekRow, index) => ({
+        weekStart: weekRow.weekStart,
+        posts: weekRow.count,
+        recognitions: recognitionWeeks[index].count,
+        testimonies: testimonyWeeks[index].count,
+      })),
+      attention,
+      upcomingEvents: events,
+      celebrations,
+      recentActivity:
+        audit?.map((event) => ({
+          id: event.id,
+          action: event.action,
+          actor: actors?.get(event.userId) ?? 'A user',
+          createdAt: event.createdAt,
+        })) ?? null,
+      announcements,
+    };
+  }
+
+  private async lastSeen(now: Date) {
+    const base = { member: { isNot: null } } as const;
+    const [week, month, quarter, older, never] = await Promise.all([
+      this.prisma.user.count({
+        where: { ...base, lastLogin: { gte: daysAgo(now, 7) } },
+      }),
+      this.prisma.user.count({
+        where: {
+          ...base,
+          lastLogin: { gte: daysAgo(now, 30), lt: daysAgo(now, 7) },
+        },
+      }),
+      this.prisma.user.count({
+        where: {
+          ...base,
+          lastLogin: { gte: daysAgo(now, 90), lt: daysAgo(now, 30) },
+        },
+      }),
+      this.prisma.user.count({
+        where: { ...base, lastLogin: { lt: daysAgo(now, 90) } },
+      }),
+      this.prisma.user.count({ where: { ...base, lastLogin: null } }),
+    ]);
+    return { week, month, quarter, older, never };
+  }
+
+  private async attention(
+    user: AuthenticatedUser,
+    week: Date,
+  ): Promise<Attention[]> {
+    const can = (scope: string) => hasScope(user, scope);
+    const isSuperAdmin =
+      user.isSuperAdmin === true && user.role.name === 'admin';
+    const checks: Promise<Attention | null>[] = [
+      can('testimonies:moderate')
+        ? this.prisma.testimony
+            .count({ where: { status: 'PENDING' } })
+            .then((count) => ({
+              key: 'testimonies',
+              label: 'Testimonies to review',
+              count,
+              href: '/admin/testimonies',
+            }))
+        : Promise.resolve(null),
+      can('helpbank:moderate')
+        ? this.prisma.helpOffer
+            .count({ where: { status: 'PENDING' } })
+            .then((count) => ({
+              key: 'help-offers',
+              label: 'Help Bank offers to review',
+              count,
+              href: '/admin/help-bank',
+            }))
+        : Promise.resolve(null),
+      can('helpbank:moderate')
+        ? this.prisma.helpRequest
+            .count({ where: { status: 'OPEN' } })
+            .then((count) => ({
+              key: 'help-requests',
+              label: 'New requests for help',
+              count,
+              href: '/admin/help-bank',
+            }))
+        : Promise.resolve(null),
+      can('counselling:read')
+        ? this.prisma.counsellingRequest
+            .count({ where: { createdAt: { gte: week } } })
+            .then((count) => ({
+              key: 'counselling',
+              label: 'Counselling requests this week',
+              count,
+              href: '/portal/counselling',
+            }))
+        : Promise.resolve(null),
+      can('feedback:read')
+        ? this.prisma.feedback
+            .count({ where: { createdAt: { gte: week } } })
+            .then((count) => ({
+              key: 'feedback',
+              label: 'Private feedback this week',
+              count,
+              href: '/portal/feedback',
+            }))
+        : Promise.resolve(null),
+      isSuperAdmin
+        ? this.prisma.prayerRequest
+            .count({ where: { archivedAt: null, createdAt: { gte: week } } })
+            .then((count) => ({
+              key: 'prayer',
+              label: 'Prayer requests this week',
+              count,
+              href: '/portal/prayer-wall',
+            }))
+        : Promise.resolve(null),
+    ];
+    return (await Promise.all(checks)).filter(
+      (item): item is Attention => item !== null,
+    );
+  }
+}

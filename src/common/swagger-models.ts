@@ -111,6 +111,11 @@ export const accountLookup = object({
   email: text,
   firstName: nullableText,
   lastName: nullableText,
+  role: { type: 'string', enum: ['member', 'admin'] },
+  permissionProfile: {
+    ...nullableText,
+    description: 'Name of the assigned admin permission profile.',
+  },
 });
 export const idResult = object({ id });
 
@@ -371,4 +376,50 @@ export const fellowshipMembership = object({
 });
 export const approvedFellowshipMembership = object({
   status: { type: 'string', enum: ['MEMBER'] },
+});
+
+export const adminDashboard = object({
+  members: {
+    ...object({
+      ...memberOverview.properties,
+      lastSeen: object({
+        week: integer,
+        month: integer,
+        quarter: integer,
+        older: integer,
+        never: integer,
+      }),
+    }),
+    nullable: true,
+    description: 'Null without member:read.',
+  },
+  activity: array(
+    object({
+      weekStart: { type: 'string', format: 'date' },
+      posts: integer,
+      recognitions: integer,
+      testimonies: integer,
+    }),
+  ),
+  attention: array(
+    object({ key: text, label: text, count: integer, href: text }),
+  ),
+  upcomingEvents: array(
+    object({
+      id,
+      title: text,
+      date: { type: 'string', format: 'date' },
+      startsAt: nullableDateTime,
+      location: nullableText,
+    }),
+  ),
+  celebrations: array(celebration),
+  recentActivity: {
+    ...array(object({ id, action: text, actor: text, createdAt: dateTime })),
+    nullable: true,
+    description: 'Null without audit:read.',
+  },
+  announcements: array(
+    object({ id, title: text, publishedAt: nullableDateTime }),
+  ),
 });
