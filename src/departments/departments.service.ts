@@ -120,6 +120,21 @@ export class DepartmentsService {
     return departments.map(presentDepartment);
   }
 
+  async mine(user: AuthenticatedUser) {
+    const departments = await this.prisma.department.findMany({
+      where: {
+        archived: false,
+        OR: [
+          { memberships: { some: { member: { userId: user.id } } } },
+          { leaderUserId: user.id },
+        ],
+      },
+      select: departmentFields,
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+    return departments.map(presentDepartment);
+  }
+
   async get(
     user: AuthenticatedUser,
     selector: { id: string } | { slug: string },
