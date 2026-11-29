@@ -72,6 +72,8 @@ import {
 } from './recognition-feedback/recognition-feedback.controller';
 import { RecognitionFeedbackService } from './recognition-feedback/recognition-feedback.service';
 import { FeedModule } from './feed/feed.module';
+import { HomepageSettingsController } from './homepage/homepage-settings.controller';
+import { HomepageSettingsService } from './homepage/homepage-settings.service';
 import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
 import { BulletinController } from './bulletins/bulletin.controller';
@@ -122,6 +124,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     RecognitionFeedbackController,
     FeedbackController,
     LivestreamSettingsController,
+    HomepageSettingsController,
     BulletinController,
     TelemetryController,
   ],
@@ -139,6 +142,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     TestimoniesService,
     RecognitionFeedbackService,
     LivestreamSettingsService,
+    HomepageSettingsService,
     BulletinService,
     BulletinStorage,
     TelemetryLifecycle,

@@ -203,6 +203,12 @@ Admins with the `livestream:manage` scope can replace both fields with
 of at most 2048 characters; it may be empty only while disabled. A disabled
 stream can retain its URL.
 
+The homepage hero photo is publicly readable at `GET /settings/homepage` as
+`{heroImageUrl, heroImageAlt}`; both are null until an admin sets a photo, and
+the site then shows its default. Admins with the `homepage:manage` scope upload
+the photo with `POST /uploads/images` and save its URL and a description with
+`PUT /settings/homepage`. Sending `heroImageUrl: null` restores the default.
+
 Authentication and newsletter email settings are managed separately at
 `/settings/auth-email` and `/settings/newsletter-email`, with the
 `email-settings:manage` admin scope. Until saved, newsletter settings use
