@@ -74,14 +74,38 @@ describe('access management', () => {
     });
   });
 
+  it('lists members alphabetically when no search is given', async () => {
+    findUsers.mockResolvedValue([]);
+    countUsers.mockResolvedValue(0);
+    await service.users({ page: 1, pageSize: 20 });
+    expect(findUsers).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { member: { isNot: null } },
+        orderBy: [
+          { member: { firstName: 'asc' } },
+          { member: { lastName: 'asc' } },
+          { id: 'asc' },
+        ],
+      }),
+    );
+  });
+
   it('searches account identity with literal terms and paginates minimal results', async () => {
     findUsers.mockResolvedValue([
       {
         id: 'target',
         email: 'target@example.test',
         member: { firstName: 'Alice', lastName: 'Smith' },
+        role: { name: 'admin' },
+        permissionProfile: { name: 'Content editor' },
       },
-      { id: 'unprofiled', email: 'other@example.test', member: null },
+      {
+        id: 'unprofiled',
+        email: 'other@example.test',
+        member: null,
+        role: { name: 'member' },
+        permissionProfile: null,
+      },
     ]);
     countUsers.mockResolvedValue(5);
     await expect(
@@ -93,12 +117,16 @@ describe('access management', () => {
           email: 'target@example.test',
           firstName: 'Alice',
           lastName: 'Smith',
+          role: 'admin',
+          permissionProfile: 'Content editor',
         },
         {
           id: 'unprofiled',
           email: 'other@example.test',
           firstName: null,
           lastName: null,
+          role: 'member',
+          permissionProfile: null,
         },
       ],
       total: 5,
@@ -135,6 +163,8 @@ describe('access management', () => {
         id: true,
         email: true,
         member: { select: { firstName: true, lastName: true } },
+        role: { select: { name: true } },
+        permissionProfile: { select: { name: true } },
       },
       orderBy: [{ email: 'asc' }, { id: 'asc' }],
       skip: 2,

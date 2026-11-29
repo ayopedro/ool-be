@@ -10,21 +10,24 @@ import {
   Matches,
   MaxLength,
   Min,
-  MinLength,
   ValidateIf,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class AccountLookupQueryDto {
-  @ApiProperty({ minLength: 2, maxLength: 100 })
+  @ApiPropertyOptional({
+    maxLength: 100,
+    description:
+      'Name or email to search for. Leave empty to list members alphabetically.',
+  })
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
   )
+  @IsOptional()
   @IsString()
-  @MinLength(2)
   @MaxLength(100)
-  search: string;
+  search?: string;
 
   @ApiPropertyOptional({
     type: 'integer',

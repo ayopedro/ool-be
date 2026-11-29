@@ -115,22 +115,31 @@ export class AccessService implements OnApplicationBootstrap {
 
   async users(query: AccountLookupQueryDto) {
     const escape = (value: string) => value.replace(/[\\%_]/g, '\\$&');
-    const term = query.search;
-    const where: Prisma.UserWhereInput = {
-      OR: [
-        { email: { contains: escape(term), mode: 'insensitive' } },
-        {
-          member: {
-            AND: term.split(/\s+/).map((part) => ({
-              OR: [
-                { firstName: { contains: escape(part), mode: 'insensitive' } },
-                { lastName: { contains: escape(part), mode: 'insensitive' } },
-              ],
-            })),
-          },
-        },
-      ],
-    };
+    const term = query.search?.trim() ?? '';
+    const where: Prisma.UserWhereInput = !term
+      ? { member: { isNot: null } }
+      : {
+          OR: [
+            { email: { contains: escape(term), mode: 'insensitive' } },
+            {
+              member: {
+                AND: term.split(/\s+/).map((part) => ({
+                  OR: [
+                    {
+                      firstName: {
+                        contains: escape(part),
+                        mode: 'insensitive',
+                      },
+                    },
+                    {
+                      lastName: { contains: escape(part), mode: 'insensitive' },
+                    },
+                  ],
+                })),
+              },
+            },
+          ],
+        };
     const [users, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
@@ -138,19 +147,29 @@ export class AccessService implements OnApplicationBootstrap {
           id: true,
           email: true,
           member: { select: { firstName: true, lastName: true } },
+          role: { select: { name: true } },
+          permissionProfile: { select: { name: true } },
         },
-        orderBy: [{ email: 'asc' }, { id: 'asc' }],
+        orderBy: term
+          ? [{ email: 'asc' }, { id: 'asc' }]
+          : [
+              { member: { firstName: 'asc' } },
+              { member: { lastName: 'asc' } },
+              { id: 'asc' },
+            ],
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
       this.prisma.user.count({ where }),
     ]);
     return {
-      data: users.map(({ id, email, member }) => ({
+      data: users.map(({ id, email, member, role, permissionProfile }) => ({
         id,
         email,
         firstName: member?.firstName ?? null,
         lastName: member?.lastName ?? null,
+        role: role.name,
+        permissionProfile: permissionProfile?.name ?? null,
       })),
       total,
       page: query.page,

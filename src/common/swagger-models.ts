@@ -111,6 +111,11 @@ export const accountLookup = object({
   email: text,
   firstName: nullableText,
   lastName: nullableText,
+  role: { type: 'string', enum: ['member', 'admin'] },
+  permissionProfile: {
+    ...nullableText,
+    description: 'Name of the assigned admin permission profile.',
+  },
 });
 export const idResult = object({ id });
 

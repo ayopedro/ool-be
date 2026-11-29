@@ -688,9 +688,6 @@ describe('authentication and scopes (e2e)', () => {
       role: { name: 'admin', scopes: [{ name: 'access:manage' }] },
     });
     for (const query of [
-      '',
-      '?search=%20a%20',
-      '?search=%20%20',
       `?search=${'a'.repeat(101)}`,
       '?search=person&page=0',
       '?search=person&page=21474837',
@@ -704,7 +701,13 @@ describe('authentication and scopes (e2e)', () => {
     }
     expect(findUsers).not.toHaveBeenCalled();
     findUsers.mockResolvedValueOnce([
-      { id: 'account-id', email: 'person@example.test', member: null },
+      {
+        id: 'account-id',
+        email: 'person@example.test',
+        member: null,
+        role: { name: 'member' },
+        permissionProfile: null,
+      },
     ]);
     countUsers.mockResolvedValueOnce(1);
     const response = await request(app.getHttpServer())
@@ -720,6 +723,8 @@ describe('authentication and scopes (e2e)', () => {
             email: 'person@example.test',
             firstName: null,
             lastName: null,
+            role: 'member',
+            permissionProfile: null,
           },
         ],
         total: 1,
