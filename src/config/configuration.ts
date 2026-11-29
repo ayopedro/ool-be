@@ -26,6 +26,11 @@ export function configuration() {
       sanityDataset: env('SANITY_DATASET', ''),
       sanityReadToken: env('SANITY_READ_TOKEN', ''),
     },
+    bible: {
+      appKey: env('YOUVERSION_APP_KEY') || undefined,
+      bibleId: Number(env('YOUVERSION_BIBLE_ID', '')) || undefined,
+      timeZone: env('BIBLE_TIMEZONE') || 'UTC',
+    },
     messaging,
   };
 }
