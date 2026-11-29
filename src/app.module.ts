@@ -62,6 +62,8 @@ import { CounsellingController } from './counselling/counselling.controller';
 import { PrayerController } from './prayer/prayer.controller';
 import { HelpBankController } from './help-bank/help-bank.controller';
 import { DashboardController } from './dashboard/dashboard.controller';
+import { QuizController } from './quizzes/quiz.controller';
+import { QuizService } from './quizzes/quiz.service';
 import { DashboardService } from './dashboard/dashboard.service';
 import { HelpBankService } from './help-bank/help-bank.service';
 import { PrayerService } from './prayer/prayer.service';
@@ -123,6 +125,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     PrayerController,
     HelpBankController,
     DashboardController,
+    QuizController,
     TestimoniesController,
     RecognitionFeedbackController,
     FeedbackController,
@@ -143,6 +146,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     PrayerService,
     HelpBankService,
     DashboardService,
+    QuizService,
     TestimoniesService,
     RecognitionFeedbackService,
     LivestreamSettingsService,
