@@ -34,7 +34,7 @@ Edit `.env` and set at least `DATABASE_URL`, `REDIS_URL`, `JWT_ACCESS_SECRET`,
 `APP_ENV=local`, `MESSAGE_PROVIDER` to `resend` or `sendgrid`, `MESSAGE_FROM`,
 and the selected provider's API key. Both providers send real email, including
 locally. Other variables (Google,
-newsletter, Sanity, image storage) are only needed for those features.
+newsletter, Sanity, image and bulletin storage) are only needed for those features.
 
 Then apply migrations, seed the base roles, scopes and public directory, and start the server:
 
@@ -75,6 +75,31 @@ the `fellowships:create` scope. The migration registers the scope without
 granting it to existing profiles. An access manager with this scope can add it
 to an admin permission profile and assign the profile; super admins have all
 scopes. `GET /auth/me` returns the current role and effective scopes.
+
+Sunday bulletins are public: `GET /bulletins` lists `{id, sundayDate,
+createdAt}` newest Sunday first, and `GET /bulletins/:id/pdf` views the PDF
+(`?download=1` downloads it). Metadata is returned in the standard envelope;
+`sundayDate` is `YYYY-MM-DD`. Admins with `bulletins:write` can upload using
+`POST /bulletins` multipart fields `sundayDate` and `file`, or replace a PDF
+using `PUT /bulletins/:id/pdf` with `file`. Dates must be Sundays and unique;
+PDFs must be valid, unencrypted, contain a page, and be at most 10 MiB.
+Replacement keeps the ID and date; it does not overwrite the old object. The
+migration registers `bulletins:write` but does not grant it to existing profiles.
+Uploads become public immediately, including future Sundays. PDF parsing does
+not sanitize document contents; only trusted admins should upload files.
+
+Bulletins require a private S3 or R2 bucket and a credential restricted to
+reading and writing its `bulletins/` prefix. Set `BULLETIN_STORAGE_PROVIDER`
+to `s3` or `r2`, plus `BULLETIN_STORAGE_BUCKET`,
+`BULLETIN_STORAGE_ACCESS_KEY_ID`, and `BULLETIN_STORAGE_SECRET_ACCESS_KEY`.
+For S3 set `BULLETIN_STORAGE_REGION`; for R2 set the HTTPS
+`BULLETIN_STORAGE_ENDPOINT`. Configure every backend instance with the same
+bucket and credentials before enabling uploads. The API proxies public PDFs;
+the bucket need not be public. Back up the database and bucket together.
+Uploaded objects are immutable: replacement and database failures can leave
+unreferenced objects. Do not apply age-based deletion to the prefix: only
+remove objects after safely reconciling database references, in-flight writes,
+and backup retention. Object storage costs grow until such reconciliation.
 
 Admins with `access:manage` can find role-assignment targets using
 `GET /access/users?search=<name-or-email>&page=1&pageSize=20`. Search is

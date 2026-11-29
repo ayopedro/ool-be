@@ -13,7 +13,7 @@ export function createSwaggerDocument(app: INestApplication) {
   const config = new DocumentBuilder()
     .setTitle('OOL API')
     .setDescription(
-      'Responses use a message and data envelope. Errors use an error object with statusCode and message; validation messages may be an array.',
+      'JSON responses use a message and data envelope. Errors use an error object with statusCode and message; validation messages may be an array.',
     )
     .setVersion('0.0.1')
     .addBearerAuth(
@@ -119,6 +119,8 @@ export function createSwaggerDocument(app: INestApplication) {
       }
       for (const [status, response] of Object.entries(operation.responses)) {
         if (status.startsWith('2') && response && !('$ref' in response)) {
+          const pdf = response.content?.['application/pdf']?.schema;
+          if (pdf && !('$ref' in pdf) && pdf.format === 'binary') continue;
           const schema = response.content?.['application/json']?.schema;
           if (
             schema &&

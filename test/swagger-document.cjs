@@ -532,7 +532,8 @@ async function main() {
       Object.entries(operation.responses).some(
         ([status, response]) =>
           status.startsWith('2') &&
-          response.content?.['application/json']?.schema?.properties?.data,
+          (response.content?.['application/json']?.schema?.properties?.data ||
+            response.content?.['application/pdf']?.schema?.format === 'binary'),
       ),
       `Missing success envelope for ${operation.operationId}: ${JSON.stringify(operation.responses)}`,
     );

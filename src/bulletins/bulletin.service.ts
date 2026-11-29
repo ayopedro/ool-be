@@ -1,0 +1,157 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  PayloadTooLargeException,
+} from '@nestjs/common';
+import { PDFDocument } from 'pdf-lib';
+import { randomUUID } from 'node:crypto';
+import { Prisma } from '../generated/prisma/client';
+import { PrismaService } from '../database/prisma.service';
+import { BulletinStorage } from './bulletin.storage';
+
+export const MAX_BULLETIN_BYTES = 10 * 1024 * 1024;
+const metadata = { id: true, sundayDate: true, createdAt: true } as const;
+
+function formatBulletin(bulletin: {
+  id: string;
+  sundayDate: Date;
+  createdAt: Date;
+}) {
+  return {
+    id: bulletin.id,
+    sundayDate: bulletin.sundayDate.toISOString().slice(0, 10),
+    createdAt: bulletin.createdAt,
+  };
+}
+
+function sundayDate(value: unknown): Date {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new BadRequestException(
+      'sundayDate must be a Sunday in YYYY-MM-DD format',
+    );
+  }
+  const date = new Date(`${value}T00:00:00.000Z`);
+  if (
+    !Number.isFinite(date.getTime()) ||
+    date.toISOString().slice(0, 10) !== value ||
+    date.getUTCFullYear() < 1 ||
+    date.getUTCDay() !== 0
+  ) {
+    throw new BadRequestException(
+      'sundayDate must be a Sunday in YYYY-MM-DD format',
+    );
+  }
+  return date;
+}
+
+async function validatePdf(
+  file: { buffer: Buffer } | undefined,
+): Promise<Buffer> {
+  const data = file?.buffer;
+  if (!data?.length) {
+    throw new BadRequestException('A PDF up to 10 MiB is required');
+  }
+  if (data.length > MAX_BULLETIN_BYTES) {
+    throw new PayloadTooLargeException('A PDF up to 10 MiB is required');
+  }
+  if (
+    !data.subarray(0, 5).equals(Buffer.from('%PDF-')) ||
+    !/%%EOF\s*$/.test(data.subarray(-1024).toString('latin1'))
+  ) {
+    throw new BadRequestException('Use a valid PDF file');
+  }
+  try {
+    const pdf = await PDFDocument.load(data, { throwOnInvalidObject: true });
+    if (pdf.getPageCount() < 1) throw new Error('PDF has no pages');
+  } catch {
+    throw new BadRequestException(
+      'Use a valid, unencrypted PDF with at least one page',
+    );
+  }
+  return data;
+}
+
+@Injectable()
+export class BulletinService {
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(BulletinStorage) private readonly storage: BulletinStorage,
+  ) {}
+
+  async list() {
+    const rows = await this.prisma.bulletin.findMany({
+      select: metadata,
+      orderBy: { sundayDate: 'desc' },
+    });
+    return rows.map(formatBulletin);
+  }
+
+  async pdf(id: string) {
+    const bulletin = await this.prisma.bulletin.findUnique({
+      where: { id },
+      select: { objectKey: true, sundayDate: true },
+    });
+    if (!bulletin) throw new NotFoundException('Bulletin not found');
+    return { ...bulletin, pdf: await this.storage.get(bulletin.objectKey) };
+  }
+
+  async create(value: unknown, file: { buffer: Buffer } | undefined) {
+    const date = sundayDate(value);
+    const pdf = await validatePdf(file);
+    if (
+      await this.prisma.bulletin.findUnique({
+        where: { sundayDate: date },
+        select: { id: true },
+      })
+    ) {
+      throw new ConflictException('A bulletin already exists for this Sunday');
+    }
+    const objectKey = `bulletins/${randomUUID()}.pdf`;
+    await this.storage.put(objectKey, pdf);
+    try {
+      const result = await this.prisma.bulletin.create({
+        data: { sundayDate: date, objectKey },
+        select: metadata,
+      });
+      return formatBulletin(result);
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'A bulletin already exists for this Sunday',
+        );
+      }
+      throw error;
+    }
+  }
+
+  async replace(id: string, file: { buffer: Buffer } | undefined) {
+    const pdf = await validatePdf(file);
+    if (
+      !(await this.prisma.bulletin.findUnique({
+        where: { id },
+        select: { id: true },
+      }))
+    ) {
+      throw new NotFoundException('Bulletin not found');
+    }
+    const objectKey = `bulletins/${randomUUID()}.pdf`;
+    await this.storage.put(objectKey, pdf);
+    const result = await this.prisma.bulletin.updateMany({
+      where: { id },
+      data: { objectKey },
+    });
+    if (!result.count) throw new NotFoundException('Bulletin not found');
+    return formatBulletin(
+      await this.prisma.bulletin.findUniqueOrThrow({
+        where: { id },
+        select: metadata,
+      }),
+    );
+  }
+}

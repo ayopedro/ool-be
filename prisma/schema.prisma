@@ -9,6 +9,15 @@ datasource db {
   provider = "postgresql"
 }
 
+model Bulletin {
+  id         String   @id @default(uuid())
+  sundayDate DateTime @unique @db.Date
+  objectKey  String
+  createdAt  DateTime @default(now())
+
+  @@map("bulletins")
+}
+
 model LivestreamSettings {
   id      String  @id
   url     String
