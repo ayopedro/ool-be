@@ -82,7 +82,7 @@ export class BibleService {
     return this.cached('bible:versions', DAY, async () => {
       const { data } = await this.client.get<{ data: ApiBible[] }>('/bibles', {
         'language_ranges[]': 'en',
-        page_size: '100',
+        page_size: '99',
       });
       return data.map((bible) => ({
         id: bible.id,

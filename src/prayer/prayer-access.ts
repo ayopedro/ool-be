@@ -4,8 +4,8 @@ export type PrayerAccess = { canView: boolean; canManage: boolean };
 
 /**
  * Prayer requests are personal, so the wall is limited to the intercessors department
- * (its members and leader) and super admins. Only the leader and super admins can archive
- * requests or see contact details.
+ * (its members and leader) and super admins. The team sees contact details on named requests
+ * so anyone can follow up; anonymous requests never show them.
  */
 export function prayerAccess(input: {
   isSuperAdmin: boolean;

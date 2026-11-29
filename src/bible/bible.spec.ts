@@ -243,4 +243,13 @@ describe('BibleService', () => {
       2,
     );
   });
+
+  it('asks for at most 99 versions, the most YouVersion allows', async () => {
+    const { service: bible, calls } = service(routes);
+    await bible.versions();
+    const request = calls.find((url) => url.pathname === '/v1/bibles');
+    expect(Number(request?.searchParams.get('page_size'))).toBeLessThanOrEqual(
+      99,
+    );
+  });
 });
