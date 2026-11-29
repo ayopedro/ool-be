@@ -18,6 +18,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { ScopesGuard } from '../auth/scopes.guard';
 import type { AuthTokenStore } from '../auth/auth-token.store';
 import type { AppConfig } from '../config/configuration';
+import type { NotificationsService } from '../notifications/notifications.service';
 import type { PrismaService } from '../database/prisma.service';
 import { TestimoniesController } from './testimonies.controller';
 import { SubmitTestimonyDto } from './testimonies.dto';
@@ -37,6 +38,8 @@ describe('testimony HTTP authorization and validation', () => {
     publicList: vi.fn().mockResolvedValue([]),
     pending: vi.fn().mockResolvedValue([]),
     review: vi.fn().mockResolvedValue({}),
+    wall: vi.fn().mockResolvedValue([]),
+    setReaction: vi.fn().mockResolvedValue(undefined),
   };
   const users = {
     member: {
@@ -170,12 +173,24 @@ describe('testimony service', () => {
     findUnique: vi.fn(),
     findUniqueOrThrow: vi.fn(),
   };
+  const feedReaction = {
+    groupBy: vi.fn(),
+    findMany: vi.fn(),
+    findUnique: vi.fn(),
+    upsert: vi.fn(),
+    deleteMany: vi.fn(),
+  };
+  const reacted = vi.fn();
   const transaction = vi.fn((fn) => fn({ testimony }));
-  const service = new TestimoniesService({
-    member,
-    testimony,
-    $transaction: transaction,
-  } as unknown as PrismaService);
+  const service = new TestimoniesService(
+    {
+      member,
+      testimony,
+      feedReaction,
+      $transaction: transaction,
+    } as unknown as PrismaService,
+    { reacted } as unknown as NotificationsService,
+  );
 
   beforeEach(() => vi.resetAllMocks());
 
@@ -248,6 +263,141 @@ describe('testimony service', () => {
     });
     await expect(service.review('id', 'REJECTED')).rejects.toMatchObject({
       status: 409,
+    });
+  });
+
+  it('shows approved testimonies plus my own with reactions, hiding others’ anonymous names', async () => {
+    member.findUnique.mockResolvedValue({
+      id: 'me',
+      firstName: 'Me',
+      lastName: 'Member',
+    });
+    const createdAt = new Date();
+    const base = { content: 'Story', createdAt, status: 'APPROVED' };
+    testimony.findMany.mockResolvedValue([
+      {
+        ...base,
+        id: 'mine',
+        authorId: 'me',
+        anonymous: true,
+        status: 'PENDING',
+        author: { firstName: 'Me', lastName: 'Member' },
+      },
+      {
+        ...base,
+        id: 'other',
+        authorId: 'x',
+        anonymous: true,
+        author: { firstName: 'Sam', lastName: 'Other' },
+      },
+    ]);
+    feedReaction.groupBy.mockResolvedValue([
+      { testimonyId: 'other', reaction: 'PRAY', _count: { _all: 2 } },
+    ]);
+    feedReaction.findMany.mockResolvedValue([
+      { testimonyId: 'other', reaction: 'PRAY' },
+    ]);
+    const { items: result, nextCursor } = await service.wall('user-id');
+    expect(nextCursor).toBeNull();
+    expect(testimony.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { AND: [{ OR: [{ status: 'APPROVED' }, { authorId: 'me' }] }] },
+      }),
+    );
+    expect(result[0]).toMatchObject({
+      isOwner: true,
+      authorName: 'Me Member',
+      status: 'PENDING',
+      myReaction: null,
+    });
+    expect(result[1]).toMatchObject({
+      isOwner: false,
+      authorName: null,
+      myReaction: 'PRAY',
+    });
+    expect(result[1].reactionCounts.PRAY).toBe(2);
+  });
+
+  it('paginates the wall with an opaque cursor and rejects invalid ones', async () => {
+    member.findUnique.mockResolvedValue({
+      id: 'me',
+      firstName: 'A',
+      lastName: 'B',
+    });
+    const rows = [1, 2, 3].map((n) => ({
+      id: `t${n}`,
+      content: 'Story',
+      anonymous: false,
+      status: 'APPROVED',
+      authorId: 'x',
+      createdAt: new Date(2026, 0, 4 - n),
+      author: { firstName: 'Sam', lastName: 'Other' },
+    }));
+    testimony.findMany.mockResolvedValue(rows);
+    feedReaction.groupBy.mockResolvedValue([]);
+    feedReaction.findMany.mockResolvedValue([]);
+    const first = await service.wall('user-id', { limit: 2 });
+    expect(first.items.map(({ id }) => id)).toEqual(['t1', 't2']);
+    expect(testimony.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 3 }),
+    );
+    expect(first.nextCursor).toEqual(expect.any(String));
+    await service.wall('user-id', { cursor: first.nextCursor! });
+    expect(testimony.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            expect.anything(),
+            {
+              OR: [
+                { createdAt: { lt: rows[1].createdAt } },
+                { createdAt: rows[1].createdAt, id: { lt: 't2' } },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await expect(
+      service.wall('user-id', { cursor: 'nope' }),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  it('reacts only to approved testimonies and notifies the author on new reactions', async () => {
+    member.findUnique.mockResolvedValue({
+      id: 'me',
+      firstName: 'Me',
+      lastName: 'Member',
+    });
+    testimony.findFirst = vi.fn().mockResolvedValue(null);
+    await expect(
+      service.setReaction('user-id', 'story', 'LIKE' as never),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(testimony.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'story', status: 'APPROVED' } }),
+    );
+
+    testimony.findFirst.mockResolvedValue({
+      id: 'story',
+      author: { userId: 'author-user' },
+    });
+    feedReaction.findUnique.mockResolvedValue(null);
+    await service.setReaction('user-id', 'story', 'LOVE' as never);
+    expect(reacted).toHaveBeenCalledWith(
+      expect.objectContaining({
+        recipientUserId: 'author-user',
+        kind: 'TESTIMONY',
+        id: 'story',
+      }),
+    );
+
+    reacted.mockClear();
+    feedReaction.findUnique.mockResolvedValue({ reaction: 'LOVE' });
+    await service.setReaction('user-id', 'story', 'LOVE' as never);
+    await service.setReaction('user-id', 'story', null);
+    expect(reacted).not.toHaveBeenCalled();
+    expect(feedReaction.deleteMany).toHaveBeenCalledWith({
+      where: { memberId: 'me', testimonyId: 'story' },
     });
   });
 });

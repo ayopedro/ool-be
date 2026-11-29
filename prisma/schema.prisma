@@ -250,6 +250,7 @@ model Testimony {
   authorId  String
   createdAt DateTime        @default(now())
   author    Member          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  reactions FeedReaction[]
 
   @@index([status, createdAt, id])
   @@index([authorId])
@@ -394,20 +395,24 @@ model FeedReaction {
   recognitionId    String?
   memberPostId     String?
   fellowshipPostId String?
+  testimonyId      String?
   member           Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
   announcement     Announcement?   @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   recognition      Recognition?    @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
   memberPost       MemberPost?     @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
   fellowshipPost   FellowshipPost? @relation(fields: [fellowshipPostId], references: [id], onDelete: Cascade)
+  testimony        Testimony?      @relation(fields: [testimonyId], references: [id], onDelete: Cascade)
 
   @@unique([memberId, announcementId])
   @@unique([memberId, recognitionId])
   @@unique([memberId, memberPostId])
   @@unique([memberId, fellowshipPostId])
+  @@unique([memberId, testimonyId])
   @@index([announcementId])
   @@index([recognitionId])
   @@index([memberPostId])
   @@index([fellowshipPostId])
+  @@index([testimonyId])
   @@map("feed_reactions")
 }
 
@@ -417,13 +422,16 @@ enum NotificationType {
   FELLOWSHIP_POST
   FELLOWSHIP_REPLY
   RECOGNITION
+  REACTION
 }
 
 enum NotificationTargetKind {
   ANNOUNCEMENT
   EVENT
   FELLOWSHIP_POST
+  MEMBER_POST
   RECOGNITION
+  TESTIMONY
 }
 
 model Notification {

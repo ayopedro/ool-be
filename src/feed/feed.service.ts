@@ -8,6 +8,7 @@ import {
 import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
+import { NotificationsService } from '../notifications/notifications.service';
 import type { CreateMemberPostDto, FeedQueryDto } from './feed.dto';
 
 export enum FeedType {
@@ -66,7 +67,11 @@ function emptyReactionCounts(): Record<FeedReactionType, number> {
 
 @Injectable()
 export class FeedService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(NotificationsService)
+    private readonly notifications: NotificationsService,
+  ) {}
 
   async list(userId: string, query: FeedQueryDto) {
     const member = await this.requireMember(userId);
@@ -314,7 +319,11 @@ export class FeedService {
     reaction: FeedReactionType | null,
   ) {
     const member = await this.requireMember(userId);
-    let visible: { id: string } | null;
+    let visible: {
+      id: string;
+      fellowshipId?: string;
+      author?: { userId: string };
+    } | null;
     switch (type) {
       case FeedType.ANNOUNCEMENT:
         visible = await this.prisma.announcement.findFirst({
@@ -331,7 +340,7 @@ export class FeedService {
       case FeedType.MEMBER_POST:
         visible = await this.prisma.memberPost.findFirst({
           where: { id: sourceId, author: { user: activeUser } },
-          select: { id: true },
+          select: { id: true, author: { select: { userId: true } } },
         });
         break;
       case FeedType.FELLOWSHIP_POST:
@@ -342,7 +351,11 @@ export class FeedService {
             parentId: null,
             author: { user: activeUser },
           },
-          select: { id: true },
+          select: {
+            id: true,
+            fellowshipId: true,
+            author: { select: { userId: true } },
+          },
         });
         break;
     }
@@ -375,11 +388,30 @@ export class FeedService {
           },
         },
       }[type];
+      const existing = await this.prisma.feedReaction.findUnique({
+        where,
+        select: { reaction: true },
+      });
       await this.prisma.feedReaction.upsert({
         where,
         create: { memberId: member.id, ...source, reaction },
         update: { reaction },
       });
+      if (
+        existing?.reaction !== reaction &&
+        visible.author &&
+        visible.author.userId !== userId &&
+        (type === FeedType.MEMBER_POST || type === FeedType.FELLOWSHIP_POST)
+      ) {
+        await this.notifications.reacted({
+          recipientUserId: visible.author.userId,
+          actorMemberId: member.id,
+          actorName: `${member.firstName} ${member.lastName}`.trim(),
+          kind: type,
+          id: sourceId,
+          fellowshipId: visible.fellowshipId,
+        });
+      }
     } else {
       await this.prisma.feedReaction.deleteMany({
         where: { memberId: member.id, ...source },
@@ -405,7 +437,7 @@ export class FeedService {
   private async requireMember(userId: string) {
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true },
+      select: { id: true, firstName: true, lastName: true },
     });
     if (!member) throw new ForbiddenException('A member profile is required');
     return member;

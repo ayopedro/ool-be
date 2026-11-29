@@ -1,15 +1,18 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Inject,
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
+  Query,
   Req,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
@@ -17,10 +20,13 @@ import { Scopes } from '../common/decorators/scopes.decorator';
 import {
   array,
   moderationTestimony,
+  page,
+  testimonyWallItem,
   publicTestimony,
   submittedTestimony,
 } from '../common/swagger-models';
-import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
+import { FeedQueryDto, SetReactionDto } from '../feed/feed.dto';
 import { SubmitTestimonyDto } from './testimonies.dto';
 import { TestimoniesService } from './testimonies.service';
 
@@ -42,6 +48,44 @@ export class TestimoniesController {
   @ApiEnvelope(200, array(publicTestimony))
   publicList() {
     return this.testimonies.publicList();
+  }
+
+  @Get('wall')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Testimony wall',
+    description:
+      'Approved testimonies from everyone plus all of my own, including pending and rejected ones. Anonymous testimonies hide the author name from others.',
+  })
+  @ApiEnvelope(200, page(testimonyWallItem))
+  @ApiErrors(400, 401, 403)
+  wall(@Req() request: RequestWithUser, @Query() query: FeedQueryDto) {
+    return this.testimonies.wall(request.user.id, query);
+  }
+
+  @Put(':id/reaction')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'React to an approved testimony' })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  addReaction(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetReactionDto,
+  ) {
+    return this.testimonies.setReaction(request.user.id, id, dto.reaction);
+  }
+
+  @Delete(':id/reaction')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Remove my reaction from a testimony' })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  removeReaction(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.testimonies.setReaction(request.user.id, id, null);
   }
 
   @Post()

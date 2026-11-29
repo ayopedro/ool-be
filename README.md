@@ -167,6 +167,16 @@ are idempotent and return a null data envelope. PUT accepts
 `{"reaction":"LIKE"}` (or another listed value); DELETE accepts no body. `type` and
 `sourceId` are the values returned by the feed; inaccessible items return 404.
 
+The testimony wall is separate from the feed: `GET /testimonies/wall` (cursor + `limit`, like the feed) returns
+approved testimonies from everyone plus all of the signed-in member's own
+(including pending and rejected), each with `status`, `isOwner`,
+`reactionCounts` and `myReaction`. Anonymous testimonies hide the author name
+from other members. React with `PUT`/`DELETE /testimonies/:id/reaction` (same
+body as feed reactions; approved testimonies only). When someone else reacts to
+a member post, fellowship post or testimony, its author gets a `REACTION`
+notification (one per post, refreshed and marked unread as more reactions
+arrive). It respects the `REACTION` type mute and fellowship mutes.
+
 Announcement drafts accept an optional nullable `time` in 24-hour `HH:mm`
 local wall-time format, without a timezone. Omit it on update to retain its
 value or send `null` to clear it. Existing announcements have a null time.
