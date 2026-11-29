@@ -2,6 +2,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
+import type { NotificationsService } from '../notifications/notifications.service';
 import { FeedService, FeedType } from './feed.service';
 
 const userId = '8d1ba26f-d08f-4f4f-9f8c-f2f58ce914a1';
@@ -30,6 +31,13 @@ describe('FeedService', () => {
   const reactionsDeleteMany = vi.fn();
   const reactionsFindUnique = vi.fn();
   const reacted = vi.fn();
+  const commented = vi.fn();
+  const commentsGroupBy = vi.fn();
+  const commentsFindMany = vi.fn();
+  const commentsFindFirst = vi.fn();
+  const commentsFindUnique = vi.fn();
+  const commentsCreate = vi.fn();
+  const commentsDelete = vi.fn();
 
   const prisma = {
     member: { findUnique: memberFindUnique },
@@ -60,6 +68,14 @@ describe('FeedService', () => {
       findUnique: reactionsFindUnique,
       deleteMany: reactionsDeleteMany,
     },
+    feedComment: {
+      groupBy: commentsGroupBy,
+      findMany: commentsFindMany,
+      findFirst: commentsFindFirst,
+      findUnique: commentsFindUnique,
+      create: commentsCreate,
+      delete: commentsDelete,
+    },
   } as unknown as PrismaService;
 
   let service: FeedService;
@@ -81,8 +97,11 @@ describe('FeedService', () => {
     fellowshipPostsFindMany.mockResolvedValue([]);
     reactionsGroupBy.mockResolvedValue([]);
     reactionsFindMany.mockResolvedValue([]);
+    commentsGroupBy.mockResolvedValue([]);
+    commentsFindMany.mockResolvedValue([]);
     service = new FeedService(prisma, {
       reacted,
+      commented,
     } as unknown as NotificationsService);
   });
 
@@ -559,5 +578,136 @@ describe('FeedService', () => {
     await expect(service.list(userId, { cursor: invalid })).rejects.toThrow(
       'Invalid cursor',
     );
+  });
+
+  describe('comments', () => {
+    const commentId = '0b7d4b0e-2b8e-4a8c-9f55-4f8f2f3a0c11';
+    const authorUserId = 'a0f9c1d2-1111-4c2b-8d3e-1234567890ab';
+    const row = (id: string, minutes: number, owner = memberId) => ({
+      id,
+      body: `Comment ${id}`,
+      createdAt: new Date(createdAt.getTime() + minutes * 60_000),
+      memberId: owner,
+      member: { firstName: 'Alex', lastName: 'Member' },
+    });
+
+    beforeEach(() => {
+      memberFindUnique.mockResolvedValue({
+        id: memberId,
+        firstName: 'Alex',
+        lastName: 'Member',
+      });
+      memberPostsFindFirst.mockResolvedValue({
+        id: postId,
+        author: { userId: authorUserId },
+      });
+    });
+
+    it('adds a comment and notifies the post author', async () => {
+      commentsCreate.mockResolvedValue(row(commentId, 0));
+      const comment = await service.createComment(
+        userId,
+        FeedType.MEMBER_POST,
+        postId,
+        'Amen!',
+      );
+      expect(commentsCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { memberId, body: 'Amen!', memberPostId: postId },
+        }),
+      );
+      expect(commented).toHaveBeenCalledWith(
+        expect.objectContaining({
+          recipientUserId: authorUserId,
+          id: postId,
+          preview: 'Amen!',
+        }),
+      );
+      expect(comment).toMatchObject({
+        id: commentId,
+        isOwner: true,
+        canDelete: true,
+        author: { displayName: 'Alex Member' },
+      });
+    });
+
+    it('does not notify people commenting on their own post', async () => {
+      memberPostsFindFirst.mockResolvedValue({
+        id: postId,
+        author: { userId },
+      });
+      commentsCreate.mockResolvedValue(row(commentId, 0));
+      await service.createComment(
+        userId,
+        FeedType.MEMBER_POST,
+        postId,
+        'Thanks all',
+      );
+      expect(commented).not.toHaveBeenCalled();
+    });
+
+    it('rejects comments on fellowship posts and items the member cannot see', async () => {
+      fellowshipPostsFindFirst.mockResolvedValue({
+        id: postId,
+        fellowshipId,
+        author: { userId: authorUserId },
+      });
+      await expect(
+        service.createComment(userId, FeedType.FELLOWSHIP_POST, postId, 'Hi'),
+      ).rejects.toThrow('Comments are not available');
+      memberPostsFindFirst.mockResolvedValue(null);
+      await expect(
+        service.createComment(userId, FeedType.MEMBER_POST, postId, 'Hi'),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(commentsCreate).not.toHaveBeenCalled();
+    });
+
+    it('lists the newest page oldest first and says when there are earlier comments', async () => {
+      const rows = Array.from({ length: 21 }, (_, index) =>
+        row(
+          `c${String(20 - index).padStart(2, '0')}`,
+          20 - index,
+          index === 0 ? memberId : 'someone-else',
+        ),
+      );
+      commentsFindMany.mockResolvedValue(rows);
+      const result = await service.listComments(
+        userId,
+        FeedType.MEMBER_POST,
+        postId,
+        {},
+      );
+      expect(result.hasEarlier).toBe(true);
+      expect(result.items).toHaveLength(20);
+      expect(result.items.at(-1)).toMatchObject({
+        id: 'c20',
+        isOwner: true,
+        canDelete: true,
+      });
+      expect(result.items[0]).toMatchObject({
+        id: 'c01',
+        isOwner: false,
+        canDelete: false,
+      });
+    });
+
+    it('lets the post author and moderators delete other people’s comments', async () => {
+      commentsFindUnique.mockResolvedValue({
+        member: { userId: 'someone-else' },
+        memberPost: { author: { userId } },
+      });
+      await service.deleteComment(userId, commentId);
+      expect(commentsDelete).toHaveBeenCalledWith({ where: { id: commentId } });
+
+      commentsFindUnique.mockResolvedValue({
+        member: { userId: 'someone-else' },
+        memberPost: null,
+      });
+      await expect(
+        service.deleteComment(userId, commentId),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      await service.deleteComment(userId, commentId, true);
+      expect(commentsDelete).toHaveBeenCalledTimes(2);
+    });
   });
 });

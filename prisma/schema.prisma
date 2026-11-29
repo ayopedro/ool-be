@@ -187,6 +187,7 @@ model Recognition {
   recipientName String
   createdAt     DateTime                 @default(now())
   reactions     FeedReaction[]
+  comments      FeedComment[]
 
   @@index([createdAt, id])
   @@map("recognitions")
@@ -346,6 +347,7 @@ model Member {
   memberPosts         MemberPost[]
   feedReactions       FeedReaction[]
   testimonies         Testimony[]
+  feedComments        FeedComment[]
 
   @@map("members")
 }
@@ -519,6 +521,7 @@ model MemberPost {
   createdAt DateTime       @default(now())
   author    Member         @relation(fields: [authorId], references: [id], onDelete: Cascade)
   reactions FeedReaction[]
+  comments  FeedComment[]
 
   @@index([createdAt, id])
   @@index([authorId])
@@ -562,6 +565,26 @@ model FeedReaction {
   @@map("feed_reactions")
 }
 
+model FeedComment {
+  id             String        @id @default(uuid())
+  memberId       String
+  body           String
+  announcementId String?
+  recognitionId  String?
+  memberPostId   String?
+  createdAt      DateTime      @default(now())
+  member         Member        @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  announcement   Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  recognition    Recognition?  @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+  memberPost     MemberPost?   @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
+
+  @@index([announcementId, createdAt])
+  @@index([recognitionId, createdAt])
+  @@index([memberPostId, createdAt])
+  @@index([memberId])
+  @@map("feed_comments")
+}
+
 enum NotificationType {
   ANNOUNCEMENT
   EVENT_REMINDER
@@ -569,6 +592,7 @@ enum NotificationType {
   FELLOWSHIP_REPLY
   RECOGNITION
   REACTION
+  COMMENT
 }
 
 enum NotificationTargetKind {
@@ -750,6 +774,7 @@ model Announcement {
   createdAt   DateTime           @default(now())
   publishedAt DateTime?
   reactions   FeedReaction[]
+  comments    FeedComment[]
 
   @@index([status, createdAt])
   @@index([status, publishedAt])
