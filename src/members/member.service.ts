@@ -250,7 +250,15 @@ export class MemberService {
     };
   }
 
-  async celebrations(query: CelebrationQueryDto, now = new Date()) {
+  /**
+   * Upcoming opted-in celebrations. For today's, `wishedByMe` says whether the viewer has already
+   * shared a post in the last day mentioning that person (how "Send wishes" works).
+   */
+  async celebrations(
+    query: CelebrationQueryDto,
+    now = new Date(),
+    viewerUserId?: string,
+  ) {
     const members = await this.prisma.member.findMany({
       where: {
         celebrationsVisible: true,
@@ -265,11 +273,32 @@ export class MemberService {
         weddingDate: true,
       },
     });
-    return upcomingCelebrations(
+    const items = upcomingCelebrations(
       members,
       celebrationStartDate(query.from, now),
       query.days,
     );
+    const today = items.filter((item) => item.daysAway === 0);
+    const posts =
+      viewerUserId && today.length
+        ? await this.prisma.memberPost.findMany({
+            where: {
+              author: { userId: viewerUserId },
+              // A day and a half covers "today" wherever the viewer is.
+              createdAt: { gte: new Date(now.getTime() - 36 * 60 * 60 * 1000) },
+              OR: today.map((item) => ({
+                content: { contains: `](${item.memberId})` },
+              })),
+            },
+            select: { content: true },
+          })
+        : [];
+    return items.map((item) => ({
+      ...item,
+      wishedByMe:
+        item.daysAway === 0 &&
+        posts.some((post) => post.content.includes(`](${item.memberId})`)),
+    }));
   }
 
   async updateOwn(userId: string, dto: UpdateOwnMemberDto) {

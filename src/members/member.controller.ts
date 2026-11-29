@@ -64,7 +64,7 @@ export class MemberController {
   ) {
     if (!['member', 'admin'].includes(request.user.role.name))
       throw new ForbiddenException();
-    return this.members.celebrations(query);
+    return this.members.celebrations(query, new Date(), request.user.id);
   }
 
   @Get('me')
