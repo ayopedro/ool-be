@@ -167,7 +167,7 @@ are idempotent and return a null data envelope. PUT accepts
 `{"reaction":"LIKE"}` (or another listed value); DELETE accepts no body. `type` and
 `sourceId` are the values returned by the feed; inaccessible items return 404.
 
-The testimony wall is separate from the feed: `GET /testimonies/wall` returns
+The testimony wall is separate from the feed: `GET /testimonies/wall` (cursor + `limit`, like the feed) returns
 approved testimonies from everyone plus all of the signed-in member's own
 (including pending and rejected), each with `status`, `isOwner`,
 `reactionCounts` and `myReaction`. Anonymous testimonies hide the author name

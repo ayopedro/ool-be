@@ -275,8 +275,21 @@ describe('testimony service', () => {
     const createdAt = new Date();
     const base = { content: 'Story', createdAt, status: 'APPROVED' };
     testimony.findMany.mockResolvedValue([
-      { ...base, id: 'mine', authorId: 'me', anonymous: true, status: 'PENDING', author: { firstName: 'Me', lastName: 'Member' } },
-      { ...base, id: 'other', authorId: 'x', anonymous: true, author: { firstName: 'Sam', lastName: 'Other' } },
+      {
+        ...base,
+        id: 'mine',
+        authorId: 'me',
+        anonymous: true,
+        status: 'PENDING',
+        author: { firstName: 'Me', lastName: 'Member' },
+      },
+      {
+        ...base,
+        id: 'other',
+        authorId: 'x',
+        anonymous: true,
+        author: { firstName: 'Sam', lastName: 'Other' },
+      },
     ]);
     feedReaction.groupBy.mockResolvedValue([
       { testimonyId: 'other', reaction: 'PRAY', _count: { _all: 2 } },
@@ -284,15 +297,70 @@ describe('testimony service', () => {
     feedReaction.findMany.mockResolvedValue([
       { testimonyId: 'other', reaction: 'PRAY' },
     ]);
-    const result = await service.wall('user-id');
+    const { items: result, nextCursor } = await service.wall('user-id');
+    expect(nextCursor).toBeNull();
     expect(testimony.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { OR: [{ status: 'APPROVED' }, { authorId: 'me' }] },
+        where: { AND: [{ OR: [{ status: 'APPROVED' }, { authorId: 'me' }] }] },
       }),
     );
-    expect(result[0]).toMatchObject({ isOwner: true, authorName: 'Me Member', status: 'PENDING', myReaction: null });
-    expect(result[1]).toMatchObject({ isOwner: false, authorName: null, myReaction: 'PRAY' });
+    expect(result[0]).toMatchObject({
+      isOwner: true,
+      authorName: 'Me Member',
+      status: 'PENDING',
+      myReaction: null,
+    });
+    expect(result[1]).toMatchObject({
+      isOwner: false,
+      authorName: null,
+      myReaction: 'PRAY',
+    });
     expect(result[1].reactionCounts.PRAY).toBe(2);
+  });
+
+  it('paginates the wall with an opaque cursor and rejects invalid ones', async () => {
+    member.findUnique.mockResolvedValue({
+      id: 'me',
+      firstName: 'A',
+      lastName: 'B',
+    });
+    const rows = [1, 2, 3].map((n) => ({
+      id: `t${n}`,
+      content: 'Story',
+      anonymous: false,
+      status: 'APPROVED',
+      authorId: 'x',
+      createdAt: new Date(2026, 0, 4 - n),
+      author: { firstName: 'Sam', lastName: 'Other' },
+    }));
+    testimony.findMany.mockResolvedValue(rows);
+    feedReaction.groupBy.mockResolvedValue([]);
+    feedReaction.findMany.mockResolvedValue([]);
+    const first = await service.wall('user-id', { limit: 2 });
+    expect(first.items.map(({ id }) => id)).toEqual(['t1', 't2']);
+    expect(testimony.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ take: 3 }),
+    );
+    expect(first.nextCursor).toEqual(expect.any(String));
+    await service.wall('user-id', { cursor: first.nextCursor! });
+    expect(testimony.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: {
+          AND: [
+            expect.anything(),
+            {
+              OR: [
+                { createdAt: { lt: rows[1].createdAt } },
+                { createdAt: rows[1].createdAt, id: { lt: 't2' } },
+              ],
+            },
+          ],
+        },
+      }),
+    );
+    await expect(
+      service.wall('user-id', { cursor: 'nope' }),
+    ).rejects.toMatchObject({ status: 400 });
   });
 
   it('reacts only to approved testimonies and notifies the author on new reactions', async () => {

@@ -9,6 +9,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -19,12 +20,13 @@ import { Scopes } from '../common/decorators/scopes.decorator';
 import {
   array,
   moderationTestimony,
+  page,
   testimonyWallItem,
   publicTestimony,
   submittedTestimony,
 } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
-import { SetReactionDto } from '../feed/feed.dto';
+import { FeedQueryDto, SetReactionDto } from '../feed/feed.dto';
 import { SubmitTestimonyDto } from './testimonies.dto';
 import { TestimoniesService } from './testimonies.service';
 
@@ -55,10 +57,10 @@ export class TestimoniesController {
     description:
       'Approved testimonies from everyone plus all of my own, including pending and rejected ones. Anonymous testimonies hide the author name from others.',
   })
-  @ApiEnvelope(200, array(testimonyWallItem))
-  @ApiErrors(401, 403)
-  wall(@Req() request: RequestWithUser) {
-    return this.testimonies.wall(request.user.id);
+  @ApiEnvelope(200, page(testimonyWallItem))
+  @ApiErrors(400, 401, 403)
+  wall(@Req() request: RequestWithUser, @Query() query: FeedQueryDto) {
+    return this.testimonies.wall(request.user.id, query);
   }
 
   @Put(':id/reaction')

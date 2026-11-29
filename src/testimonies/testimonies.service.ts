@@ -1,10 +1,12 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { ForbiddenException } from '@nestjs/common';
+import type { FeedQueryDto } from '../feed/feed.dto';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -28,10 +30,27 @@ export class TestimoniesService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async wall(userId: string) {
+  async wall(userId: string, query: FeedQueryDto = {}) {
     const member = await this.requireMember(userId);
-    const items = await this.prisma.testimony.findMany({
-      where: { OR: [{ status: 'APPROVED' }, { authorId: member.id }] },
+    const limit = query.limit ?? 20;
+    const cursor = query.cursor ? this.decodeCursor(query.cursor) : undefined;
+    const found = await this.prisma.testimony.findMany({
+      where: {
+        AND: [
+          { OR: [{ status: 'APPROVED' }, { authorId: member.id }] },
+          ...(cursor
+            ? [
+                {
+                  OR: [
+                    { createdAt: { lt: cursor.createdAt } },
+                    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      take: limit + 1,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: {
         id: true,
@@ -43,6 +62,17 @@ export class TestimoniesService {
         author: { select: { firstName: true, lastName: true } },
       },
     });
+    const items = found.slice(0, limit);
+    const last = items[items.length - 1];
+    const nextCursor =
+      found.length > limit
+        ? Buffer.from(
+            JSON.stringify({
+              createdAt: last.createdAt.toISOString(),
+              id: last.id,
+            }),
+          ).toString('base64url')
+        : null;
     const sources = items.map(({ id }) => ({ testimonyId: id }));
     const [counts, mine] = items.length
       ? await Promise.all([
@@ -68,7 +98,7 @@ export class TestimoniesService {
     const mineById = new Map(
       mine.map((row) => [row.testimonyId, row.reaction]),
     );
-    return items.map((item) => {
+    const mapped = items.map((item) => {
       const isOwner = item.authorId === member.id;
       return {
         id: item.id,
@@ -85,6 +115,28 @@ export class TestimoniesService {
         myReaction: mineById.get(item.id) ?? null,
       };
     });
+    return { items: mapped, nextCursor };
+  }
+
+  private decodeCursor(token: string): { createdAt: Date; id: string } {
+    try {
+      const value: unknown = JSON.parse(
+        Buffer.from(token, 'base64url').toString('utf8'),
+      );
+      const cursor = value as { createdAt?: unknown; id?: unknown };
+      const createdAt = new Date(String(cursor.createdAt));
+      if (
+        !cursor ||
+        typeof cursor.id !== 'string' ||
+        typeof cursor.createdAt !== 'string' ||
+        Number.isNaN(createdAt.getTime())
+      ) {
+        throw new Error();
+      }
+      return { createdAt, id: cursor.id };
+    } catch {
+      throw new BadRequestException('Invalid cursor');
+    }
   }
 
   async setReaction(
