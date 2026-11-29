@@ -258,7 +258,6 @@ export const adminMember = object({
 });
 export const ownMember = object({
   ...memberFields,
-  ageVisible: boolean,
   dateOfBirth: { type: 'string', format: 'date', nullable: true },
   weddingDate: { type: 'string', format: 'date', nullable: true },
   celebrationsVisible: boolean,

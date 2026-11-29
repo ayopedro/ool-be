@@ -302,8 +302,8 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       expect(own.body.data).toMatchObject({
         dateOfBirth: dob,
         ageBand: 'AGE_25_34',
-        ageVisible: false,
       });
+      expect(own.body.data).not.toHaveProperty('ageVisible');
       const cleared = await request(server)
         .patch('/members/me')
         .set('Authorization', auth(memberToken))

@@ -103,6 +103,11 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dateOfBirth?: string | null;
 
+  @ApiPropertyOptional({
+    deprecated: true,
+    description:
+      'No longer used: every age band counts towards the anonymous statistics. Accepted and ignored so older clients keep working.',
+  })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   ageVisible?: boolean;
