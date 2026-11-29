@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { json } from 'express';
@@ -8,7 +9,10 @@ import { setupSwagger } from './swagger';
 import { startTelemetry, telemetryMiddleware } from './telemetry/telemetry';
 
 async function bootstrap() {
-  startTelemetry();
+  Logger.log(
+    startTelemetry() ? 'Telemetry enabled' : 'Telemetry disabled',
+    'Telemetry',
+  );
   const app = await NestFactory.create(AppModule);
   app.enableCors();
   app.use('/telemetry/browser', json({ limit: '16kb' }));
