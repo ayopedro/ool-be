@@ -9,6 +9,14 @@ datasource db {
   provider = "postgresql"
 }
 
+model LivestreamSettings {
+  id      String  @id
+  url     String
+  enabled Boolean @default(false)
+
+  @@map("livestream_settings")
+}
+
 model AuthEmailSettings {
   id                String  @id
   from              String

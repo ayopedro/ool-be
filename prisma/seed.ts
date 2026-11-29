@@ -50,6 +50,7 @@ async function seed() {
     'manuals:manage',
     'newsletter:send',
     'email-settings:manage',
+    'livestream:manage',
     'counselling:read',
     'feedback:read',
     'testimonies:moderate',

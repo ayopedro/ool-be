@@ -65,6 +65,8 @@ import {
 } from './recognition-feedback/recognition-feedback.controller';
 import { RecognitionFeedbackService } from './recognition-feedback/recognition-feedback.service';
 import { FeedModule } from './feed/feed.module';
+import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
+import { LivestreamSettingsService } from './livestream/livestream-settings.service';
 
 @Module({
   imports: [
@@ -104,6 +106,7 @@ import { FeedModule } from './feed/feed.module';
     TestimoniesController,
     RecognitionFeedbackController,
     FeedbackController,
+    LivestreamSettingsController,
   ],
   providers: [
     AppService,
@@ -115,6 +118,7 @@ import { FeedModule } from './feed/feed.module';
     CounsellingService,
     TestimoniesService,
     RecognitionFeedbackService,
+    LivestreamSettingsService,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,

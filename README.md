@@ -114,6 +114,13 @@ apply the migration, and update every backend instance before resuming workers
 or changing delivery settings. Older instances do not participate in the
 settings/campaign coordination lock.
 
+Livestream settings are publicly readable at `GET /settings/livestream`.
+Before configuration, the response data is `{"url":"","enabled":false}`.
+Admins with the `livestream:manage` scope can replace both fields with
+`PUT /settings/livestream`. The URL must be an absolute HTTP or HTTPS URL
+of at most 2048 characters; it may be empty only while disabled. A disabled
+stream can retain its URL.
+
 Authentication and newsletter email settings are managed separately at
 `/settings/auth-email` and `/settings/newsletter-email`, with the
 `email-settings:manage` admin scope. Until saved, newsletter settings use
