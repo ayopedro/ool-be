@@ -50,7 +50,9 @@ export type AuditAction =
   | 'testimony_reject'
   | 'auth_email_settings_update'
   | 'newsletter_email_settings_update'
-  | 'livestream_settings_update';
+  | 'livestream_settings_update'
+  | 'bulletin_create'
+  | 'bulletin_replace';
 
 @Injectable()
 export class AuditService {

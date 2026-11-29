@@ -68,6 +68,9 @@ import { RecognitionFeedbackService } from './recognition-feedback/recognition-f
 import { FeedModule } from './feed/feed.module';
 import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
+import { BulletinController } from './bulletins/bulletin.controller';
+import { BulletinService } from './bulletins/bulletin.service';
+import { BulletinStorage } from './bulletins/bulletin.storage';
 
 @Module({
   imports: [
@@ -108,6 +111,7 @@ import { LivestreamSettingsService } from './livestream/livestream-settings.serv
     RecognitionFeedbackController,
     FeedbackController,
     LivestreamSettingsController,
+    BulletinController,
   ],
   providers: [
     AppService,
@@ -120,6 +124,8 @@ import { LivestreamSettingsService } from './livestream/livestream-settings.serv
     TestimoniesService,
     RecognitionFeedbackService,
     LivestreamSettingsService,
+    BulletinService,
+    BulletinStorage,
     { provide: OAuth2Client, useFactory: () => new OAuth2Client() },
     {
       provide: AuthFlowService,

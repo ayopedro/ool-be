@@ -1,0 +1,148 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  ApiBody,
+  ApiBearerAuth,
+  ApiConsumes,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
+import { IsString } from 'class-validator';
+import { Audit } from '../audit/audit-action.decorator';
+import { AdminGuard } from '../auth/admin.guard';
+import { IsPublic } from '../common/decorators/is-public.decorator';
+import { Scopes } from '../common/decorators/scopes.decorator';
+import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { BulletinService, MAX_BULLETIN_BYTES } from './bulletin.service';
+
+class CreateBulletinDto {
+  @IsString()
+  sundayDate!: string;
+}
+
+const bulletinSchema = {
+  type: 'object' as const,
+  required: ['id', 'sundayDate', 'createdAt'],
+  properties: {
+    id: { type: 'string' as const, format: 'uuid' },
+    sundayDate: { type: 'string' as const, format: 'date' },
+    createdAt: { type: 'string' as const, format: 'date-time' },
+  },
+};
+
+const fileUpload = FileInterceptor('file', {
+  limits: { fileSize: MAX_BULLETIN_BYTES + 1, files: 1 },
+});
+
+@ApiTags('Bulletins')
+@Controller('bulletins')
+export class BulletinController {
+  constructor(
+    @Inject(BulletinService) private readonly bulletins: BulletinService,
+  ) {}
+
+  @Get()
+  @IsPublic()
+  @ApiOperation({ summary: 'List public bulletins, newest Sunday first' })
+  @ApiEnvelope(200, { type: 'array', items: bulletinSchema })
+  list() {
+    return this.bulletins.list();
+  }
+
+  @Get(':id/pdf')
+  @IsPublic()
+  @ApiOperation({ summary: 'View a bulletin PDF; use download=1 to download' })
+  @ApiQuery({ name: 'download', required: false, enum: ['1'] })
+  @ApiResponse({
+    status: 200,
+    description: 'PDF',
+    content: {
+      'application/pdf': { schema: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiErrors(400, 404)
+  async pdf(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('download') download: string | undefined,
+    @Res() response: Response,
+  ) {
+    const bulletin = await this.bulletins.pdf(id);
+    const date = bulletin.sundayDate.toISOString().slice(0, 10);
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="bulletin-${date}.pdf"`,
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "sandbox; default-src 'none'",
+      'Cache-Control': 'no-store',
+    });
+    response.send(Buffer.from(bulletin.pdf));
+  }
+
+  @Post()
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Upload a Sunday bulletin' })
+  @Audit('bulletin_create')
+  @Scopes('bulletins:write')
+  @UseGuards(AdminGuard)
+  @UseInterceptors(fileUpload)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['sundayDate', 'file'],
+      properties: {
+        sundayDate: { type: 'string', format: 'date' },
+        file: { type: 'string', format: 'binary' },
+      },
+    },
+  })
+  @ApiEnvelope(201, bulletinSchema)
+  @ApiErrors(400, 401, 403, 409, 413)
+  create(
+    @Body() body: CreateBulletinDto,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+  ) {
+    return this.bulletins.create(body.sundayDate, file);
+  }
+
+  @Put(':id/pdf')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Replace a Sunday bulletin PDF' })
+  @Audit('bulletin_replace')
+  @Scopes('bulletins:write')
+  @UseGuards(AdminGuard)
+  @UseInterceptors(fileUpload)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiEnvelope(200, bulletinSchema)
+  @ApiErrors(400, 401, 403, 404, 413)
+  replace(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+  ) {
+    return this.bulletins.replace(id, file);
+  }
+}
