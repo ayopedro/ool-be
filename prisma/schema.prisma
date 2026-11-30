@@ -364,6 +364,8 @@ model Member {
   celebrationsVisible  Boolean                       @default(false)
   emailVisible         Boolean                       @default(true)
   phoneVisible         Boolean                       @default(true)
+  /// Secret for the member's personal calendar subscription link. Reset to revoke.
+  calendarToken        String?                       @unique
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   departments          DepartmentMembership[]
   groups               GroupMember[]
@@ -748,6 +750,7 @@ model Group {
   members     GroupMember[]
   requests    GroupJoinRequest[]
   posts       GroupPost[]
+  events      Event[]
 
   @@map("groups")
 }
@@ -858,12 +861,37 @@ model Event {
   department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   /// A department event the department has chosen to share on the church website.
   showOnWebsite   Boolean        @default(false)
+  /// Set when a group created it: shown to and reminds its members only.
+  groupId         String?
+  group           Group?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  /// How the event repeats from `date`. Repeating events don't send reminders.
+  repeat          EventRepeat?
+  /// Last date (YYYY-MM-DD) a repeating event happens, if it ends.
+  repeatUntil     String?
+  /// Dates (YYYY-MM-DD) a repeating event is skipped.
+  skipDates       String[]       @default([])
+  /// How long it lasts, for calendars. Defaults to an hour when unset.
+  durationMinutes Int?
+  /// A special one-off event that takes the place of a regular repeating event on its date
+  /// (e.g. a thanksgiving service instead of the usual Sunday service).
+  replacesEventId String?
+  replaces        Event?         @relation("EventReplacements", fields: [replacesEventId], references: [id], onDelete: SetNull)
+  replacements    Event[]        @relation("EventReplacements")
   createdAt       DateTime       @default(now())
   announcements   Announcement[]
   reminder        EventReminder?
 
   @@index([departmentId])
+  @@index([groupId])
+  @@index([replacesEventId])
   @@map("events")
+}
+
+enum EventRepeat {
+  WEEKLY
+  FORTNIGHTLY
+  /// Monthly on the same weekday, e.g. the first Sunday (or the last, from the fifth).
+  MONTHLY
 }
 
 model EventReminder {

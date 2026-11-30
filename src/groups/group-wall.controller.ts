@@ -2,11 +2,14 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Header,
+  HttpCode,
   Inject,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -19,6 +22,8 @@ import {
   DepartmentPostDto as WallPostDto,
   DepartmentWallQueryDto as WallQueryDto,
 } from '../departments/department-wall.controller';
+import { ContentService } from '../content/content.service';
+import { CreateEventDto, UpdateEventDto } from '../content/content.dto';
 import { GroupWallService } from './group-wall.service';
 
 @ApiTags('Group walls')
@@ -27,7 +32,78 @@ export class GroupWallController {
   constructor(
     @Inject(GroupWallService)
     private readonly walls: GroupWallService,
+    @Inject(ContentService) private readonly content: ContentService,
   ) {}
+
+  @Get(':group/events')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'A group’s upcoming events',
+    description: 'Its members, and admins who can view group members.',
+  })
+  @ApiErrors(401, 404)
+  async events(@Req() request: RequestWithUser, @Param('group') group: string) {
+    const { groupId } = await this.walls.eventAccess(request.user, group);
+    return this.content.scopedEvents({ groupId });
+  }
+
+  private async manage(request: RequestWithUser, group: string) {
+    const access = await this.walls.eventAccess(request.user, group);
+    if (!access.canManage) throw new ForbiddenException();
+    return { groupId: access.groupId };
+  }
+
+  @Post(':group/events')
+  @Audit('event_create')
+  @ApiOperation({
+    summary: 'Create an event for a group',
+    description:
+      'For admins who manage group members or events. Reminders go to the group’s members.',
+  })
+  @ApiErrors(400, 401, 403, 404)
+  async createEvent(
+    @Req() request: RequestWithUser,
+    @Param('group') group: string,
+    @Body() dto: CreateEventDto,
+  ) {
+    return this.content.createScopedEvent(
+      await this.manage(request, group),
+      dto,
+    );
+  }
+
+  @Patch(':group/events/:eventId')
+  @Audit('event_update')
+  @ApiOperation({ summary: 'Update a group’s event' })
+  @ApiErrors(400, 401, 403, 404)
+  async updateEvent(
+    @Req() request: RequestWithUser,
+    @Param('group') group: string,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+    @Body() dto: UpdateEventDto,
+  ) {
+    return this.content.updateScopedEvent(
+      await this.manage(request, group),
+      eventId,
+      dto,
+    );
+  }
+
+  @Delete(':group/events/:eventId')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Delete a group’s event' })
+  @ApiErrors(400, 401, 403, 404)
+  async deleteEvent(
+    @Req() request: RequestWithUser,
+    @Param('group') group: string,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+  ) {
+    await this.content.deleteScopedEvent(
+      await this.manage(request, group),
+      eventId,
+    );
+    return null;
+  }
 
   @Get(':group/wall')
   @Header('Cache-Control', 'no-store')

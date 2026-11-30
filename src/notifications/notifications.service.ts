@@ -725,6 +725,8 @@ export class NotificationsService {
           lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
         },
         sendReminder: true,
+        // Repeating events (like weekly services) would remind people every week.
+        repeat: null,
         reminder: null,
       },
       select: { id: true },
@@ -756,24 +758,28 @@ export class NotificationsService {
         data: [{ eventId }],
         skipDuplicates: true,
       });
-      if (!claimed.count || !event.sendReminder) return;
-      if (event.departmentId) {
-        // A department's own event: remind its members, not the whole church.
+      if (!claimed.count || !event.sendReminder || event.repeat) return;
+      if (event.departmentId || event.groupId) {
+        // A department's or group's own event: remind its members, not the whole church.
         const type = NotificationType.EVENT_REMINDER;
-        const members = await tx.departmentMembership.findMany({
-          where: {
-            departmentId: event.departmentId,
-            member: {
-              user: {
-                isActive: true,
-                isSuspended: false,
-                emailVerified: true,
-                notificationTypeMutes: { none: { type } },
-              },
-            },
+        const member = {
+          user: {
+            isActive: true,
+            isSuspended: false,
+            emailVerified: true,
+            notificationTypeMutes: { none: { type } },
           },
-          select: { member: { select: { userId: true } } },
-        });
+        };
+        const select = { member: { select: { userId: true } } };
+        const members = event.departmentId
+          ? await tx.departmentMembership.findMany({
+              where: { departmentId: event.departmentId, member },
+              select,
+            })
+          : await tx.groupMember.findMany({
+              where: { groupId: event.groupId as string, member },
+              select,
+            });
         await tx.notification.createMany({
           data: members.map(({ member }) => ({
             userId: member.userId,
