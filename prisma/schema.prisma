@@ -336,6 +336,8 @@ model User {
   notificationFellowshipMutes NotificationFellowshipMute[]
   ledDepartments              Department[]                 @relation("DepartmentLeaderUser")
   prayerSupports              PrayerSupport[]
+  accountInvites              AccountInvite[]
+  assignedNewcomers           Newcomer[]                   @relation("NewcomerAssignee")
   helpOffers                  HelpOffer[]                  @relation("HelpOfferOwner")
   helpInterests               HelpInterest[]               @relation("HelpInterestUser")
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
@@ -672,6 +674,7 @@ enum NotificationType {
   MEMBERSHIP
   MENTION
   GROUP_POST
+  NEWCOMER
 }
 
 enum NotificationTargetKind {
@@ -685,6 +688,7 @@ enum NotificationTargetKind {
   GROUP
   FELLOWSHIP
   DEPARTMENT
+  NEWCOMER
 }
 
 model Notification {
@@ -881,4 +885,72 @@ model Announcement {
   @@index([status, publishedAt])
   @@index([eventId])
   @@map("announcements")
+}
+
+enum NewcomerStatus {
+  NEW
+  CONTACTED
+  VISITED
+  JOINED
+  NOT_INTERESTED
+}
+
+/**
+ * Someone new to the church, for the follow-up team. Filled in by them on the website or by the team.
+ */
+model Newcomer {
+  id               String         @id @default(uuid())
+  firstName        String
+  lastName         String
+  email            String?
+  phone            String?
+  area             String?
+  heardFrom        String?
+  interests        String[]
+  prayerRequest    String?
+  message          String?
+  wantsVisit       Boolean        @default(false)
+  status           NewcomerStatus @default(NEW)
+  source           String         @default("website")
+  createdByUserId  String?
+  assignedToUserId String?
+  assignedTo       User?          @relation("NewcomerAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  userId           String?
+  invitedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  notes            NewcomerNote[]
+
+  @@index([status, createdAt])
+  @@index([email])
+  @@map("newcomers")
+}
+
+model NewcomerNote {
+  id           String   @id @default(uuid())
+  newcomerId   String
+  authorUserId String?
+  authorName   String
+  body         String
+  createdAt    DateTime @default(now())
+  newcomer     Newcomer @relation(fields: [newcomerId], references: [id], onDelete: Cascade)
+
+  @@index([newcomerId, createdAt])
+  @@map("newcomer_notes")
+}
+
+/**
+ * A link emailed to someone whose account the church created, to set their password.
+ */
+model AccountInvite {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("account_invites")
 }
