@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { onlineGivingEnabled } from '../giving/giving.config';
 import { ChurchSettingsDto, GivingAccountDto } from './church-settings.dto';
 
 const ID = 'church';
@@ -105,6 +106,7 @@ export class ChurchSettingsService {
       carePhone: settings.carePhone,
       givingReasons: settings.givingReasons,
       givingAccounts: settings.givingAccounts,
+      onlineGiving: onlineGivingEnabled(),
       banner: showBanner
         ? {
             message: settings.bannerMessage,

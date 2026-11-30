@@ -91,6 +91,8 @@ import { NewcomersService } from './newcomers/newcomers.service';
 import { AccountInvitesService } from './newcomers/account-invites.service';
 import { GroupWallService } from './groups/group-wall.service';
 import { ChurchSettingsService } from './church-settings/church-settings.service';
+import { GivingController } from './giving/giving.controller';
+import { GivingService } from './giving/giving.service';
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
 import { BulletinController } from './bulletins/bulletin.controller';
 import { BulletinService } from './bulletins/bulletin.service';
@@ -144,6 +146,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     FeedbackController,
     LivestreamSettingsController,
     ChurchSettingsController,
+    GivingController,
     GroupWallController,
     NewcomersController,
     AccountInvitesController,
@@ -169,6 +172,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     RecognitionFeedbackService,
     LivestreamSettingsService,
     ChurchSettingsService,
+    GivingService,
     GroupWallService,
     NewcomersService,
     AccountInvitesService,

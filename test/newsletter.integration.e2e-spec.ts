@@ -108,7 +108,7 @@ describe.skipIf(!databaseUrl)(
       vi.stubEnv('MESSAGE_PROVIDER', 'sendgrid');
       vi.stubEnv('MESSAGE_FROM', 'sender@example.test');
       vi.stubEnv('SENDGRID_API_KEY', 'test');
-      vi.stubEnv('NEWSLETTER_FRONTEND_URL', 'https://frontend.example.test');
+      vi.stubEnv('FRONTEND_URL', 'https://frontend.example.test');
       vi.stubEnv(
         'NEWSLETTER_TOKEN_SECRET',
         'a-stable-test-secret-at-least-32-characters',

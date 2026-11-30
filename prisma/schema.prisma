@@ -794,6 +794,7 @@ model Department {
   leaderUser     User?                   @relation("DepartmentLeaderUser", fields: [leaderUserId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   posts          DepartmentPost[]
   joinRequests   DepartmentJoinRequest[]
+  events         Event[]
 
   @@map("departments")
 }
@@ -848,10 +849,20 @@ model Event {
   imageAlt        String?
   calendarUrl     String?
   registrationUrl String?
+  /// Notify people the day before (requires a start time).
+  sendReminder    Boolean        @default(true)
+  /// Christian social responsibility (outreach) events also appear on the CSR page.
+  isCsr           Boolean        @default(false)
+  /// Set when a department created it: reminders go to its members only.
+  departmentId    String?
+  department      Department?    @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  /// A department event the department has chosen to share on the church website.
+  showOnWebsite   Boolean        @default(false)
   createdAt       DateTime       @default(now())
   announcements   Announcement[]
   reminder        EventReminder?
 
+  @@index([departmentId])
   @@map("events")
 }
 

@@ -66,6 +66,19 @@ export class NewcomersController {
     return this.newcomers.list(query, request.user);
   }
 
+  @Get('admin/insights')
+  @AdminScopes(NEWCOMERS_SCOPE)
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'New member analytics',
+    description:
+      'Arrivals and joins over the last six months, progress, how people heard about us and their interests.',
+  })
+  insights() {
+    return this.newcomers.insights();
+  }
+
   @Get('admin/team')
   @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')

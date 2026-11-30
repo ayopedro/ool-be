@@ -30,6 +30,7 @@ describe('ChurchSettingsService', () => {
       carePhone: null,
       givingReasons: [],
       givingAccounts: [],
+      onlineGiving: false,
       banner: null,
     });
   });

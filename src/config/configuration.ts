@@ -20,7 +20,7 @@ export function configuration() {
       googleClientId: env('GOOGLE_CLIENT_ID'),
     },
     newsletter: {
-      frontendUrl: env('NEWSLETTER_FRONTEND_URL', ''),
+      frontendUrl: env('FRONTEND_URL', ''),
       tokenSecret: env('NEWSLETTER_TOKEN_SECRET', ''),
       sanityProjectId: env('SANITY_PROJECT_ID', ''),
       sanityDataset: env('SANITY_DATASET', ''),
