@@ -122,6 +122,22 @@ export class NewcomersService {
         phone: true,
       },
     });
+    // Prayer requests also go to the intercessors' prayer wall.
+    if (dto.prayerRequest)
+      await this.prisma.prayerRequest
+        .create({
+          data: {
+            message: dto.prayerRequest,
+            name: `${record.firstName} ${record.lastName}`.trim(),
+            email: record.email,
+            isAnonymous: false,
+          },
+        })
+        .catch(() =>
+          this.logger.error(
+            'Failed to pass a new member’s prayer request to the intercessors',
+          ),
+        );
     let account: 'invited' | 'existing' | null = null;
     if (dto.createAccount && record.email) {
       const result = await this.invites.inviteOrLink({
@@ -319,6 +335,80 @@ export class NewcomersService {
       },
     });
     return { ...(await this.get(id)), account: result.status };
+  }
+
+  /**
+   * How the church is doing at welcoming people: arrivals per month, progress through follow-up,
+   * how people heard about us and what they're interested in.
+   */
+  async insights(now = new Date()) {
+    const start = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1),
+    );
+    const [statuses, recent, heard, all, withAccounts, wantVisits] =
+      await Promise.all([
+        this.prisma.newcomer.groupBy({
+          by: ['status'],
+          _count: { _all: true },
+        }),
+        this.prisma.newcomer.findMany({
+          where: { createdAt: { gte: start } },
+          select: { createdAt: true, status: true, source: true },
+        }),
+        this.prisma.newcomer.groupBy({
+          by: ['heardFrom'],
+          where: { heardFrom: { not: null } },
+          _count: { _all: true },
+        }),
+        this.prisma.newcomer.findMany({ select: { interests: true } }),
+        this.prisma.newcomer.count({ where: { userId: { not: null } } }),
+        this.prisma.newcomer.count({
+          where: { wantsVisit: true, status: 'NEW' },
+        }),
+      ]);
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(
+        Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + index, 1),
+      );
+      return { month: date.toISOString().slice(0, 7), arrived: 0, joined: 0 };
+    });
+    for (const item of recent) {
+      const entry = months.find(
+        (month) => month.month === item.createdAt.toISOString().slice(0, 7),
+      );
+      if (!entry) continue;
+      entry.arrived += 1;
+      if (item.status === 'JOINED') entry.joined += 1;
+    }
+    const byStatus = Object.fromEntries(
+      statuses.map((row) => [row.status, row._count._all]),
+    ) as Partial<Record<string, number>>;
+    const total = statuses.reduce((sum, row) => sum + row._count._all, 0);
+    const interests = new Map<string, number>();
+    for (const item of all)
+      for (const interest of item.interests)
+        interests.set(interest, (interests.get(interest) ?? 0) + 1);
+    const contacted = total - (byStatus.NEW ?? 0);
+    return {
+      total,
+      byStatus,
+      // Share of people who've been contacted, and who went on to join.
+      contactedRate: total ? contacted / total : 0,
+      joinedRate: total ? (byStatus.JOINED ?? 0) / total : 0,
+      withAccounts,
+      waitingForVisit: wantVisits,
+      fromWebsite: recent.filter((item) => item.source === 'website').length,
+      months,
+      heardFrom: heard
+        .map((row) => ({
+          label: row.heardFrom as string,
+          count: row._count._all,
+        }))
+        .sort((a, b) => b.count - a.count),
+      interests: [...interests.entries()]
+        .map(([interest, count]) => ({ interest, count }))
+        .sort((a, b) => b.count - a.count),
+    };
   }
 
   /** People who can be given someone to follow up. */

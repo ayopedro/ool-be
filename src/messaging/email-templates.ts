@@ -45,7 +45,7 @@ export function inlineImagesFor(html: string | undefined): InlineImage[] {
 
 /** The public website, for links in the footer (left out when it isn't configured). */
 function siteUrl() {
-  const value = process.env.NEWSLETTER_FRONTEND_URL?.trim().replace(/\/+$/, '');
+  const value = process.env.FRONTEND_URL?.trim().replace(/\/+$/, '');
   return value && /^https?:\/\//.test(value) ? value : undefined;
 }
 

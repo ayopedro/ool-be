@@ -336,6 +336,45 @@ export class DepartmentsService {
     return department;
   }
 
+  /** The department's leader, or an admin who edits departments or manages events. */
+  async requireEventManager(user: AuthenticatedUser, id: string) {
+    const department = await this.prisma.department.findFirst({
+      where: { id, archived: false },
+      select: {
+        id: true,
+        leaderUserId: true,
+        leader: { select: { member: { select: { userId: true } } } },
+      },
+    });
+    if (!department) throw new NotFoundException('Department not found');
+    const isLeader =
+      department.leaderUserId === user.id ||
+      department.leader?.member.userId === user.id;
+    const isAdmin =
+      user.role.name === 'admin' &&
+      (hasScope(user, 'departments:edit') || hasScope(user, 'events:write'));
+    if (!isLeader && !isAdmin) throw new ForbiddenException();
+    return department;
+  }
+
+  /** Whether this person can see a department's events (its members, leader and admins). */
+  async canSeeEvents(user: AuthenticatedUser, id: string) {
+    if (user.role.name === 'admin' && hasScope(user, 'departments:view'))
+      return true;
+    const department = await this.prisma.department.findFirst({
+      where: {
+        id,
+        archived: false,
+        OR: [
+          { leaderUserId: user.id },
+          { memberships: { some: { member: { userId: user.id } } } },
+        ],
+      },
+      select: { id: true },
+    });
+    return Boolean(department);
+  }
+
   /** Ask to join a public department. The leader is told. */
   async requestToJoin(user: AuthenticatedUser, id: string) {
     const member = await this.memberFor(user.id);

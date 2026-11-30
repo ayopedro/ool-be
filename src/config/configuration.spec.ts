@@ -45,7 +45,7 @@ describe('configuration', () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://localhost:5432/ool');
     vi.stubEnv('REDIS_URL', undefined);
     for (const name of [
-      'NEWSLETTER_FRONTEND_URL',
+      'FRONTEND_URL',
       'NEWSLETTER_TOKEN_SECRET',
       'SANITY_PROJECT_ID',
       'SANITY_DATASET',

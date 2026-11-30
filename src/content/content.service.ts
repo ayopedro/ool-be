@@ -23,19 +23,28 @@ export class ContentService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  /**
+   * Church-wide events, plus department events their department chose to share.
+   * Other department events are shown on the department's wall only.
+   */
   events() {
     return this.prisma.event.findMany({
+      where: { OR: [{ departmentId: null }, { showOnWebsite: true }] },
+      include: { department: { select: { name: true, slug: true } } },
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
     });
   }
 
   async event(id: string) {
-    const event = await this.prisma.event.findUnique({ where: { id } });
+    const event = await this.prisma.event.findUnique({
+      where: { id },
+      include: { department: { select: { name: true, slug: true } } },
+    });
     if (!event) throw new NotFoundException('Event not found');
     return event;
   }
 
-  createEvent(dto: CreateEventRequestDto) {
+  createEvent(dto: CreateEventRequestDto & { departmentId?: string }) {
     const { createAnnouncement, startsAt, startTimezone, ...fields } = dto;
     const start = startsAt == null ? null : new Date(startsAt);
     validateEventStart(dto.date, start, startTimezone ?? null, startsAt);
@@ -92,6 +101,36 @@ export class ContentService {
       },
       { isolationLevel: 'Serializable' },
     );
+  }
+
+  /** Events a department has created, soonest first. */
+  departmentEvents(departmentId: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    return this.prisma.event.findMany({
+      where: { departmentId, date: { gte: today } },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /** Deletes an event, but only one that belongs to this department. */
+  async deleteDepartmentEvent(departmentId: string, id: string) {
+    const deleted = await this.prisma.event.deleteMany({
+      where: { id, departmentId },
+    });
+    if (!deleted.count) throw new NotFoundException('Event not found');
+  }
+
+  async updateDepartmentEvent(
+    departmentId: string,
+    id: string,
+    dto: UpdateEventDto,
+  ) {
+    const owned = await this.prisma.event.findFirst({
+      where: { id, departmentId },
+      select: { id: true },
+    });
+    if (!owned) throw new NotFoundException('Event not found');
+    return this.updateEvent(id, dto);
   }
 
   announcements() {

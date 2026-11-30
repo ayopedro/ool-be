@@ -40,7 +40,7 @@ export class AccountInvitesService {
       url = new URL(raw);
     } catch {
       throw new ServiceUnavailableException(
-        'Set NEWSLETTER_FRONTEND_URL so invitation links point at the website',
+        'Set FRONTEND_URL so invitation links point at the website',
       );
     }
     url.pathname = `${url.pathname.replace(/\/+$/, '')}/welcome/${token}`;

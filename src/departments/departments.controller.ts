@@ -1,4 +1,6 @@
 import {
+  Inject,
+  ForbiddenException,
   Body,
   Controller,
   Delete,
@@ -32,11 +34,16 @@ import {
   UpdateDepartmentDto,
 } from './departments.dto';
 import { DepartmentsService } from './departments.service';
+import { ContentService } from '../content/content.service';
+import { CreateEventDto, UpdateEventDto } from '../content/content.dto';
 
 @ApiTags('Departments')
 @Controller('departments')
 export class DepartmentsController {
-  constructor(private readonly departments: DepartmentsService) {}
+  constructor(
+    private readonly departments: DepartmentsService,
+    @Inject(ContentService) private readonly content: ContentService,
+  ) {}
 
   @Get('public')
   @IsPublic()
@@ -160,6 +167,66 @@ export class DepartmentsController {
   @AdminScopes('departments:archive')
   restore(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, false);
+  }
+
+  @Get(':id/events')
+  @ApiOperation({
+    summary: 'Upcoming events a department has created',
+    description: 'For its members, leader and admins who can view departments.',
+  })
+  @ApiErrors(400, 403)
+  async events(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    if (!(await this.departments.canSeeEvents(req.user, id)))
+      throw new ForbiddenException();
+    return this.content.departmentEvents(id);
+  }
+
+  @Post(':id/events')
+  @Audit('event_create')
+  @ApiOperation({
+    summary: 'Create an event for a department',
+    description:
+      'For the department leader, and admins who edit departments or manage events. Reminders go to the department’s members.',
+  })
+  @ApiErrors(400, 403, 404)
+  async createEvent(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateEventDto,
+  ) {
+    await this.departments.requireEventManager(req.user, id);
+    return this.content.createEvent({ ...dto, departmentId: id });
+  }
+
+  @Patch(':id/events/:eventId')
+  @Audit('event_update')
+  @ApiOperation({ summary: 'Update a department’s event' })
+  @ApiErrors(400, 403, 404)
+  async updateEvent(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+    @Body() dto: UpdateEventDto,
+  ) {
+    await this.departments.requireEventManager(req.user, id);
+    return this.content.updateDepartmentEvent(id, eventId, dto);
+  }
+
+  @Delete(':id/events/:eventId')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Delete a department’s event' })
+  @ApiErrors(400, 403, 404)
+  async deleteEvent(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('eventId', ParseUUIDPipe) eventId: string,
+  ) {
+    await this.departments.requireEventManager(req.user, id);
+    await this.content.deleteDepartmentEvent(id, eventId);
+    return null;
   }
 
   @Post(':id/join')

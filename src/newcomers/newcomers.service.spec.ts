@@ -22,7 +22,9 @@ function setup() {
   const update = vi.fn().mockResolvedValue({});
   const createMany = vi.fn().mockResolvedValue({ count: 1 });
   const userFindMany = vi.fn().mockResolvedValue([{ id: 'team-1' }]);
+  const prayerCreate = vi.fn().mockResolvedValue({});
   const prisma = {
+    prayerRequest: { create: prayerCreate },
     newcomer: { create, update },
     notification: { createMany },
     user: { findMany: userFindMany },
@@ -33,7 +35,7 @@ function setup() {
   const service = new NewcomersService(prisma, {
     inviteOrLink,
   } as unknown as AccountInvitesService);
-  return { service, create, update, createMany, inviteOrLink };
+  return { service, create, update, createMany, inviteOrLink, prayerCreate };
 }
 
 describe('NewcomersService', () => {
@@ -90,5 +92,70 @@ describe('NewcomersService', () => {
     const { service, create } = setup();
     await service.submit({ ...details, website: 'spam' });
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('passes prayer requests to the intercessors', async () => {
+    const { service, prayerCreate } = setup();
+    await service.submit({ ...details, prayerRequest: 'Pray for my family' });
+    expect(prayerCreate).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        message: 'Pray for my family',
+        name: 'Thomas Didymus',
+        isAnonymous: false,
+      }),
+    });
+  });
+
+  it('summarises arrivals, progress and interests', async () => {
+    const now = new Date('2026-11-30T12:00:00Z');
+    const prisma = {
+      newcomer: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValueOnce([
+            { status: 'NEW', _count: { _all: 1 } },
+            { status: 'JOINED', _count: { _all: 1 } },
+          ])
+          .mockResolvedValueOnce([
+            { heardFrom: 'Social media', _count: { _all: 2 } },
+          ]),
+        findMany: vi
+          .fn()
+          .mockResolvedValueOnce([
+            {
+              createdAt: new Date('2026-11-02'),
+              status: 'JOINED',
+              source: 'website',
+            },
+            {
+              createdAt: new Date('2026-10-05'),
+              status: 'NEW',
+              source: 'team',
+            },
+          ])
+          .mockResolvedValueOnce([
+            { interests: ['baptism', 'prayer'] },
+            { interests: ['baptism'] },
+          ]),
+        count: vi.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const insights = await new NewcomersService(
+      prisma,
+      {} as AccountInvitesService,
+    ).insights(now);
+    expect(insights.total).toBe(2);
+    expect(insights.joinedRate).toBe(0.5);
+    expect(insights.months.at(-1)).toEqual({
+      month: '2026-11',
+      arrived: 1,
+      joined: 1,
+    });
+    expect(insights.months.at(-2)).toEqual({
+      month: '2026-10',
+      arrived: 1,
+      joined: 0,
+    });
+    expect(insights.interests[0]).toEqual({ interest: 'baptism', count: 2 });
   });
 });

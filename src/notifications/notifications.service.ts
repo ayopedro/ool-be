@@ -724,6 +724,7 @@ export class NotificationsService {
           gt: now,
           lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
         },
+        sendReminder: true,
         reminder: null,
       },
       select: { id: true },
@@ -755,7 +756,37 @@ export class NotificationsService {
         data: [{ eventId }],
         skipDuplicates: true,
       });
-      if (!claimed.count) return;
+      if (!claimed.count || !event.sendReminder) return;
+      if (event.departmentId) {
+        // A department's own event: remind its members, not the whole church.
+        const type = NotificationType.EVENT_REMINDER;
+        const members = await tx.departmentMembership.findMany({
+          where: {
+            departmentId: event.departmentId,
+            member: {
+              user: {
+                isActive: true,
+                isSuspended: false,
+                emailVerified: true,
+                notificationTypeMutes: { none: { type } },
+              },
+            },
+          },
+          select: { member: { select: { userId: true } } },
+        });
+        await tx.notification.createMany({
+          data: members.map(({ member }) => ({
+            userId: member.userId,
+            type,
+            title: 'Upcoming event',
+            body: event.title,
+            targetKind: 'EVENT' as const,
+            targetId: event.id,
+          })),
+          skipDuplicates: true,
+        });
+        return;
+      }
       await this.broadcast(tx, NotificationType.EVENT_REMINDER, {
         id: event.id,
         title: 'Upcoming event',

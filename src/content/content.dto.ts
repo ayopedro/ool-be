@@ -68,6 +68,31 @@ export class CreateEventDto {
   @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
   @MaxLength(2048)
   registrationUrl?: string | null;
+
+  @ApiPropertyOptional({
+    default: true,
+    description: 'Send a reminder the day before. Needs a start time.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  sendReminder?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description: 'A Christian social responsibility (outreach) event.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isCsr?: boolean;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'For department events: also list it on the church website.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  showOnWebsite?: boolean;
 }
 
 export class CreateEventRequestDto extends CreateEventDto {
