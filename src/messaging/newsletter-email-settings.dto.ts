@@ -1,12 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsEmail,
   IsEnum,
   IsString,
   Matches,
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { IsSenderAddress } from './sender-address';
 import { MessageProvider } from './message-provider.enum';
 import { SmtpSettingsDto } from './smtp-settings.dto';
 
@@ -15,9 +15,11 @@ export class NewsletterEmailSettingsDto extends SmtpSettingsDto {
   @IsEnum(MessageProvider)
   provider: MessageProvider;
 
-  @ApiProperty()
-  @IsEmail()
-  @MaxLength(254)
+  @ApiProperty({
+    description:
+      'Sender: an email address, or a name and address such as `Oasis of Life <info@example.org>`.',
+  })
+  @IsSenderAddress()
   from: string;
 
   @ApiPropertyOptional({

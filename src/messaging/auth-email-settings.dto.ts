@@ -1,12 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
-  IsEmail,
   IsString,
   Matches,
   MaxLength,
   ValidateIf,
   IsIn,
 } from 'class-validator';
+import { IsSenderAddress } from './sender-address';
 import { SmtpSettingsDto } from './smtp-settings.dto';
 
 export class AuthEmailSettingsDto extends SmtpSettingsDto {
@@ -14,9 +14,11 @@ export class AuthEmailSettingsDto extends SmtpSettingsDto {
   @ValidateIf((dto: AuthEmailSettingsDto) => dto.provider !== undefined)
   @IsIn(['resend', 'smtp'])
   provider?: 'resend' | 'smtp';
-  @ApiProperty()
-  @IsEmail()
-  @MaxLength(254)
+  @ApiProperty({
+    description:
+      'Sender: an email address, or a name and address such as `Oasis of Life <info@example.org>`.',
+  })
+  @IsSenderAddress()
   from: string;
 
   @ApiPropertyOptional({

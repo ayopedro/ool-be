@@ -34,7 +34,10 @@ model HomepageSettings {
 model ChurchSettings {
   id               String    @id
   intercessorPhone String?
+  churchPhone      String?
+  carePhone        String?
   givingAccounts   Json      @default("[]")
+  givingReasons    Json      @default("[]")
   bannerEnabled    Boolean   @default(false)
   bannerMessage    String?
   bannerTone       String    @default("info")

@@ -166,8 +166,7 @@ export class GroupsService {
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
-        if (!group.access)
-          throw new ConflictException('Contact the church to join this group');
+        // Groups saved without a type take requests, like closed groups.
         if (group.access === 'information-only')
           throw new ConflictException('This group does not accept members');
         const member = await tx.member.findUnique({

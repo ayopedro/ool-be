@@ -36,6 +36,35 @@ function accounts(value: unknown): GivingAccount[] {
     });
 }
 
+export type GivingReason = {
+  label: string;
+  description: string | null;
+  url: string | null;
+  reference: string | null;
+};
+
+function reasons(value: unknown): GivingReason[] {
+  if (!Array.isArray(value)) return [];
+  const text = (item: Record<string, unknown>, key: string) =>
+    typeof item[key] === 'string' && item[key] ? item[key] : null;
+  return value
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === 'object' &&
+        item !== null &&
+        Boolean(text(item, 'label')),
+    )
+    .map((item) => {
+      const url = text(item, 'url');
+      return {
+        label: text(item, 'label') as string,
+        description: text(item, 'description'),
+        url: url?.startsWith('https://') ? url : null,
+        reference: text(item, 'reference'),
+      };
+    });
+}
+
 @Injectable()
 export class ChurchSettingsService {
   constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
@@ -49,6 +78,9 @@ export class ChurchSettingsService {
     const saved = await this.load();
     return {
       intercessorPhone: saved?.intercessorPhone ?? null,
+      churchPhone: saved?.churchPhone ?? null,
+      carePhone: saved?.carePhone ?? null,
+      givingReasons: reasons(saved?.givingReasons),
       givingAccounts: accounts(saved?.givingAccounts),
       bannerEnabled: saved?.bannerEnabled ?? false,
       bannerMessage: saved?.bannerMessage ?? null,
@@ -69,6 +101,9 @@ export class ChurchSettingsService {
       (settings.bannerAudience === 'everyone' || signedIn);
     return {
       intercessorPhone: settings.intercessorPhone,
+      churchPhone: settings.churchPhone,
+      carePhone: settings.carePhone,
+      givingReasons: settings.givingReasons,
       givingAccounts: settings.givingAccounts,
       banner: showBanner
         ? {
@@ -98,6 +133,14 @@ export class ChurchSettingsService {
     );
     const data = {
       intercessorPhone: dto.intercessorPhone ?? null,
+      churchPhone: dto.churchPhone ?? null,
+      carePhone: dto.carePhone ?? null,
+      givingReasons: (dto.givingReasons ?? []).map((reason) => ({
+        label: reason.label,
+        description: reason.description ?? null,
+        url: reason.url ?? null,
+        reference: reason.reference ?? null,
+      })),
       givingAccounts: dto.givingAccounts.map((account: GivingAccountDto) => ({
         label: account.label,
         accountName: account.accountName,
