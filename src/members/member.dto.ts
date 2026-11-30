@@ -3,6 +3,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -50,10 +51,24 @@ export class MemberQueryDto {
   pageSize = 20;
 }
 
+export const MEMBER_SORTS = [
+  'last-name',
+  'first-name',
+  'name-desc',
+  'recent-login',
+  'least-recent-login',
+] as const;
+export type MemberSort = (typeof MEMBER_SORTS)[number];
+
 export class AdminMemberQueryDto extends MemberQueryDto {
   @IsOptional()
   @IsEnum(MemberStatus)
   status?: MemberStatus;
+
+  @ApiPropertyOptional({ enum: MEMBER_SORTS, default: 'last-name' })
+  @IsOptional()
+  @IsIn(MEMBER_SORTS)
+  sort?: MemberSort;
 }
 
 export class UpdateMemberDto {

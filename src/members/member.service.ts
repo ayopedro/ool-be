@@ -12,6 +12,7 @@ import { celebrationStartDate, upcomingCelebrations } from './celebrations';
 import {
   CelebrationQueryDto,
   MemberQueryDto,
+  type MemberSort,
   MemberStatus,
   UpdateMemberDto,
   UpdateOwnMemberDto,
@@ -93,6 +94,35 @@ function searchWhere(
   };
 }
 
+/** Members sort by last name unless an admin chooses another order. */
+function memberOrder(
+  sort?: MemberSort,
+): Prisma.MemberOrderByWithRelationInput[] {
+  const byName: Prisma.MemberOrderByWithRelationInput[] = [
+    { lastName: 'asc' },
+    { firstName: 'asc' },
+    { id: 'asc' },
+  ];
+  switch (sort) {
+    case 'first-name':
+      return [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }];
+    case 'name-desc':
+      return [{ lastName: 'desc' }, { firstName: 'desc' }, { id: 'desc' }];
+    case 'recent-login':
+      return [
+        { user: { lastLogin: { sort: 'desc', nulls: 'last' } } },
+        ...byName,
+      ];
+    case 'least-recent-login':
+      return [
+        { user: { lastLogin: { sort: 'asc', nulls: 'first' } } },
+        ...byName,
+      ];
+    default:
+      return byName;
+  }
+}
+
 function statusWhere(value?: MemberStatus): Prisma.UserWhereInput {
   switch (value) {
     case MemberStatus.ACTIVE:
@@ -114,7 +144,7 @@ export class MemberService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(
-    query: MemberQueryDto,
+    query: MemberQueryDto & { sort?: MemberSort },
     admin: boolean,
     requestedStatus?: MemberStatus,
   ) {
@@ -126,7 +156,7 @@ export class MemberService {
       this.prisma.member.findMany({
         where,
         select: memberSelect,
-        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+        orderBy: memberOrder(admin ? query.sort : undefined),
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),

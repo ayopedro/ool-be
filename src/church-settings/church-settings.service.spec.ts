@@ -26,6 +26,9 @@ describe('ChurchSettingsService', () => {
     const { settings } = service(null);
     await expect(settings.public(false)).resolves.toEqual({
       intercessorPhone: null,
+      churchPhone: null,
+      carePhone: null,
+      givingReasons: [],
       givingAccounts: [],
       banner: null,
     });
@@ -57,12 +60,34 @@ describe('ChurchSettingsService', () => {
       'bannerUpdatedAt',
     );
     await settings.save({ ...dto, bannerMessage: 'New time: 10am' });
-    expect(upsert.mock.calls[1][0].update.bannerUpdatedAt).toBeInstanceOf(
-      Date,
-    );
+    expect(upsert.mock.calls[1][0].update.bannerUpdatedAt).toBeInstanceOf(Date);
     expect(upsert.mock.calls[1][0].update.givingAccounts[0]).toMatchObject({
       label: 'Tithes',
       sortCode: null,
     });
+  });
+
+  it('keeps giving reasons, dropping links that are not https', async () => {
+    const { settings } = service({
+      givingReasons: [
+        {
+          label: 'Tithe',
+          url: 'https://pay.example/tithe',
+          reference: 'TITHE',
+        },
+        { label: 'Offering', url: 'javascript:alert(1)' },
+        { label: '' },
+      ],
+      givingAccounts: [],
+    });
+    expect((await settings.public(false)).givingReasons).toEqual([
+      {
+        label: 'Tithe',
+        description: null,
+        url: 'https://pay.example/tithe',
+        reference: 'TITHE',
+      },
+      { label: 'Offering', description: null, url: null, reference: null },
+    ]);
   });
 });

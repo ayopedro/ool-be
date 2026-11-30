@@ -227,10 +227,16 @@ export class DashboardService {
         : Promise.resolve(null),
       isSuperAdmin
         ? this.prisma.prayerRequest
-            .count({ where: { archivedAt: null, createdAt: { gte: week } } })
+            // Only requests you haven't prayed for yet, like your "Open" list on the prayer wall.
+            .count({
+              where: {
+                createdAt: { gte: week },
+                prayers: { none: { userId: user.id } },
+              },
+            })
             .then((count) => ({
               key: 'prayer',
-              label: 'Prayer requests this week',
+              label: 'Prayer requests to pray for',
               count,
               href: '/portal/prayer-wall',
             }))
