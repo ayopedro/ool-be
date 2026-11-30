@@ -93,3 +93,59 @@ describe('announcement publication', () => {
     expect(tx.notification.deleteMany).toHaveBeenCalledOnce();
   });
 });
+
+describe('special events replacing regular ones', () => {
+  const sunday = {
+    id: '11111111-1111-4111-8111-111111111111',
+    title: 'Sunday service',
+    date: '2026-11-01',
+    repeat: 'WEEKLY',
+    repeatUntil: null,
+    skipDates: [],
+    departmentId: null,
+    groupId: null,
+  };
+
+  function service(regular: unknown = sunday) {
+    const create = vi.fn((args: { data: unknown }) =>
+      Promise.resolve({ id: 'new', ...(args.data as object) }),
+    );
+    const tx = {
+      event: { create, findUnique: vi.fn().mockResolvedValue(regular) },
+    };
+    const prisma = {
+      $transaction: (callback: (tx: unknown) => unknown) => callback(tx),
+    } as unknown as PrismaService;
+    return {
+      content: new ContentService(prisma, {} as NotificationsService),
+      create,
+    };
+  }
+
+  const special = {
+    title: 'Thanksgiving service',
+    date: '2026-12-06',
+    times: '10am',
+    replacesEventId: sunday.id,
+  };
+
+  it('links a one-off event to the regular event it replaces on that date', async () => {
+    const { content, create } = service();
+    await content.createEvent(special);
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ replacesEventId: sunday.id }),
+    });
+  });
+
+  it('refuses dates the regular event does not happen on, repeating replacements and non-church events', async () => {
+    await expect(
+      service().content.createEvent({ ...special, date: '2026-12-07' }),
+    ).rejects.toThrow('Sunday service doesn’t happen on this date');
+    await expect(
+      service().content.createEvent({ ...special, repeat: 'WEEKLY' }),
+    ).rejects.toThrow('Only a one-off event can replace a regular event');
+    await expect(
+      service({ ...sunday, departmentId: 'd1' }).content.createEvent(special),
+    ).rejects.toThrow('Choose a regular church event to replace');
+  });
+});

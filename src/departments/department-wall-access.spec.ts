@@ -25,10 +25,13 @@ describe('department wall access', () => {
     ],
     [
       { isMember: false, isLeader: false, canViewAll: true, canEdit: true },
-      { canView: true, canPost: false, canModerate: true },
+      { canView: true, canPost: true, canModerate: true },
     ],
   ])('%o -> %o', (input, expected) => {
-    expect(departmentWallAccess(input)).toEqual(expected);
+    expect(departmentWallAccess(input)).toEqual({
+      isMember: input.isMember,
+      ...expected,
+    });
   });
 
   it('round-trips cursors and rejects bad ones', () => {

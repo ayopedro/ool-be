@@ -1,0 +1,181 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../database/prisma.service';
+import { CalendarService } from './calendar.service';
+
+const event = (overrides: Record<string, unknown>) => ({
+  id: 'e1',
+  title: 'Sunday service',
+  description: null,
+  date: '2026-11-01',
+  times: '9am & 11am',
+  startsAt: new Date('2026-11-01T09:00:00Z'),
+  startTimezone: 'Europe/London',
+  location: 'Main hall',
+  isCsr: false,
+  departmentId: null,
+  groupId: null,
+  showOnWebsite: false,
+  repeat: 'WEEKLY',
+  repeatUntil: null,
+  skipDates: [],
+  durationMinutes: 105,
+  department: null,
+  group: null,
+  replaces: null,
+  replacements: [],
+  ...overrides,
+});
+
+const fellowship = {
+  id: 'f1',
+  slug: 'shirley',
+  name: 'Shirley fellowship',
+  meetingDayOfWeek: 4,
+  meetingStartTime: '19:30',
+  timezone: 'Europe/London',
+  meetingMode: 'HYBRID',
+  venueName: null,
+  area: 'Shirley',
+};
+
+function service(member: unknown = null, events: unknown[] = []) {
+  const prisma = {
+    member: {
+      findUnique: vi.fn().mockResolvedValue(member),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'm2',
+          firstName: 'Tobi',
+          lastName: 'Adeyemi',
+          dateOfBirth: new Date('1990-12-10T00:00:00Z'),
+          weddingDate: null,
+        },
+      ]),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    event: { findMany: vi.fn().mockResolvedValue(events) },
+  };
+  return {
+    calendar: new CalendarService(prisma as unknown as PrismaService),
+    prisma,
+  };
+}
+
+describe('CalendarService', () => {
+  beforeEach(() => vi.stubEnv('FRONTEND_URL', 'https://church.example'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('limits the range', async () => {
+    const { calendar } = service();
+    await expect(calendar.items('2026-12-10', '2026-12-01')).rejects.toThrow();
+    await expect(calendar.items('2026-01-01', '2026-12-31')).rejects.toThrow(
+      'at most 100 days',
+    );
+  });
+
+  it('shows visitors repeating church events and nothing private', async () => {
+    const { calendar, prisma } = service(null, [event({})]);
+    const items = await calendar.items('2026-12-01', '2026-12-14');
+    expect(prisma.member.findUnique).not.toHaveBeenCalled();
+    expect(items.map((item) => [item.date, item.title, item.sortTime])).toEqual(
+      [
+        ['2026-12-06', 'Sunday service', '09:00'],
+        ['2026-12-13', 'Sunday service', '09:00'],
+      ],
+    );
+    expect(items[0]).toMatchObject({
+      path: '/events/e1',
+      repeats: true,
+      private: false,
+      mine: false,
+    });
+  });
+
+  it('drops a regular event on dates a special event replaces it', async () => {
+    const { calendar } = service(null, [
+      event({ replacements: [{ date: '2026-12-06' }] }),
+      event({
+        id: 'e3',
+        title: 'Thanksgiving service',
+        date: '2026-12-06',
+        repeat: null,
+        replaces: { title: 'Sunday service' },
+      }),
+    ]);
+    const items = await calendar.items('2026-12-01', '2026-12-14');
+    expect(items.map((item) => [item.date, item.title, item.replaces])).toEqual(
+      [
+        ['2026-12-06', 'Thanksgiving service', 'Sunday service'],
+        ['2026-12-13', 'Sunday service', null],
+      ],
+    );
+  });
+
+  it('adds a member’s department events, fellowship meetings and celebrations', async () => {
+    const member = {
+      id: 'm1',
+      departments: [{ departmentId: 'd1' }],
+      groups: [],
+      fellowships: [{ fellowship }],
+      ledFellowships: [],
+    };
+    const { calendar } = service(member, [
+      event({
+        id: 'e2',
+        title: 'Choir rehearsal',
+        date: '2026-12-05',
+        repeat: null,
+        departmentId: 'd1',
+        department: { name: 'Choir', slug: 'choir' },
+      }),
+    ]);
+    const items = await calendar.items('2026-12-01', '2026-12-14', 'user-1');
+    expect(items.map((item) => [item.kind, item.date, item.title])).toEqual([
+      ['fellowship', '2026-12-03', 'Shirley fellowship'],
+      ['event', '2026-12-05', 'Choir rehearsal'],
+      ['birthday', '2026-12-10', 'Tobi Adeyemi’s birthday'],
+      ['fellowship', '2026-12-10', 'Shirley fellowship'],
+    ]);
+    const rehearsal = items.find((item) => item.kind === 'event');
+    expect(rehearsal).toMatchObject({
+      private: true,
+      mine: true,
+      path: '/portal/departments/choir',
+      host: { kind: 'department', name: 'Choir' },
+    });
+    expect(items[0]).toMatchObject({
+      time: '7:30pm',
+      location: 'Shirley and online',
+    });
+  });
+
+  it('builds a personal feed from the private token, without other people’s celebrations', async () => {
+    const member = {
+      id: 'm1',
+      departments: [],
+      groups: [],
+      fellowships: [{ fellowship }],
+      ledFellowships: [],
+    };
+    const { calendar, prisma } = service(member, [event({})]);
+    const text = await calendar.personalFeed(
+      'token-abcdefghijklmnopqrstuvwxyz',
+    );
+    expect(prisma.member.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { calendarToken: 'token-abcdefghijklmnopqrstuvwxyz' },
+      }),
+    );
+    expect(text).toContain('SUMMARY:Sunday service');
+    expect(text).toContain('SUMMARY:Shirley fellowship');
+    expect(text).toContain('URL:https://church.example/events/e1');
+    expect(text).not.toContain('birthday');
+  });
+
+  it('rejects unknown personal feed tokens', async () => {
+    const { calendar } = service(null);
+    await expect(
+      calendar.personalFeed('nope-nope-nope-nope-nope'),
+    ).rejects.toThrow('Calendar not found');
+  });
+});

@@ -181,7 +181,7 @@ export class DepartmentsController {
   ) {
     if (!(await this.departments.canSeeEvents(req.user, id)))
       throw new ForbiddenException();
-    return this.content.departmentEvents(id);
+    return this.content.scopedEvents({ departmentId: id });
   }
 
   @Post(':id/events')
@@ -198,7 +198,7 @@ export class DepartmentsController {
     @Body() dto: CreateEventDto,
   ) {
     await this.departments.requireEventManager(req.user, id);
-    return this.content.createEvent({ ...dto, departmentId: id });
+    return this.content.createScopedEvent({ departmentId: id }, dto);
   }
 
   @Patch(':id/events/:eventId')
@@ -212,7 +212,7 @@ export class DepartmentsController {
     @Body() dto: UpdateEventDto,
   ) {
     await this.departments.requireEventManager(req.user, id);
-    return this.content.updateDepartmentEvent(id, eventId, dto);
+    return this.content.updateScopedEvent({ departmentId: id }, eventId, dto);
   }
 
   @Delete(':id/events/:eventId')
@@ -225,7 +225,7 @@ export class DepartmentsController {
     @Param('eventId', ParseUUIDPipe) eventId: string,
   ) {
     await this.departments.requireEventManager(req.user, id);
-    await this.content.deleteDepartmentEvent(id, eventId);
+    await this.content.deleteScopedEvent({ departmentId: id }, eventId);
     return null;
   }
 

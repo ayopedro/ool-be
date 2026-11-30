@@ -1,0 +1,467 @@
+import { randomBytes } from 'node:crypto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../database/prisma.service';
+import type { Prisma } from '../generated/prisma/client';
+import { frontendUrl } from '../common/frontend-url';
+import { upcomingCelebrations } from '../members/celebrations';
+import { buildCalendar, type IcsEvent } from './ics';
+import {
+  addDays,
+  daysBetween,
+  dayToTime,
+  localTime,
+  occurrences,
+  rrule,
+  withReplacements,
+} from './recurrence';
+
+const TIMEZONE = 'Europe/London';
+const MAX_DAYS = 100;
+const HOST = {
+  department: { select: { name: true, slug: true } },
+  group: { select: { name: true, slug: true } },
+  replaces: { select: { title: true } },
+  replacements: { select: { date: true } },
+} as const;
+
+export type CalendarKind = 'event' | 'fellowship' | 'birthday' | 'anniversary';
+
+export type CalendarItem = {
+  id: string;
+  kind: CalendarKind;
+  date: string;
+  title: string;
+  /** How the time reads, e.g. "9am & 11am". Null for all-day entries. */
+  time: string | null;
+  /** Local start time (HH:mm), for ordering within a day. */
+  sortTime: string | null;
+  location: string | null;
+  /** Where to read more on the website. */
+  path: string;
+  host: { kind: 'department' | 'group'; name: string; path: string } | null;
+  isCsr: boolean;
+  repeats: boolean;
+  /** The regular event this special one takes the place of, e.g. "Sunday service". */
+  replaces: string | null;
+  /** Only members of its department, group or fellowship can see it. */
+  private: boolean;
+  /** It's from one of the viewer's departments, groups or fellowships, or their own celebration. */
+  mine: boolean;
+};
+
+type MemberContext = {
+  memberId: string;
+  departmentIds: string[];
+  groupIds: string[];
+  fellowships: {
+    id: string;
+    slug: string;
+    name: string;
+    meetingDayOfWeek: number;
+    meetingStartTime: string;
+    timezone: string;
+    meetingMode: 'ONLINE' | 'IN_PERSON' | 'HYBRID';
+    venueName: string | null;
+    area: string;
+  }[];
+};
+
+type HostedEvent = Prisma.EventGetPayload<{ include: typeof HOST }>;
+
+function timeLabel(time: string) {
+  const [hours, minutes] = time.split(':').map(Number);
+  const suffix = hours >= 12 ? 'pm' : 'am';
+  const hour = hours % 12 || 12;
+  return minutes
+    ? `${hour}:${String(minutes).padStart(2, '0')}${suffix}`
+    : `${hour}${suffix}`;
+}
+
+function fellowshipPlace(fellowship: MemberContext['fellowships'][number]) {
+  if (fellowship.meetingMode === 'ONLINE') return 'Online';
+  const place = fellowship.venueName || fellowship.area;
+  return fellowship.meetingMode === 'HYBRID' ? `${place} and online` : place;
+}
+
+/** Dates in a range that fall on a weekday (0 = Sunday). */
+function weekdaysBetween(from: string, to: string, weekday: number) {
+  const first = new Date(dayToTime(from)).getUTCDay();
+  const dates: string[] = [];
+  for (
+    let date = addDays(from, (weekday - first + 7) % 7);
+    date <= to;
+    date = addDays(date, 7)
+  )
+    dates.push(date);
+  return dates;
+}
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * The church calendar. Everyone sees church-wide events and those departments and groups
+ * shared on the website; signed-in members also see their own departments', groups' and
+ * fellowships' meetings, and the birthdays and anniversaries members chose to share.
+ */
+@Injectable()
+export class CalendarService {
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+
+  private async context(where: Prisma.MemberWhereUniqueInput) {
+    const member = await this.prisma.member.findUnique({
+      where,
+      select: {
+        id: true,
+        departments: {
+          where: { department: { archived: false } },
+          select: { departmentId: true },
+        },
+        groups: {
+          where: { group: { archivedAt: null } },
+          select: { groupId: true },
+        },
+        fellowships: {
+          select: {
+            fellowship: {
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                meetingDayOfWeek: true,
+                meetingStartTime: true,
+                timezone: true,
+                meetingMode: true,
+                venueName: true,
+                area: true,
+              },
+            },
+          },
+        },
+        ledFellowships: {
+          select: {
+            id: true,
+            slug: true,
+            name: true,
+            meetingDayOfWeek: true,
+            meetingStartTime: true,
+            timezone: true,
+            meetingMode: true,
+            venueName: true,
+            area: true,
+          },
+        },
+      },
+    });
+    if (!member) return null;
+    const fellowships = new Map(
+      [
+        ...member.fellowships.map((item) => item.fellowship),
+        ...member.ledFellowships,
+      ].map((fellowship) => [fellowship.id, fellowship]),
+    );
+    return {
+      memberId: member.id,
+      departmentIds: member.departments.map((item) => item.departmentId),
+      groupIds: member.groups.map((item) => item.groupId),
+      fellowships: [...fellowships.values()],
+    } satisfies MemberContext;
+  }
+
+  private visibleEvents(context: MemberContext | null): Prisma.EventWhereInput {
+    const shared: Prisma.EventWhereInput[] = [
+      { departmentId: null, groupId: null },
+      { showOnWebsite: true },
+    ];
+    if (context) {
+      if (context.departmentIds.length)
+        shared.push({ departmentId: { in: context.departmentIds } });
+      if (context.groupIds.length)
+        shared.push({ groupId: { in: context.groupIds } });
+    }
+    return { OR: shared };
+  }
+
+  private happeningBetween(from: string, to: string): Prisma.EventWhereInput {
+    return {
+      OR: [
+        { repeat: null, date: { gte: from, lte: to } },
+        {
+          repeat: { not: null },
+          date: { lte: to },
+          OR: [{ repeatUntil: null }, { repeatUntil: { gte: from } }],
+        },
+      ],
+    };
+  }
+
+  private host(event: HostedEvent, signedIn: boolean) {
+    const base = signedIn ? '/portal' : '';
+    if (event.department)
+      return {
+        kind: 'department' as const,
+        name: event.department.name,
+        path: `${base}/departments/${event.department.slug}`,
+      };
+    if (event.group?.slug)
+      return {
+        kind: 'group' as const,
+        name: event.group.name,
+        path: `${base}/groups/${event.group.slug}`,
+      };
+    return null;
+  }
+
+  private isPrivate(event: HostedEvent) {
+    return Boolean(
+      (event.departmentId || event.groupId) && !event.showOnWebsite,
+    );
+  }
+
+  async items(
+    from: string,
+    to: string,
+    userId?: string,
+  ): Promise<CalendarItem[]> {
+    if (to < from)
+      throw new BadRequestException('`to` must not be before `from`');
+    if (daysBetween(from, to) > MAX_DAYS)
+      throw new BadRequestException(
+        `Ask for at most ${MAX_DAYS} days at a time`,
+      );
+    const context = userId ? await this.context({ userId }) : null;
+    const events = await this.prisma.event.findMany({
+      where: {
+        AND: [this.visibleEvents(context), this.happeningBetween(from, to)],
+      },
+      include: HOST,
+    });
+
+    const items: CalendarItem[] = [];
+    for (const event of events) {
+      const host = this.host(event, Boolean(context));
+      const hidden = this.isPrivate(event);
+      const sortTime = event.startsAt
+        ? localTime(event.startsAt, event.startTimezone ?? TIMEZONE)
+        : null;
+      const mine = Boolean(
+        context &&
+        ((event.departmentId &&
+          context.departmentIds.includes(event.departmentId)) ||
+          (event.groupId && context.groupIds.includes(event.groupId))),
+      );
+      for (const date of occurrences(withReplacements(event), from, to))
+        items.push({
+          id: `event-${event.id}-${date}`,
+          kind: 'event',
+          date,
+          title: event.title,
+          time: event.times || null,
+          sortTime,
+          location: event.location,
+          path: hidden && host ? host.path : `/events/${event.id}`,
+          host,
+          isCsr: event.isCsr,
+          repeats: Boolean(event.repeat),
+          replaces: event.replaces?.title ?? null,
+          private: hidden,
+          mine,
+        });
+    }
+
+    if (context) {
+      for (const fellowship of context.fellowships)
+        for (const date of weekdaysBetween(
+          from,
+          to,
+          fellowship.meetingDayOfWeek,
+        ))
+          items.push({
+            id: `fellowship-${fellowship.id}-${date}`,
+            kind: 'fellowship',
+            date,
+            title: fellowship.name,
+            time: timeLabel(fellowship.meetingStartTime),
+            sortTime: fellowship.meetingStartTime,
+            location: fellowshipPlace(fellowship),
+            path: `/portal/fellowships/${fellowship.id}`,
+            host: null,
+            isCsr: false,
+            repeats: true,
+            replaces: null,
+            private: true,
+            mine: true,
+          });
+
+      const members = await this.prisma.member.findMany({
+        where: {
+          celebrationsVisible: true,
+          user: { isActive: true, emailVerified: true, isSuspended: false },
+          OR: [{ dateOfBirth: { not: null } }, { weddingDate: { not: null } }],
+        },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          dateOfBirth: true,
+          weddingDate: true,
+        },
+      });
+      for (const celebration of upcomingCelebrations(
+        members,
+        new Date(dayToTime(from)),
+        daysBetween(from, to),
+      )) {
+        const birthday = celebration.type === 'BIRTHDAY';
+        items.push({
+          id: `${birthday ? 'birthday' : 'anniversary'}-${celebration.memberId}-${celebration.date}`,
+          kind: birthday ? 'birthday' : 'anniversary',
+          date: celebration.date,
+          title: `${celebration.name}’s ${birthday ? 'birthday' : 'wedding anniversary'}`,
+          time: null,
+          sortTime: null,
+          location: null,
+          path: `/portal/people/${celebration.memberId}`,
+          host: null,
+          isCsr: false,
+          repeats: false,
+          replaces: null,
+          private: true,
+          mine: celebration.memberId === context.memberId,
+        });
+      }
+    }
+
+    return items.sort(
+      (a, b) =>
+        a.date.localeCompare(b.date) ||
+        (a.sortTime ?? '').localeCompare(b.sortTime ?? '') ||
+        a.title.localeCompare(b.title),
+    );
+  }
+
+  private link(path: string) {
+    const base = frontendUrl();
+    return base.startsWith('http') ? `${base}${path}` : null;
+  }
+
+  private icsEvent(event: HostedEvent, signedIn: boolean): IcsEvent {
+    const time = event.startsAt
+      ? localTime(event.startsAt, event.startTimezone ?? TIMEZONE)
+      : null;
+    const host = this.host(event, signedIn);
+    const path =
+      this.isPrivate(event) && host ? host.path : `/events/${event.id}`;
+    return {
+      uid: `event-${event.id}@oasis-of-life`,
+      title: event.title,
+      date: event.date,
+      time,
+      timezone: event.startTimezone ?? TIMEZONE,
+      durationMinutes: event.durationMinutes ?? 60,
+      description: [
+        host ? `Hosted by ${host.name}` : null,
+        event.replaces ? `Instead of the usual ${event.replaces.title}` : null,
+        event.description,
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
+      location: event.location,
+      url: this.link(path),
+      rrule: rrule(event, Boolean(time)),
+      exdates: event.repeat ? withReplacements(event).skipDates : [],
+    };
+  }
+
+  /** Events still to come, or recently past, for calendar subscriptions. */
+  private async feedEvents(context: MemberContext | null) {
+    const since = addDays(today(), -60);
+    return this.prisma.event.findMany({
+      where: {
+        AND: [
+          this.visibleEvents(context),
+          {
+            OR: [
+              { repeat: null, date: { gte: since } },
+              {
+                repeat: { not: null },
+                OR: [{ repeatUntil: null }, { repeatUntil: { gte: since } }],
+              },
+            ],
+          },
+        ],
+      },
+      include: HOST,
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /** The public church calendar as an iCalendar feed. */
+  async publicFeed(now = new Date()) {
+    const events = await this.feedEvents(null);
+    return buildCalendar(
+      'Oasis of Life',
+      events.map((event) => this.icsEvent(event, false)),
+      now,
+    );
+  }
+
+  /**
+   * A member's personal feed: church events plus their departments', groups' and
+   * fellowships' meetings. Other members' celebrations stay on the website.
+   */
+  async personalFeed(token: string, now = new Date()) {
+    const context = await this.context({ calendarToken: token });
+    if (!context) throw new NotFoundException('Calendar not found');
+    const events = await this.feedEvents(context);
+    const fellowships: IcsEvent[] = context.fellowships.map((fellowship) => ({
+      uid: `fellowship-${fellowship.id}@oasis-of-life`,
+      title: fellowship.name,
+      date: weekdaysBetween(
+        addDays(today(), -7),
+        today(),
+        fellowship.meetingDayOfWeek,
+      )[0],
+      time: fellowship.meetingStartTime,
+      timezone: fellowship.timezone || TIMEZONE,
+      durationMinutes: 90,
+      description: 'Your house fellowship',
+      location: fellowshipPlace(fellowship),
+      url: this.link(`/portal/fellowships/${fellowship.id}`),
+      rrule: 'FREQ=WEEKLY',
+    }));
+    return buildCalendar(
+      'Oasis of Life · My calendar',
+      [...events.map((event) => this.icsEvent(event, true)), ...fellowships],
+      now,
+    );
+  }
+
+  /** The member's private subscription token, created on first use. */
+  async feedToken(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true, calendarToken: true },
+    });
+    if (!member) throw new ForbiddenException('A member profile is required');
+    if (member.calendarToken) return { token: member.calendarToken };
+    return this.resetFeed(userId);
+  }
+
+  /** A new private link; the old one stops working. */
+  async resetFeed(userId: string) {
+    const token = randomBytes(24).toString('base64url');
+    const updated = await this.prisma.member.updateMany({
+      where: { userId },
+      data: { calendarToken: token },
+    });
+    if (!updated.count)
+      throw new ForbiddenException('A member profile is required');
+    return { token };
+  }
+}

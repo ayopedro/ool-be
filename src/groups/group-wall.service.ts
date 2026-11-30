@@ -62,6 +62,16 @@ export class GroupWallService {
     return { groupId: group.id, ...access };
   }
 
+  /** Group events: members and group admins can see them; group admins and event admins manage them. */
+  async eventAccess(user: AuthenticatedUser, idOrSlug: string) {
+    const access = await this.access(user, idOrSlug);
+    if (!access.canView) throw new NotFoundException('Group not found');
+    const canManage =
+      access.canModerate ||
+      (user.role.name === 'admin' && hasScope(user, 'events:write'));
+    return { groupId: access.groupId, canManage };
+  }
+
   private async requireView(user: AuthenticatedUser, idOrSlug: string) {
     const access = await this.access(user, idOrSlug);
     if (!access.canView) throw new NotFoundException('Group not found');

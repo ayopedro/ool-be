@@ -13,7 +13,83 @@ import {
   UpdateEventDto,
 } from './content.dto';
 import { validateEventStart } from './event-start';
+import {
+  nextOccurrence,
+  occurrences,
+  withReplacements,
+} from '../calendar/recurrence';
+import type { Event, Prisma } from '../generated/prisma/client';
+
+/** Who created an event: shown as "Hosted by" on the website. */
+const HOST = {
+  department: { select: { name: true, slug: true } },
+  group: { select: { name: true, slug: true } },
+  replaces: { select: { id: true, title: true } },
+  replacements: { select: { date: true } },
+} as const;
+
+/** A department's or a group's own events. */
+export type EventScope = { departmentId: string } | { groupId: string };
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** Adds the next date a repeating event happens on (its own date for one-off events). */
+function withNextDate<T extends Event & { replacements?: { date: string }[] }>(
+  event: T,
+) {
+  return {
+    ...event,
+    nextDate: event.repeat
+      ? nextOccurrence(withReplacements(event), today())
+      : event.date,
+  };
+}
+
+/** Keeps repeat settings consistent: a one-off event has no end date or skipped dates. */
+function repeatFields(
+  date: string,
+  repeat: Event['repeat'],
+  repeatUntil: string | null | undefined,
+  skipDates: string[] | undefined,
+) {
+  if (!repeat) return { repeat: null, repeatUntil: null, skipDates: [] };
+  if (repeatUntil && repeatUntil < date)
+    throw new BadRequestException(
+      'A repeating event must end on or after its first date',
+    );
+  return {
+    repeat,
+    repeatUntil: repeatUntil ?? null,
+    skipDates: [...new Set(skipDates ?? [])].sort(),
+  };
+}
 import { NotificationsService } from '../notifications/notifications.service';
+
+/**
+ * Checks a special event can replace a regular one: it happens once, the regular event is a
+ * repeating church-wide event, and it actually happens on that date.
+ */
+async function checkReplacement(
+  tx: Prisma.TransactionClient,
+  replacesEventId: string | null,
+  event: { id?: string; date: string; repeat: Event['repeat'] },
+) {
+  if (!replacesEventId) return null;
+  if (event.repeat)
+    throw new BadRequestException(
+      'Only a one-off event can replace a regular event',
+    );
+  if (replacesEventId === event.id)
+    throw new BadRequestException('An event cannot replace itself');
+  const regular = await tx.event.findUnique({ where: { id: replacesEventId } });
+  if (!regular?.repeat || regular.departmentId || regular.groupId)
+    throw new BadRequestException('Choose a regular church event to replace');
+  if (!occurrences(regular, event.date, event.date).length)
+    throw new BadRequestException(
+      `${regular.title} doesn’t happen on this date`,
+    );
+  return replacesEventId;
+}
 
 @Injectable()
 export class ContentService {
@@ -24,37 +100,60 @@ export class ContentService {
   ) {}
 
   /**
-   * Church-wide events, plus department events their department chose to share.
-   * Other department events are shown on the department's wall only.
+   * Church-wide events, plus department and group events their hosts chose to share.
+   * Other department and group events are shown on their own pages only.
    */
-  events() {
-    return this.prisma.event.findMany({
-      where: { OR: [{ departmentId: null }, { showOnWebsite: true }] },
-      include: { department: { select: { name: true, slug: true } } },
+  async events() {
+    const events = await this.prisma.event.findMany({
+      where: {
+        OR: [{ departmentId: null, groupId: null }, { showOnWebsite: true }],
+      },
+      include: HOST,
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
     });
+    return events.map(withNextDate);
   }
 
   async event(id: string) {
     const event = await this.prisma.event.findUnique({
       where: { id },
-      include: { department: { select: { name: true, slug: true } } },
+      include: HOST,
     });
     if (!event) throw new NotFoundException('Event not found');
-    return event;
+    return withNextDate(event);
   }
 
-  createEvent(dto: CreateEventRequestDto & { departmentId?: string }) {
-    const { createAnnouncement, startsAt, startTimezone, ...fields } = dto;
+  createEvent(
+    dto: CreateEventRequestDto & { departmentId?: string; groupId?: string },
+  ) {
+    const {
+      createAnnouncement,
+      startsAt,
+      startTimezone,
+      repeat,
+      repeatUntil,
+      skipDates,
+      replacesEventId,
+      ...fields
+    } = dto;
     const start = startsAt == null ? null : new Date(startsAt);
     validateEventStart(dto.date, start, startTimezone ?? null, startsAt);
     const data = {
       ...fields,
+      ...repeatFields(dto.date, repeat ?? null, repeatUntil, skipDates),
       startsAt: start,
       startTimezone: startTimezone ?? null,
     };
     return this.prisma.$transaction(async (tx) => {
-      const event = await tx.event.create({ data });
+      const event = await tx.event.create({
+        data: {
+          ...data,
+          replacesEventId: await checkReplacement(tx, replacesEventId ?? null, {
+            date: dto.date,
+            repeat: data.repeat,
+          }),
+        },
+      });
       const announcement = createAnnouncement
         ? await tx.announcement.create({
             data: {
@@ -71,7 +170,15 @@ export class ContentService {
   }
 
   async updateEvent(id: string, dto: UpdateEventDto) {
-    const { startsAt, startTimezone, ...fields } = dto;
+    const {
+      startsAt,
+      startTimezone,
+      repeat,
+      repeatUntil,
+      skipDates,
+      replacesEventId,
+      ...fields
+    } = dto;
     if ((startsAt === undefined) !== (startTimezone === undefined)) {
       throw new BadRequestException(
         'startsAt and startTimezone must be updated together',
@@ -94,43 +201,89 @@ export class ContentService {
         if (start?.getTime() !== current.startsAt?.getTime()) {
           await tx.eventReminder.deleteMany({ where: { eventId: id } });
         }
+        const repeating = repeatFields(
+          dto.date ?? current.date,
+          repeat === undefined ? current.repeat : repeat,
+          repeatUntil === undefined ? current.repeatUntil : repeatUntil,
+          skipDates === undefined ? current.skipDates : skipDates,
+        );
+        const replaces = await checkReplacement(
+          tx,
+          replacesEventId === undefined
+            ? repeating.repeat
+              ? null
+              : current.replacesEventId
+            : replacesEventId,
+          { id, date: dto.date ?? current.date, repeat: repeating.repeat },
+        );
         return tx.event.update({
           where: { id },
-          data: { ...fields, startsAt: start, startTimezone: timezone },
+          data: {
+            ...fields,
+            ...repeating,
+            replacesEventId: replaces,
+            startsAt: start,
+            startTimezone: timezone,
+          },
         });
       },
       { isolationLevel: 'Serializable' },
     );
   }
 
-  /** Events a department has created, soonest first. */
-  departmentEvents(departmentId: string) {
-    const today = new Date().toISOString().slice(0, 10);
-    return this.prisma.event.findMany({
-      where: { departmentId, date: { gte: today } },
+  /** A department's or group's upcoming events (and repeating ones still running), soonest first. */
+  async scopedEvents(scope: EventScope) {
+    const from = today();
+    const events = await this.prisma.event.findMany({
+      where: {
+        ...scope,
+        OR: [
+          { repeat: null, date: { gte: from } },
+          {
+            repeat: { not: null },
+            OR: [{ repeatUntil: null }, { repeatUntil: { gte: from } }],
+          },
+        ],
+      },
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
     });
+    return events
+      .map(withNextDate)
+      .filter((event) => event.nextDate)
+      .sort((a, b) =>
+        (a.nextDate as string).localeCompare(b.nextDate as string),
+      );
   }
 
-  /** Deletes an event, but only one that belongs to this department. */
-  async deleteDepartmentEvent(departmentId: string, id: string) {
+  /** Creates an event for a department or group and returns it. */
+  async createScopedEvent(scope: EventScope, dto: CreateEventRequestDto) {
+    // Department and group events don't replace church services.
+    const { event } = await this.createEvent({
+      ...dto,
+      ...scope,
+      createAnnouncement: false,
+      replacesEventId: null,
+    });
+    return withNextDate(event);
+  }
+
+  /** Deletes an event, but only one that belongs to this department or group. */
+  async deleteScopedEvent(scope: EventScope, id: string) {
     const deleted = await this.prisma.event.deleteMany({
-      where: { id, departmentId },
+      where: { id, ...scope },
     });
     if (!deleted.count) throw new NotFoundException('Event not found');
   }
 
-  async updateDepartmentEvent(
-    departmentId: string,
-    id: string,
-    dto: UpdateEventDto,
-  ) {
+  async updateScopedEvent(scope: EventScope, id: string, dto: UpdateEventDto) {
     const owned = await this.prisma.event.findFirst({
-      where: { id, departmentId },
+      where: { id, ...scope },
       select: { id: true },
     });
     if (!owned) throw new NotFoundException('Event not found');
-    return this.updateEvent(id, dto);
+    return withNextDate(
+      await this.updateEvent(id, { ...dto, replacesEventId: undefined }),
+    );
   }
 
   announcements() {
