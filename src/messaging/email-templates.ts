@@ -12,6 +12,9 @@ const authentication = Handlebars.compile(
 const newsletterConfirmation = Handlebars.compile(
   readFileSync(join(templatesPath, 'newsletter-confirmation.hbs'), 'utf8'),
 );
+const invite = Handlebars.compile(
+  readFileSync(join(templatesPath, 'invite.hbs'), 'utf8'),
+);
 const newsletterCampaign = Handlebars.compile(
   readFileSync(join(templatesPath, 'newsletter-campaign.hbs'), 'utf8'),
 );
@@ -79,4 +82,12 @@ export function newsletterCampaignEmailHtml(
   unsubscribeLink: string,
 ): string {
   return render(newsletterCampaign({ content, unsubscribeLink }));
+}
+
+/** Invitation to finish an account the church created for someone new. */
+export function inviteEmailHtml(firstName: string, link: string): string {
+  return render(
+    invite({ firstName, link }),
+    'Choose a password to finish your Oasis of Life profile',
+  );
 }

@@ -173,6 +173,13 @@ export const SCOPE_CATALOG = {
     label: 'Moderate testimonies',
     description: 'Review submitted testimonies and approve or reject them.',
   },
+  'newcomers:manage': {
+    category: 'Pastoral care',
+    label: 'Follow up new members',
+    description:
+      'See new members and first-time visitors, add notes, mark their progress and invite them to create an account.',
+    sensitive: true,
+  },
   'counselling:read': {
     category: 'Pastoral care',
     label: 'View counselling requests',

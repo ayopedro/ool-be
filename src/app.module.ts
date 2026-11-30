@@ -83,6 +83,12 @@ import { HomepageSettingsService } from './homepage/homepage-settings.service';
 import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
 import { ChurchSettingsController } from './church-settings/church-settings.controller';
 import { GroupWallController } from './groups/group-wall.controller';
+import {
+  AccountInvitesController,
+  NewcomersController,
+} from './newcomers/newcomers.controller';
+import { NewcomersService } from './newcomers/newcomers.service';
+import { AccountInvitesService } from './newcomers/account-invites.service';
 import { GroupWallService } from './groups/group-wall.service';
 import { ChurchSettingsService } from './church-settings/church-settings.service';
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
@@ -139,6 +145,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     LivestreamSettingsController,
     ChurchSettingsController,
     GroupWallController,
+    NewcomersController,
+    AccountInvitesController,
     HomepageSettingsController,
     BulletinController,
     TelemetryController,
@@ -162,6 +170,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     LivestreamSettingsService,
     ChurchSettingsService,
     GroupWallService,
+    NewcomersService,
+    AccountInvitesService,
     HomepageSettingsService,
     BulletinService,
     ObjectStorage,
