@@ -97,8 +97,9 @@ export class GroupsController {
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
   @AdminScopes('groups:delete')
-  remove(@Param('id') id: string) {
-    return this.groups.remove(id);
+  async remove(@Req() req: RequestWithUser, @Param('id') id: string) {
+    req.auditTarget = await this.groups.remove(id);
+    return null;
   }
 
   @Get(':id/members')

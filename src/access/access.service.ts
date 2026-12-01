@@ -310,7 +310,7 @@ export class AccessService implements OnApplicationBootstrap {
         throw new ConflictException('Profile is assigned to users');
       }
       await tx.permissionProfile.delete({ where: { id } });
-      return { id };
+      return { id, name: profile.name };
     });
   }
 

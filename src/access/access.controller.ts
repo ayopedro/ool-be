@@ -124,12 +124,14 @@ export class AccessController {
     summary: 'Delete a permission profile',
     description: 'Requires the admin role.',
   })
-  @AdminScopes('access:manage')
-  remove(
+  @AdminScopes('access:delete')
+  async remove(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.access.remove(request.user.id, id);
+    const removed = await this.access.remove(request.user.id, id);
+    request.auditTarget = removed.name;
+    return { id: removed.id };
   }
 
   @Patch('users/:id/role')
