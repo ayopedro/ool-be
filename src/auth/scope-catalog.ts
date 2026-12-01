@@ -23,7 +23,13 @@ export const SCOPE_CATALOG = {
     category: 'Access & permissions',
     label: 'Manage access',
     description:
-      'Create, edit and delete permission profiles, look up accounts and make people admins. Admins can only grant permissions they already have.',
+      'Create and edit permission profiles, look up accounts and make people admins. Admins can only grant permissions they already have.',
+  },
+  'access:delete': {
+    category: 'Access & permissions',
+    label: 'Delete permission profiles',
+    description:
+      'Permanently delete permission profiles that no one is using. This cannot be undone.',
   },
   'audit:read': {
     category: 'Access & permissions',

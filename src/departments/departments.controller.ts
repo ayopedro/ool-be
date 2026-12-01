@@ -165,8 +165,11 @@ export class DepartmentsController {
   @ApiErrors(400, 404)
   @ApiOperation({ summary: 'Permanently delete a department' })
   @AdminScopes('departments:delete')
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
-    await this.departments.remove(id);
+  async remove(
+    @Req() req: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    req.auditTarget = await this.departments.remove(id);
     return null;
   }
 

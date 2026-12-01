@@ -103,9 +103,22 @@ export class AuditService {
     private readonly logger: Logger,
   ) {}
 
-  async record(action: AuditAction, userId: string): Promise<void> {
+  async record(
+    action: AuditAction,
+    userId: string,
+    target?: { id?: string; label?: string },
+  ): Promise<void> {
+    const targetId = target?.id?.slice(0, 100);
+    const targetLabel = target?.label?.trim().slice(0, 200);
     try {
-      await this.prisma.auditEvent.create({ data: { action, userId } });
+      await this.prisma.auditEvent.create({
+        data: {
+          action,
+          userId,
+          ...(targetId ? { targetId } : {}),
+          ...(targetLabel ? { targetLabel } : {}),
+        },
+      });
     } catch {
       this.logger.error(
         `Failed to write audit event: ${action}`,

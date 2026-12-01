@@ -6,7 +6,7 @@ import { DepartmentsService } from './departments.service';
 
 function setup(found: boolean) {
   const update = vi.fn().mockResolvedValue({});
-  const del = vi.fn().mockResolvedValue({});
+  const del = vi.fn().mockResolvedValue({ name: 'Choir' });
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue(found ? [{ archived: false }] : []),
     department: { update, delete: del },
@@ -24,12 +24,15 @@ function setup(found: boolean) {
 describe('department delete', () => {
   it('clears the leader link before deleting', async () => {
     const { service, update, del } = setup(true);
-    await service.remove('d1');
+    await expect(service.remove('d1')).resolves.toBe('Choir');
     expect(update).toHaveBeenCalledWith({
       where: { id: 'd1' },
       data: { leaderMemberId: null },
     });
-    expect(del).toHaveBeenCalledWith({ where: { id: 'd1' } });
+    expect(del).toHaveBeenCalledWith({
+      where: { id: 'd1' },
+      select: { name: true },
+    });
   });
 
   it('404s for unknown departments', async () => {

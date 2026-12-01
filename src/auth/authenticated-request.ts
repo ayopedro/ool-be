@@ -17,6 +17,8 @@ export interface AuthenticatedUser {
 export interface AuthenticatedRequest extends Request {
   user?: AuthenticatedUser;
   refreshSession?: { id: string; tokenHash: string };
+  /** Name of what was acted on, for handlers whose response no longer has it. */
+  auditTarget?: string;
 }
 
 export interface RequestWithUser extends AuthenticatedRequest {

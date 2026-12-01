@@ -842,9 +842,11 @@ model DepartmentMembership {
 
 model AuditEvent {
   id        String   @id @default(uuid())
-  action    String
-  userId    String
-  createdAt DateTime @default(now())
+  action      String
+  userId      String
+  targetId    String?
+  targetLabel String?
+  createdAt   DateTime @default(now())
 
   @@index([createdAt, id])
   @@map("audit_events")

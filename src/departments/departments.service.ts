@@ -267,14 +267,18 @@ export class DepartmentsService {
   }
 
   async remove(id: string) {
-    await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       await this.lockDepartment(tx, id, false);
       // The leader FK restricts deleting the membership rows being cascaded
       await tx.department.update({
         where: { id },
         data: { leaderMemberId: null },
       });
-      await tx.department.delete({ where: { id } });
+      const removed = await tx.department.delete({
+        where: { id },
+        select: { name: true },
+      });
+      return removed.name;
     });
   }
 

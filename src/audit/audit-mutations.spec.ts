@@ -88,7 +88,7 @@ describe('mutation audit events', () => {
   });
 
   it('records successful create, update and delete operations for the actor', async () => {
-    createGroup.mockResolvedValue({ id });
+    createGroup.mockResolvedValue({ id, name: 'Choir' });
     updateAccess.mockResolvedValue({ id });
     deleteLesson.mockResolvedValue(undefined);
     await request(app.getHttpServer())
@@ -106,9 +106,34 @@ describe('mutation audit events', () => {
       .set('Authorization', 'Bearer test')
       .expect(200);
     expect(createAudit.mock.calls).toEqual([
-      [{ data: { action: 'group_create', userId: 'actor-1' } }],
-      [{ data: { action: 'access_profile_update', userId: 'actor-1' } }],
-      [{ data: { action: 'manual_lesson_delete', userId: 'actor-1' } }],
+      [
+        {
+          data: {
+            action: 'group_create',
+            userId: 'actor-1',
+            targetId: id,
+            targetLabel: 'Choir',
+          },
+        },
+      ],
+      [
+        {
+          data: {
+            action: 'access_profile_update',
+            userId: 'actor-1',
+            targetId: id,
+          },
+        },
+      ],
+      [
+        {
+          data: {
+            action: 'manual_lesson_delete',
+            userId: 'actor-1',
+            targetId: id,
+          },
+        },
+      ],
     ]);
   });
 

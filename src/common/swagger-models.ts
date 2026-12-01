@@ -338,6 +338,8 @@ export const auditEvent = object({
   action: text,
   userId: id,
   actor: text,
+  targetId: { type: 'string', nullable: true },
+  targetLabel: { type: 'string', nullable: true },
   createdAt: dateTime,
 });
 export const campaignStatus = object({
