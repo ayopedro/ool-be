@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
+import type { RostersService } from '../rosters/rosters.service';
 import { CalendarService } from './calendar.service';
 
 const event = (overrides: Record<string, unknown>) => ({
@@ -38,7 +39,11 @@ const fellowship = {
   area: 'Shirley',
 };
 
-function service(member: unknown = null, events: unknown[] = []) {
+function service(
+  member: unknown = null,
+  events: unknown[] = [],
+  duties: unknown[] = [],
+) {
   const prisma = {
     member: {
       findUnique: vi.fn().mockResolvedValue(member),
@@ -55,8 +60,11 @@ function service(member: unknown = null, events: unknown[] = []) {
     },
     event: { findMany: vi.fn().mockResolvedValue(events) },
   };
+  const rosters = {
+    dutiesFor: vi.fn().mockResolvedValue(duties),
+  } as unknown as RostersService;
   return {
-    calendar: new CalendarService(prisma as unknown as PrismaService),
+    calendar: new CalendarService(prisma as unknown as PrismaService, rosters),
     prisma,
   };
 }
@@ -146,6 +154,35 @@ describe('CalendarService', () => {
     expect(items[0]).toMatchObject({
       time: '7:30pm',
       location: 'Shirley and online',
+    });
+  });
+
+  it('puts a member’s rota duties on their calendar', async () => {
+    const member = {
+      id: 'm1',
+      departments: [{ departmentId: 'd1' }],
+      groups: [],
+      fellowships: [],
+      ledFellowships: [],
+    };
+    const { calendar } = service(
+      member,
+      [],
+      [
+        {
+          date: '2026-12-06',
+          role: 'Sound',
+          memberId: 'm1',
+          department: { id: 'd1', name: 'Media', slug: 'media' },
+        },
+      ],
+    );
+    const items = await calendar.items('2026-12-01', '2026-12-07', 'user-1');
+    expect(items[0]).toMatchObject({
+      kind: 'duty',
+      title: 'On the rota: Sound',
+      mine: true,
+      path: '/portal/departments/media',
     });
   });
 

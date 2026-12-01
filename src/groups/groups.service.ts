@@ -1,5 +1,6 @@
 import {
   ConflictException,
+  BadRequestException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -100,7 +101,36 @@ export class GroupsService {
               'Resolve join requests before changing access',
             );
         }
-        return tx.group.update({ where: { id }, data });
+        const { leaderMemberId, ...details } = data;
+        let leaderName: string | undefined;
+        if (leaderMemberId) {
+          const leader = await tx.member.findFirst({
+            where: {
+              id: leaderMemberId,
+              user: { isActive: true, isSuspended: false },
+            },
+            select: { firstName: true, lastName: true },
+          });
+          if (!leader)
+            throw new BadRequestException('Choose an active member to lead');
+          // The leader belongs to the group they lead.
+          await tx.groupMember.createMany({
+            data: [{ groupId: id, memberId: leaderMemberId }],
+            skipDuplicates: true,
+          });
+          await tx.groupJoinRequest.deleteMany({
+            where: { groupId: id, memberId: leaderMemberId },
+          });
+          leaderName = `${leader.firstName} ${leader.lastName}`;
+        }
+        return tx.group.update({
+          where: { id },
+          data: {
+            ...details,
+            ...(leaderMemberId !== undefined && { leaderMemberId }),
+            ...(leaderName && { leader: leaderName }),
+          },
+        });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -145,6 +175,19 @@ export class GroupsService {
       },
       orderBy: { memberId: 'asc' },
     });
+  }
+
+  /** Group admins, and the group's leader, manage join requests. */
+  async requireManager(id: string, user: AuthenticatedUser) {
+    const group = await this.prisma.group.findFirst({
+      where: { id, archivedAt: null },
+      select: { leaderMember: { select: { userId: true } } },
+    });
+    if (!group) throw new NotFoundException('Group not found');
+    const isAdmin =
+      user.role.name === 'admin' && hasScope(user, 'groups:members:write');
+    if (!isAdmin && group.leaderMember?.userId !== user.id)
+      throw new ForbiddenException();
   }
 
   async requests(id: string) {

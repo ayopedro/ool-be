@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -9,6 +10,18 @@ import { PrismaService } from '../database/prisma.service';
 import { NotificationType, Prisma } from '../generated/prisma/client';
 import type { AuthenticatedUser } from '../auth/authenticated-request';
 import { AccountInvitesService } from './account-invites.service';
+import { normalizePhoneNumber } from '../members/phone-number';
+
+/** A phone number in one comparable form, however it was typed. */
+function phoneKey(phone: string) {
+  const normalised = normalizePhoneNumber(phone);
+  if (normalised) return normalised;
+  // Numbers the library can't check (e.g. reserved ranges) are compared as UK numbers.
+  const digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('44')) return `+${digits}`;
+  if (digits.startsWith('0')) return `+44${digits.slice(1)}`;
+  return digits;
+}
 import type {
   NewcomerDetailsDto,
   NewcomerQueryDto,
@@ -88,6 +101,40 @@ export class NewcomersService {
     return { ...(await this.get(created.id)), account: created.account };
   }
 
+  /** Finds someone already on the list with the same email address or phone number. */
+  private async findExisting(email: string | null, phone: string | null) {
+    const key = phone ? phoneKey(phone) : null;
+    const or: Prisma.NewcomerWhereInput[] = [];
+    if (email) or.push({ email: { equals: email, mode: 'insensitive' } });
+    // Phone numbers are typed in many ways, so they're compared once normalised.
+    if (key) or.push({ phone: { not: null } });
+    if (!or.length) return null;
+    const candidates = await this.prisma.newcomer.findMany({
+      where: { OR: or },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+        area: true,
+        heardFrom: true,
+        interests: true,
+        wantsVisit: true,
+        userId: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return (
+      candidates.find(
+        (item) =>
+          (email && item.email?.toLowerCase() === email) ||
+          (key && item.phone && phoneKey(item.phone) === key),
+      ) ?? null
+    );
+  }
+
   private async create(
     dto: NewcomerDetailsDto,
     source: 'website' | 'team',
@@ -99,11 +146,28 @@ export class NewcomersService {
       throw new BadRequestException(
         'An email address is needed to create an account',
       );
+    const email = dto.email?.toLowerCase() ?? null;
+    const existing = await this.findExisting(email, dto.phone ?? null);
+    if (existing) {
+      if (source === 'team') {
+        const added = new Intl.DateTimeFormat('en-GB', {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'Europe/London',
+        }).format(existing.createdAt);
+        throw new ConflictException({
+          message: `${existing.firstName} ${existing.lastName} is already on the list (added ${added}). Open their record to update it.`,
+          newcomerId: existing.id,
+        });
+      }
+      return this.repeatVisit(existing, dto);
+    }
     const record = await this.prisma.newcomer.create({
       data: {
         firstName: dto.firstName,
         lastName: dto.lastName,
-        email: dto.email?.toLowerCase() ?? null,
+        email,
         phone: dto.phone ?? null,
         area: dto.area ?? null,
         heardFrom: dto.heardFrom ?? null,
@@ -122,47 +186,117 @@ export class NewcomersService {
         phone: true,
       },
     });
-    // Prayer requests also go to the intercessors' prayer wall.
-    if (dto.prayerRequest)
-      await this.prisma.prayerRequest
-        .create({
-          data: {
-            message: dto.prayerRequest,
-            name: `${record.firstName} ${record.lastName}`.trim(),
-            email: record.email,
-            isAnonymous: false,
-          },
-        })
-        .catch(() =>
-          this.logger.error(
-            'Failed to pass a new member’s prayer request to the intercessors',
-          ),
-        );
-    let account: 'invited' | 'existing' | null = null;
-    if (dto.createAccount && record.email) {
-      const result = await this.invites.inviteOrLink({
-        email: record.email,
-        firstName: record.firstName,
-        lastName: record.lastName,
-        phone: record.phone,
-      });
-      account = result.status;
-      await this.prisma.newcomer.update({
-        where: { id: record.id },
-        data: {
-          userId: result.userId,
-          invitedAt: result.status === 'invited' ? new Date() : null,
-        },
-      });
-    }
+    await this.sharePrayerRequest(record, dto.prayerRequest);
+    const account = await this.maybeInvite(record, dto.createAccount);
     await this.notifyTeam(record, source);
     return { id: record.id, account };
+  }
+
+  /**
+   * Someone already on the list fills in the form again: their record is brought up to date
+   * rather than duplicated, and the team is told.
+   */
+  private async repeatVisit(
+    existing: NonNullable<
+      Awaited<ReturnType<NewcomersService['findExisting']>>
+    >,
+    dto: NewcomerDetailsDto,
+  ) {
+    const record = await this.prisma.newcomer.update({
+      where: { id: existing.id },
+      data: {
+        email: existing.email ?? dto.email?.toLowerCase() ?? null,
+        phone: existing.phone ?? dto.phone ?? null,
+        area: existing.area ?? dto.area ?? null,
+        heardFrom: existing.heardFrom ?? dto.heardFrom ?? null,
+        interests: [
+          ...new Set([...existing.interests, ...(dto.interests ?? [])]),
+        ],
+        wantsVisit: existing.wantsVisit || (dto.wantsVisit ?? false),
+        notes: {
+          create: {
+            authorName: 'New members form',
+            body: [
+              'Filled in the new members form again.',
+              dto.message ? `Message: ${dto.message}` : null,
+              dto.prayerRequest
+                ? 'Shared a prayer request, passed to the Intercessors.'
+                : null,
+            ]
+              .filter(Boolean)
+              .join('\n\n'),
+          },
+        },
+      },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        email: true,
+        phone: true,
+      },
+    });
+    await this.sharePrayerRequest(record, dto.prayerRequest);
+    const account = existing.userId
+      ? null
+      : await this.maybeInvite(record, dto.createAccount);
+    await this.notifyTeam(record, 'again');
+    return { id: record.id, account };
+  }
+
+  /** Prayer requests also go to the intercessors' prayer wall. Never throws. */
+  private async sharePrayerRequest(
+    record: { firstName: string; lastName: string; email: string | null },
+    prayerRequest: string | null | undefined,
+  ) {
+    if (!prayerRequest) return;
+    await this.prisma.prayerRequest
+      .create({
+        data: {
+          message: prayerRequest,
+          name: `${record.firstName} ${record.lastName}`.trim(),
+          email: record.email,
+          isAnonymous: false,
+        },
+      })
+      .catch(() =>
+        this.logger.error(
+          'Failed to pass a new member’s prayer request to the intercessors',
+        ),
+      );
+  }
+
+  private async maybeInvite(
+    record: {
+      id: string;
+      firstName: string;
+      lastName: string;
+      email: string | null;
+      phone: string | null;
+    },
+    createAccount: boolean | undefined,
+  ): Promise<'invited' | 'existing' | null> {
+    if (!createAccount || !record.email) return null;
+    const result = await this.invites.inviteOrLink({
+      email: record.email,
+      firstName: record.firstName,
+      lastName: record.lastName,
+      phone: record.phone,
+    });
+    await this.prisma.newcomer.update({
+      where: { id: record.id },
+      data: {
+        userId: result.userId,
+        invitedAt: result.status === 'invited' ? new Date() : null,
+      },
+    });
+    return result.status;
   }
 
   /** Tells everyone who follows up new members. Never throws. */
   private async notifyTeam(
     record: { id: string; firstName: string; lastName: string },
-    source: 'website' | 'team',
+    source: 'website' | 'team' | 'again',
   ) {
     const type = NotificationType.NEWCOMER;
     try {
@@ -184,12 +318,17 @@ export class NewcomersService {
         select: { id: true },
       });
       if (!team.length) return;
+      // A repeat visit replaces the earlier notice, so it shows as new.
+      if (source === 'again')
+        await this.prisma.notification.deleteMany({
+          where: { type, targetId: record.id },
+        });
       await this.prisma.notification.createMany({
         data: team.map(({ id }) => ({
           userId: id,
           type,
           title: 'New member to follow up',
-          body: `${record.firstName} ${record.lastName} ${source === 'website' ? 'filled in the new members form' : 'was added by the team'}.`,
+          body: `${record.firstName} ${record.lastName} ${source === 'website' ? 'filled in the new members form' : source === 'again' ? 'filled in the new members form again' : 'was added by the team'}.`,
           targetKind: 'NEWCOMER' as const,
           targetId: record.id,
         })),

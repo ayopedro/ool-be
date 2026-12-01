@@ -43,12 +43,15 @@ export class CreateDepartmentDto {
   @MaxLength(5000)
   description: string;
 
-  @ApiProperty({
+  @ApiPropertyOptional({
     format: 'uuid',
-    description: 'An active, unsuspended admin user.',
+    nullable: true,
+    description:
+      'An active, unsuspended admin user. Leave it out to choose a leader from the department’s members later.',
   })
+  @IsOptional()
   @IsUUID()
-  leaderUserId: string;
+  leaderUserId?: string | null;
 
   @ApiProperty({
     type: 'array',

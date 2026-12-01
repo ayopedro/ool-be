@@ -2,6 +2,7 @@ import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsIn,
   IsOptional,
+  IsUUID,
   IsString,
   MaxLength,
   MinLength,
@@ -57,4 +58,14 @@ export class CreateGroupDto {
 
 export class UpdateGroupDto extends PartialType(CreateGroupDto, {
   skipNullProperties: false,
-}) {}
+}) {
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'The member who leads the group. They join it if they aren’t in it, and can then moderate its wall, approve join requests and manage its events.',
+  })
+  @IsOptional()
+  @IsUUID()
+  leaderMemberId?: string | null;
+}

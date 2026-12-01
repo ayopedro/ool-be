@@ -10,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { frontendUrl } from '../common/frontend-url';
 import { upcomingCelebrations } from '../members/celebrations';
+import { RostersService } from '../rosters/rosters.service';
 import { buildCalendar, type IcsEvent } from './ics';
 import {
   addDays,
@@ -30,7 +31,8 @@ const HOST = {
   replacements: { select: { date: true } },
 } as const;
 
-export type CalendarKind = 'event' | 'fellowship' | 'birthday' | 'anniversary';
+export type CalendarKind =
+  'event' | 'fellowship' | 'duty' | 'birthday' | 'anniversary';
 
 export type CalendarItem = {
   id: string;
@@ -111,7 +113,10 @@ const today = () => new Date().toISOString().slice(0, 10);
  */
 @Injectable()
 export class CalendarService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(RostersService) private readonly rosters: RostersService,
+  ) {}
 
   private async context(where: Prisma.MemberWhereUniqueInput) {
     const member = await this.prisma.member.findUnique({
@@ -174,9 +179,11 @@ export class CalendarService {
   }
 
   private visibleEvents(context: MemberContext | null): Prisma.EventWhereInput {
+    // Department and group events are public only when shared, from a team still running.
     const shared: Prisma.EventWhereInput[] = [
       { departmentId: null, groupId: null },
-      { showOnWebsite: true },
+      { showOnWebsite: true, department: { archived: false } },
+      { showOnWebsite: true, group: { archivedAt: null } },
     ];
     if (context) {
       if (context.departmentIds.length)
@@ -297,6 +304,32 @@ export class CalendarService {
             private: true,
             mine: true,
           });
+
+      for (const duty of await this.rosters.dutiesFor(
+        context.memberId,
+        from,
+        to,
+      ))
+        items.push({
+          id: `duty-${duty.department.id}-${duty.date}-${duty.role}`,
+          kind: 'duty',
+          date: duty.date,
+          title: `On the rota: ${duty.role}`,
+          time: null,
+          sortTime: null,
+          location: null,
+          path: `/portal/departments/${duty.department.slug}`,
+          host: {
+            kind: 'department',
+            name: duty.department.name,
+            path: `/portal/departments/${duty.department.slug}`,
+          },
+          isCsr: false,
+          repeats: false,
+          replaces: null,
+          private: true,
+          mine: true,
+        });
 
       const members = await this.prisma.member.findMany({
         where: {
@@ -435,9 +468,29 @@ export class CalendarService {
       url: this.link(`/portal/fellowships/${fellowship.id}`),
       rrule: 'FREQ=WEEKLY',
     }));
+    const duties: IcsEvent[] = (
+      await this.rosters.dutiesFor(
+        context.memberId,
+        addDays(today(), -31),
+        addDays(today(), 120),
+      )
+    ).map((duty) => ({
+      uid: `duty-${duty.department.id}-${duty.date}-${encodeURIComponent(duty.role)}@oasis-of-life`,
+      title: `On the rota: ${duty.role} (${duty.department.name})`,
+      date: duty.date,
+      time: null,
+      timezone: TIMEZONE,
+      durationMinutes: 60,
+      description: `Your ${duty.department.name} duty`,
+      url: this.link(`/portal/departments/${duty.department.slug}`),
+    }));
     return buildCalendar(
       'Oasis of Life · My calendar',
-      [...events.map((event) => this.icsEvent(event, true)), ...fellowships],
+      [
+        ...events.map((event) => this.icsEvent(event, true)),
+        ...fellowships,
+        ...duties,
+      ],
       now,
     );
   }

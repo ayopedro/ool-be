@@ -62,7 +62,30 @@ export type AuditAction =
   | 'church_settings_update'
   | 'homepage_settings_update'
   | 'bulletin_create'
-  | 'bulletin_replace';
+  | 'bulletin_replace'
+  | 'roster_save'
+  | 'roster_delete';
+
+/**
+ * A name that says who it was without spelling it out in full: "Ada B.".
+ * People without a profile show as a masked email address.
+ */
+export function maskedName(
+  user: {
+    email: string;
+    member: { firstName: string; lastName: string } | null;
+  } | null,
+) {
+  if (!user) return 'Removed account';
+  if (user.member) {
+    const initial = user.member.lastName.trim().charAt(0);
+    return `${user.member.firstName.trim()}${initial ? ` ${initial.toUpperCase()}.` : ''}`;
+  }
+  const [local, domain = ''] = user.email.split('@');
+  return `${local.charAt(0)}•••@${domain}`;
+}
+
+const ACTION = /^[a-z_]{1,64}$/;
 
 @Injectable()
 export class AuditService {
@@ -82,8 +105,9 @@ export class AuditService {
     }
   }
 
-  async list(limit: number, offset: number) {
+  async list(limit: number, offset: number, action?: string) {
     if (
+      (action !== undefined && !ACTION.test(action)) ||
       limit < 1 ||
       limit > 100 ||
       !Number.isSafeInteger(limit) ||
@@ -91,12 +115,38 @@ export class AuditService {
       offset > 2147483647 ||
       !Number.isSafeInteger(offset)
     ) {
-      throw new BadRequestException('Invalid audit pagination');
+      throw new BadRequestException('Invalid audit query');
     }
-    return this.prisma.auditEvent.findMany({
+    const events = await this.prisma.auditEvent.findMany({
+      where: action ? { action } : undefined,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: offset,
     });
+    const users = events.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: [...new Set(events.map((e) => e.userId))] } },
+          select: {
+            id: true,
+            email: true,
+            member: { select: { firstName: true, lastName: true } },
+          },
+        })
+      : [];
+    const byId = new Map(users.map((user) => [user.id, user]));
+    return events.map((event) => ({
+      ...event,
+      actor: maskedName(byId.get(event.userId) ?? null),
+    }));
+  }
+
+  /** The actions that have been recorded, with how often, for filtering. */
+  async actions() {
+    const rows = await this.prisma.auditEvent.groupBy({
+      by: ['action'],
+      _count: { _all: true },
+      orderBy: { action: 'asc' },
+    });
+    return rows.map((row) => ({ action: row.action, count: row._count._all }));
   }
 }

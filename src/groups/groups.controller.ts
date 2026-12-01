@@ -148,9 +148,12 @@ export class GroupsController {
   @Get(':id/requests')
   @ApiEnvelope(200, array(groupMemberRequest))
   @ApiErrors(404)
-  @ApiOperation({ summary: 'List group join requests' })
-  @AdminScopes('groups:members:write')
-  requests(@Param('id') id: string) {
+  @ApiOperation({
+    summary: 'List group join requests',
+    description: 'For admins who manage group members, and the group’s leader.',
+  })
+  async requests(@Param('id') id: string, @Req() req: RequestWithUser) {
+    await this.groups.requireManager(id, req.user);
     return this.groups.requests(id);
   }
 
@@ -159,8 +162,12 @@ export class GroupsController {
   @ApiOperation({ summary: 'Approve a group join request' })
   @ApiEnvelope(201, nullData)
   @ApiErrors(404, 409)
-  @AdminScopes('groups:members:write')
-  approve(@Param('id') id: string, @Param('memberId') memberId: string) {
+  async approve(
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Req() req: RequestWithUser,
+  ) {
+    await this.groups.requireManager(id, req.user);
     return this.groups.addMember(id, memberId, true);
   }
 
@@ -169,8 +176,12 @@ export class GroupsController {
   @ApiOperation({ summary: 'Reject a group join request' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404)
-  @AdminScopes('groups:members:write')
-  reject(@Param('id') id: string, @Param('memberId') memberId: string) {
+  async reject(
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Req() req: RequestWithUser,
+  ) {
+    await this.groups.requireManager(id, req.user);
     return this.groups.removeMember(id, memberId, true);
   }
 }
