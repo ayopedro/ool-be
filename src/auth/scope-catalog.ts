@@ -58,6 +58,12 @@ export const SCOPE_CATALOG = {
       'Everything in "View member records", "Edit member records" and "Suspend members".',
     includes: ['member:read', 'member:edit', 'member:suspend'],
   },
+  'member:delete': {
+    category: 'Members',
+    label: 'Delete members',
+    description:
+      "Permanently delete a member's account and personal details. Their posts stay, shown as a deactivated account. This cannot be undone.",
+  },
   'departments:view': {
     category: 'Departments',
     label: 'View all departments',

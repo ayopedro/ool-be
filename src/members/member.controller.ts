@@ -1,8 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -12,7 +14,7 @@ import {
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
-import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   adminMember,
   celebration,
@@ -170,5 +172,24 @@ export class MemberController {
     @Body() dto: UpdateSuspensionDto,
   ) {
     return this.members.setSuspension(id, dto.isSuspended);
+  }
+
+  @Delete('admin/:id')
+  @HttpCode(200)
+  @Audit('member_delete')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(403, 404, 409)
+  @ApiOperation({
+    summary: 'Permanently delete a member',
+    description:
+      'Removes their account and personal details; their posts stay, shown as a deactivated account. Admins, yourself and fellowship leaders cannot be deleted.',
+  })
+  @AdminScopes('member:delete')
+  async remove(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    request.auditTarget = await this.members.remove(id, request.user.id);
+    return null;
   }
 }
