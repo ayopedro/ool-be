@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -78,8 +77,7 @@ export class NewcomersService {
   private readonly logger = new Logger(NewcomersService.name);
 
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(AccountInvitesService)
+    private readonly prisma: PrismaService,
     private readonly invites: AccountInvitesService,
   ) {}
 

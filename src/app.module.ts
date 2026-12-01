@@ -95,6 +95,8 @@ import { CalendarController } from './calendar/calendar.controller';
 import { RostersController } from './rosters/rosters.controller';
 import { RostersService } from './rosters/rosters.service';
 import { CalendarService } from './calendar/calendar.service';
+import { TriviaController } from './trivia/trivia.controller';
+import { TriviaService } from './trivia/trivia.service';
 import { GivingController } from './giving/giving.controller';
 import { GivingService } from './giving/giving.service';
 import { LivestreamSettingsService } from './livestream/livestream-settings.service';
@@ -153,6 +155,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     GivingController,
     CalendarController,
     RostersController,
+    TriviaController,
     GroupWallController,
     NewcomersController,
     AccountInvitesController,
@@ -181,6 +184,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     GivingService,
     CalendarService,
     RostersService,
+    TriviaService,
     GroupWallService,
     NewcomersService,
     AccountInvitesService,

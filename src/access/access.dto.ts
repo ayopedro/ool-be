@@ -14,6 +14,7 @@ import {
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 export class AccountLookupQueryDto {
   @ApiPropertyOptional({
@@ -46,14 +47,14 @@ export class AccountLookupQueryDto {
     type: 'integer',
     minimum: 1,
     maximum: 100,
-    default: 20,
+    default: DEFAULT_PAGE_SIZE,
   })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  pageSize = 20;
+  pageSize = DEFAULT_PAGE_SIZE;
 }
 
 export class PermissionProfileDto {

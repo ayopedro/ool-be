@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Inject, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
@@ -16,10 +16,7 @@ const settingsSchema = object({
 @ApiTags('Livestream settings')
 @Controller('settings/livestream')
 export class LivestreamSettingsController {
-  constructor(
-    @Inject(LivestreamSettingsService)
-    private readonly settings: LivestreamSettingsService,
-  ) {}
+  constructor(private readonly settings: LivestreamSettingsService) {}
 
   @Get()
   @IsPublic()

@@ -1,4 +1,4 @@
-import { Body, Controller, Inject, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
@@ -9,7 +9,7 @@ import { GivingService } from './giving.service';
 @ApiTags('Giving')
 @Controller('giving')
 export class GivingController {
-  constructor(@Inject(GivingService) private readonly giving: GivingService) {}
+  constructor(private readonly giving: GivingService) {}
 
   @Post('checkout')
   @OptionalAuth()

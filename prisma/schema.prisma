@@ -345,6 +345,7 @@ model User {
   helpInterests               HelpInterest[]               @relation("HelpInterestUser")
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
   quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
+  triviaAnswers               TriviaAnswer[]
 
   @@index([permissionProfileId])
   @@map("users")
@@ -738,25 +739,26 @@ model NotificationFellowshipMute {
 }
 
 model Group {
-  id          String             @id @default(uuid())
-  slug        String?            @unique
-  name        String
-  tagline     String
-  description String
-  leader      String
-  activities  String
-  image       String?
-  audience    String?
-  hue         String?
-  access      String
-  archivedAt  DateTime?
-  members     GroupMember[]
-  requests    GroupJoinRequest[]
-  posts       GroupPost[]
-  events      Event[]
+  id             String             @id @default(uuid())
+  slug           String?            @unique
+  name           String
+  tagline        String
+  description    String
+  leader         String
+  activities     String
+  image          String?
+  audience       String?
+  hue            String?
+  access         String
+  archivedAt     DateTime?
+  members        GroupMember[]
+  requests       GroupJoinRequest[]
+  posts          GroupPost[]
+  events         Event[]
+  rosters        Roster[]
   /// The member who leads it: they moderate its wall, approve requests and manage its events.
   leaderMemberId String?
-  leaderMember   Member?          @relation("GroupLeader", fields: [leaderMemberId], references: [id], onDelete: SetNull)
+  leaderMember   Member?            @relation("GroupLeader", fields: [leaderMemberId], references: [id], onDelete: SetNull)
 
   @@index([leaderMemberId])
   @@map("groups")
@@ -805,7 +807,7 @@ model Department {
   posts          DepartmentPost[]
   joinRequests   DepartmentJoinRequest[]
   events         Event[]
-  rosters        DepartmentRoster[]
+  rosters        Roster[]
 
   @@map("departments")
 }
@@ -1005,24 +1007,84 @@ model AccountInvite {
   @@map("account_invites")
 }
 
-/// A department's duty rota for a month: who serves in which role on which dates.
-model DepartmentRoster {
-  id              String     @id @default(uuid())
-  departmentId    String
-  department      Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+/// A department's or group's duty rota for a month: who serves in which role on which dates.
+/// Exactly one of departmentId and groupId is set.
+model Roster {
+  id              String      @id @default(uuid())
+  departmentId    String?
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  groupId         String?
+  group           Group?      @relation(fields: [groupId], references: [id], onDelete: Cascade)
   /// YYYY-MM
   month           String
   /// The roles people serve in, e.g. Sound, Camera, Projection.
   roles           String[]
-  /// The dates (YYYY-MM-DD) the department serves that month.
+  /// The dates (YYYY-MM-DD) the team serves that month.
   dates           String[]
   /// [{ date, role, memberId }]
-  assignments     Json       @default("[]")
+  assignments     Json        @default("[]")
   notes           String?
+  /// Dates whose "you're on duty tomorrow" reminders have gone out.
+  remindedDates   String[]    @default([])
   updatedByUserId String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   @@unique([departmentId, month])
-  @@map("department_rosters")
+  @@unique([groupId, month])
+  @@map("rosters")
+}
+
+enum TriviaDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// A Bible trivia question with four options. Retired questions are never picked again.
+model TriviaQuestion {
+  id          String           @id @default(uuid())
+  question    String
+  /// Exactly four options.
+  options     String[]
+  answerIndex Int
+  /// Where to read about it, e.g. "Genesis 6:14".
+  reference   String?
+  difficulty  TriviaDifficulty @default(MEDIUM)
+  active      Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  days        TriviaDay[]
+  answers     TriviaAnswer[]
+
+  @@map("trivia_questions")
+}
+
+/// The question the whole church answers on a day (UK date).
+model TriviaDay {
+  date       String         @id
+  questionId String
+  question   TriviaQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  createdAt  DateTime       @default(now())
+
+  @@index([questionId])
+  @@map("trivia_days")
+}
+
+/// A member's one answer to a day's question.
+model TriviaAnswer {
+  id         String         @id @default(uuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// UK date (YYYY-MM-DD) of the day's question.
+  date       String
+  questionId String
+  question   TriviaQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  choice     Int
+  correct    Boolean
+  createdAt  DateTime       @default(now())
+
+  @@unique([userId, date])
+  @@index([questionId])
+  @@map("trivia_answers")
 }

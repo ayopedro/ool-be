@@ -1,5 +1,4 @@
 import {
-  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -14,7 +13,7 @@ import type {
 export class CounsellingService {
   private readonly logger = new Logger(CounsellingService.name);
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async create(dto: CreateCounsellingRequestDto): Promise<void> {
     try {

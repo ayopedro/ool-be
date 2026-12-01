@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -103,10 +102,7 @@ const fellowshipSchema = {
 @ApiTags('Fellowships')
 @Controller('fellowships')
 export class FellowshipsController {
-  constructor(
-    @Inject(FellowshipsService)
-    private readonly fellowships: FellowshipsService,
-  ) {}
+  constructor(private readonly fellowships: FellowshipsService) {}
 
   @Get()
   @ApiOperation({

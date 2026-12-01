@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -23,7 +22,7 @@ const activeUser = { isActive: true, isSuspended: false, emailVerified: true };
 export class RecognitionFeedbackService {
   private readonly logger = new Logger(RecognitionFeedbackService.name);
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   /** Anonymous: no name. Signed in: the profile name. Otherwise the name they typed. */
   private authorName(dto: SubmitFeedbackDto, user?: AuthenticatedUser) {

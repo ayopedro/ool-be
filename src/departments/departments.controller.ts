@@ -1,5 +1,4 @@
 import {
-  Inject,
   ForbiddenException,
   Body,
   Controller,
@@ -42,7 +41,7 @@ import { CreateEventDto, UpdateEventDto } from '../content/content.dto';
 export class DepartmentsController {
   constructor(
     private readonly departments: DepartmentsService,
-    @Inject(ContentService) private readonly content: ContentService,
+    private readonly content: ContentService,
   ) {}
 
   @Get('public')

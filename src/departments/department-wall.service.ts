@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -29,8 +28,7 @@ type PostRecord = Prisma.DepartmentPostGetPayload<{
 @Injectable()
 export class DepartmentWallService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(NotificationsService)
+    private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
   ) {}
 

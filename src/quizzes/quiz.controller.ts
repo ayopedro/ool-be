@@ -3,7 +3,6 @@ import {
   Controller,
   Get,
   Header,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -42,7 +41,7 @@ const adminQuiz = object({ lesson, questions: array(adminQuestion) });
 @ApiTags('Sunday school quizzes')
 @Controller('sunday-school-quiz')
 export class QuizController {
-  constructor(@Inject(QuizService) private readonly quizzes: QuizService) {}
+  constructor(private readonly quizzes: QuizService) {}
 
   @Get('summary')
   @OptionalAuth()

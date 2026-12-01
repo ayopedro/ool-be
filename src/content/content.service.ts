@@ -1,7 +1,6 @@
 import {
   ConflictException,
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -94,8 +93,7 @@ async function checkReplacement(
 @Injectable()
 export class ContentService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(NotificationsService)
+    private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
   ) {}
 

@@ -3,7 +3,6 @@ import {
   ForbiddenException,
   Get,
   Header,
-  Inject,
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -15,9 +14,7 @@ import { DashboardService } from './dashboard.service';
 @ApiTags('Dashboard')
 @Controller('dashboard')
 export class DashboardController {
-  constructor(
-    @Inject(DashboardService) private readonly dashboard: DashboardService,
-  ) {}
+  constructor(private readonly dashboard: DashboardService) {}
 
   @Get('admin')
   @Header('Cache-Control', 'no-store')

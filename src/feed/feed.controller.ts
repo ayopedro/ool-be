@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   ParseEnumPipe,
@@ -88,7 +87,7 @@ const feedItem = object(
 @ApiBearerAuth('access-token')
 @Controller('feed')
 export class FeedController {
-  constructor(@Inject(FeedService) private readonly feed: FeedService) {}
+  constructor(private readonly feed: FeedService) {}
 
   @Get()
   @ApiEnvelope(200, page(feedItem))

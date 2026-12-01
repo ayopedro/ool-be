@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -57,9 +56,7 @@ const fileUpload = FileInterceptor('file', {
 @ApiTags('Bulletins')
 @Controller('bulletins')
 export class BulletinController {
-  constructor(
-    @Inject(BulletinService) private readonly bulletins: BulletinService,
-  ) {}
+  constructor(private readonly bulletins: BulletinService) {}
 
   @Get()
   @IsPublic()

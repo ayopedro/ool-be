@@ -1,6 +1,5 @@
 import {
   Controller,
-  Inject,
   Post,
   Query,
   UploadedFile,
@@ -25,7 +24,7 @@ import { MAX_IMAGE_BYTES, UploadService } from './upload.service';
 @ApiErrors(400, 401, 403, 413, 500, 503)
 @Controller('uploads')
 export class UploadController {
-  constructor(@Inject(UploadService) private readonly uploads: UploadService) {}
+  constructor(private readonly uploads: UploadService) {}
 
   @Post('images')
   @ApiOperation({

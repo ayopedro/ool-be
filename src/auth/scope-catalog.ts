@@ -111,6 +111,12 @@ export const SCOPE_CATALOG = {
     description:
       'Add, edit and delete lessons in the fellowship and Sunday school manuals.',
   },
+  'trivia:manage': {
+    category: 'Fellowships',
+    label: 'Manage Bible trivia',
+    description:
+      'Review, edit, add and retire the daily Bible trivia questions.',
+  },
   'events:write': {
     category: 'Events & announcements',
     label: 'Manage events',

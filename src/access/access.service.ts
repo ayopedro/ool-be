@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -70,7 +69,7 @@ const profileSelection = {
 export class AccessService implements OnApplicationBootstrap {
   private readonly logger = new Logger(AccessService.name);
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async onApplicationBootstrap() {
     // Never block startup on this; `pnpm run db:seed` creates the same scopes.

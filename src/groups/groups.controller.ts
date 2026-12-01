@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Inject,
   Param,
   Patch,
   Post,
@@ -29,7 +28,7 @@ import { GroupsService } from './groups.service';
 @ApiTags('Groups')
 @Controller('groups')
 export class GroupsController {
-  constructor(@Inject(GroupsService) private readonly groups: GroupsService) {}
+  constructor(private readonly groups: GroupsService) {}
 
   @Get()
   @ApiEnvelope(200, array(group))

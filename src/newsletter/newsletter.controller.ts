@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   HttpCode,
-  Inject,
   Get,
   Param,
   ParseUUIDPipe,
@@ -28,8 +27,7 @@ import {
 @Controller('newsletter')
 export class NewsletterController {
   constructor(
-    @Inject(NewsletterService) private readonly newsletter: NewsletterService,
-    @Inject(NewsletterCampaignService)
+    private readonly newsletter: NewsletterService,
     private readonly campaigns: NewsletterCampaignService,
   ) {}
 

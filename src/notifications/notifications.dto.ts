@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 export class NotificationsQueryDto {
   @IsOptional()
@@ -21,7 +22,7 @@ export class NotificationsQueryDto {
     type: 'integer',
     minimum: 1,
     maximum: 50,
-    default: 20,
+    default: DEFAULT_PAGE_SIZE,
   })
   @IsOptional()
   @Type(() => Number)

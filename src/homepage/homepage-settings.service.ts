@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import type { HomepageSettingsDto } from './homepage-settings.dto';
 
@@ -7,7 +7,7 @@ const select = { heroImageUrl: true, heroImageAlt: true } as const;
 
 @Injectable()
 export class HomepageSettingsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async read() {
     const saved = await this.prisma.homepageSettings.findUnique({

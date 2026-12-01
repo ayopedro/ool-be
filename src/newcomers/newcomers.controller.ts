@@ -4,7 +4,6 @@ import {
   Get,
   Header,
   HttpCode,
-  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -35,9 +34,7 @@ import { NEWCOMERS_SCOPE, NewcomersService } from './newcomers.service';
 @ApiTags('New members')
 @Controller('newcomers')
 export class NewcomersController {
-  constructor(
-    @Inject(NewcomersService) private readonly newcomers: NewcomersService,
-  ) {}
+  constructor(private readonly newcomers: NewcomersService) {}
 
   @Post()
   @OptionalAuth()
@@ -152,10 +149,7 @@ export class NewcomersController {
 @ApiTags('Account invitations')
 @Controller('auth/invites')
 export class AccountInvitesController {
-  constructor(
-    @Inject(AccountInvitesService)
-    private readonly invites: AccountInvitesService,
-  ) {}
+  constructor(private readonly invites: AccountInvitesService) {}
 
   @Get(':token')
   @IsPublic()

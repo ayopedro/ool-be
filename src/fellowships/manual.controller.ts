@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -99,7 +98,7 @@ export abstract class ManualController {
 @ApiTags('Fellowship manual')
 @Controller('fellowship-manual')
 export class FellowshipManualController extends ManualController {
-  constructor(@Inject(ManualService) manual: ManualService) {
+  constructor(manual: ManualService) {
     super(manual, 'FELLOWSHIP');
   }
 }
@@ -107,7 +106,7 @@ export class FellowshipManualController extends ManualController {
 @ApiTags('Sunday school manual')
 @Controller('sunday-school-manual')
 export class SundaySchoolManualController extends ManualController {
-  constructor(@Inject(ManualService) manual: ManualService) {
+  constructor(manual: ManualService) {
     super(manual, 'SUNDAY_SCHOOL');
   }
 }

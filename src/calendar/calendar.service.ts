@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +10,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { frontendUrl } from '../common/frontend-url';
 import { upcomingCelebrations } from '../members/celebrations';
 import { RostersService } from '../rosters/rosters.service';
+import type { RosterTeam } from '../rosters/rosters.service';
 import { buildCalendar, type IcsEvent } from './ics';
 import {
   addDays,
@@ -56,6 +56,15 @@ export type CalendarItem = {
   /** It's from one of the viewer's departments, groups or fellowships, or their own celebration. */
   mine: boolean;
 };
+
+function sortItems(items: CalendarItem[]) {
+  return items.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      (a.sortTime ?? '').localeCompare(b.sortTime ?? '') ||
+      a.title.localeCompare(b.title),
+  );
+}
 
 type MemberContext = {
   memberId: string;
@@ -114,8 +123,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 @Injectable()
 export class CalendarService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(RostersService) private readonly rosters: RostersService,
+    private readonly prisma: PrismaService,
+    private readonly rosters: RostersService,
   ) {}
 
   private async context(where: Prisma.MemberWhereUniqueInput) {
@@ -230,25 +239,12 @@ export class CalendarService {
     );
   }
 
-  async items(
+  private eventItems(
+    events: HostedEvent[],
     from: string,
     to: string,
-    userId?: string,
-  ): Promise<CalendarItem[]> {
-    if (to < from)
-      throw new BadRequestException('`to` must not be before `from`');
-    if (daysBetween(from, to) > MAX_DAYS)
-      throw new BadRequestException(
-        `Ask for at most ${MAX_DAYS} days at a time`,
-      );
-    const context = userId ? await this.context({ userId }) : null;
-    const events = await this.prisma.event.findMany({
-      where: {
-        AND: [this.visibleEvents(context), this.happeningBetween(from, to)],
-      },
-      include: HOST,
-    });
-
+    context: Pick<MemberContext, 'departmentIds' | 'groupIds'> | null,
+  ) {
     const items: CalendarItem[] = [];
     for (const event of events) {
       const host = this.host(event, Boolean(context));
@@ -280,6 +276,78 @@ export class CalendarService {
           mine,
         });
     }
+    return items;
+  }
+
+  private checkRange(from: string, to: string) {
+    if (to < from)
+      throw new BadRequestException('`to` must not be before `from`');
+    if (daysBetween(from, to) > MAX_DAYS)
+      throw new BadRequestException(
+        `Ask for at most ${MAX_DAYS} days at a time`,
+      );
+  }
+
+  /**
+   * One department's or group's own calendar: all its events (shared or not) and everyone's
+   * rota duties. The caller checks the viewer may see the team.
+   */
+  async teamItems(
+    team: RosterTeam,
+    from: string,
+    to: string,
+  ): Promise<CalendarItem[]> {
+    this.checkRange(from, to);
+    const events = await this.prisma.event.findMany({
+      where: {
+        AND: [
+          team.kind === 'department'
+            ? { departmentId: team.id }
+            : { groupId: team.id },
+          this.happeningBetween(from, to),
+        ],
+      },
+      include: HOST,
+    });
+    const member = { departmentIds: [] as string[], groupIds: [] as string[] };
+    if (team.kind === 'department') member.departmentIds.push(team.id);
+    else member.groupIds.push(team.id);
+    const items = this.eventItems(events, from, to, member);
+    for (const duty of await this.rosters.teamDuties(team, from, to))
+      items.push({
+        id: `duty-${team.id}-${duty.date}-${duty.role}`,
+        kind: 'duty',
+        date: duty.date,
+        title: `${duty.role}: ${duty.name}`,
+        time: null,
+        sortTime: null,
+        location: null,
+        path: '',
+        host: null,
+        isCsr: false,
+        repeats: false,
+        replaces: null,
+        private: true,
+        mine: false,
+      });
+    return sortItems(items);
+  }
+
+  async items(
+    from: string,
+    to: string,
+    userId?: string,
+  ): Promise<CalendarItem[]> {
+    this.checkRange(from, to);
+    const context = userId ? await this.context({ userId }) : null;
+    const events = await this.prisma.event.findMany({
+      where: {
+        AND: [this.visibleEvents(context), this.happeningBetween(from, to)],
+      },
+      include: HOST,
+    });
+
+    const items = this.eventItems(events, from, to, context);
 
     if (context) {
       for (const fellowship of context.fellowships)
@@ -309,27 +377,25 @@ export class CalendarService {
         context.memberId,
         from,
         to,
-      ))
+      )) {
+        const path = `/portal/${duty.team.kind}s/${duty.team.slug}`;
         items.push({
-          id: `duty-${duty.department.id}-${duty.date}-${duty.role}`,
+          id: `duty-${duty.team.id}-${duty.date}-${duty.role}`,
           kind: 'duty',
           date: duty.date,
           title: `On the rota: ${duty.role}`,
           time: null,
           sortTime: null,
           location: null,
-          path: `/portal/departments/${duty.department.slug}`,
-          host: {
-            kind: 'department',
-            name: duty.department.name,
-            path: `/portal/departments/${duty.department.slug}`,
-          },
+          path,
+          host: { kind: duty.team.kind, name: duty.team.name, path },
           isCsr: false,
           repeats: false,
           replaces: null,
           private: true,
           mine: true,
         });
+      }
 
       const members = await this.prisma.member.findMany({
         where: {
@@ -370,12 +436,7 @@ export class CalendarService {
       }
     }
 
-    return items.sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        (a.sortTime ?? '').localeCompare(b.sortTime ?? '') ||
-        a.title.localeCompare(b.title),
-    );
+    return sortItems(items);
   }
 
   private link(path: string) {
@@ -475,14 +536,14 @@ export class CalendarService {
         addDays(today(), 120),
       )
     ).map((duty) => ({
-      uid: `duty-${duty.department.id}-${duty.date}-${encodeURIComponent(duty.role)}@oasis-of-life`,
-      title: `On the rota: ${duty.role} (${duty.department.name})`,
+      uid: `duty-${duty.team.id}-${duty.date}-${encodeURIComponent(duty.role)}@oasis-of-life`,
+      title: `On the rota: ${duty.role} (${duty.team.name})`,
       date: duty.date,
       time: null,
       timezone: TIMEZONE,
       durationMinutes: 60,
-      description: `Your ${duty.department.name} duty`,
-      url: this.link(`/portal/departments/${duty.department.slug}`),
+      description: `Your ${duty.team.name} duty`,
+      url: this.link(`/portal/${duty.team.kind}s/${duty.team.slug}`),
     }));
     return buildCalendar(
       'Oasis of Life · My calendar',

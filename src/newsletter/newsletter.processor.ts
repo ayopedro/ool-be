@@ -1,4 +1,4 @@
-import { Inject, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import type { Job } from 'bullmq';
 import { NewsletterService } from './newsletter.service';
@@ -9,9 +9,7 @@ export const NEWSLETTER_QUEUE = 'newsletter-confirmation';
 export class NewsletterProcessor extends WorkerHost {
   private readonly logger = new Logger(NewsletterProcessor.name);
 
-  constructor(
-    @Inject(NewsletterService) private readonly newsletter: NewsletterService,
-  ) {
+  constructor(private readonly newsletter: NewsletterService) {
     super();
   }
 

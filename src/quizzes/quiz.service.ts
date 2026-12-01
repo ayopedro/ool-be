@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,7 +12,7 @@ const attemptSummary = { score: true, total: true, createdAt: true } as const;
 
 @Injectable()
 export class QuizService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   private async lesson(lessonId: string) {
     const lesson = await this.prisma.manualLesson.findFirst({

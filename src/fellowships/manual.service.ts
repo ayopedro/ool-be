@@ -1,4 +1,4 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import type { ManualType } from '../generated/prisma/client';
 import type {
@@ -8,7 +8,7 @@ import type {
 
 @Injectable()
 export class ManualService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   async years(type: ManualType) {
     const years = await this.prisma.manualLesson.findMany({

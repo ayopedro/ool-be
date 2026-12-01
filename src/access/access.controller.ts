@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -35,7 +34,7 @@ import { AccessService } from './access.service';
 @ApiTags('Access')
 @Controller('access')
 export class AccessController {
-  constructor(@Inject(AccessService) private readonly access: AccessService) {}
+  constructor(private readonly access: AccessService) {}
 
   private admin(request: RequestWithUser) {
     return request.user.id;

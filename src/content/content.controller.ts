@@ -4,7 +4,6 @@ import {
   Delete,
   ForbiddenException,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -33,9 +32,7 @@ import { ContentService } from './content.service';
 
 @Controller()
 export class ContentController {
-  constructor(
-    @Inject(ContentService) private readonly content: ContentService,
-  ) {}
+  constructor(private readonly content: ContentService) {}
 
   @Get('events')
   @ApiEnvelope(200, array(event))

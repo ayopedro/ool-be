@@ -70,7 +70,7 @@ describe('CrudService', () => {
       data: [],
       total: 0,
       page: 1,
-      pageSize: 20,
+      pageSize: 25,
       totalPages: 0,
     });
     expect(model.count).toHaveBeenCalledWith({});

@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Header,
-  Inject,
-  Put,
-  Req,
-} from '@nestjs/common';
+import { Body, Controller, Get, Header, Put, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
@@ -19,10 +11,7 @@ import { ChurchSettingsService } from './church-settings.service';
 @ApiTags('Church settings')
 @Controller('settings/church')
 export class ChurchSettingsController {
-  constructor(
-    @Inject(ChurchSettingsService)
-    private readonly settings: ChurchSettingsService,
-  ) {}
+  constructor(private readonly settings: ChurchSettingsService) {}
 
   @Get()
   @OptionalAuth()
