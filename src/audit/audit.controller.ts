@@ -31,13 +31,30 @@ export class AuditController {
     required: false,
     schema: { type: 'integer', minimum: 0, maximum: 2147483647, default: 0 },
   })
-  @ApiOperation({ summary: 'List audit events' })
+  @ApiQuery({
+    name: 'action',
+    required: false,
+    schema: { type: 'string', pattern: '^[a-z_]{1,64}$' },
+    description: 'Only this action, e.g. event_create.',
+  })
+  @ApiOperation({
+    summary: 'List audit events',
+    description:
+      'Newest first. Each event names who did it as first name and last initial.',
+  })
   list(
     @Query('limit', new DefaultValuePipe(50), ParseIntPipe)
     limit: number | undefined,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe)
     offset: number | undefined,
+    @Query('action') action: string | undefined,
   ) {
-    return this.audit.list(limit ?? 50, offset ?? 0);
+    return this.audit.list(limit ?? 50, offset ?? 0, action || undefined);
+  }
+
+  @Get('actions')
+  @ApiOperation({ summary: 'Recorded audit actions and how often each occurs' })
+  actions() {
+    return this.audit.actions();
   }
 }

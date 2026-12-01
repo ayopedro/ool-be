@@ -369,6 +369,7 @@ model Member {
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   departments          DepartmentMembership[]
   groups               GroupMember[]
+  ledGroups            Group[]                       @relation("GroupLeader")
   groupRequests        GroupJoinRequest[]
   ledFellowships       Fellowship[]                  @relation("FellowshipLeader")
   fellowships          FellowshipMembership[]
@@ -680,6 +681,8 @@ enum NotificationType {
   MENTION
   GROUP_POST
   NEWCOMER
+  /// Someone was given duties on a department's monthly rota.
+  ROSTER
 }
 
 enum NotificationTargetKind {
@@ -751,7 +754,11 @@ model Group {
   requests    GroupJoinRequest[]
   posts       GroupPost[]
   events      Event[]
+  /// The member who leads it: they moderate its wall, approve requests and manage its events.
+  leaderMemberId String?
+  leaderMember   Member?          @relation("GroupLeader", fields: [leaderMemberId], references: [id], onDelete: SetNull)
 
+  @@index([leaderMemberId])
   @@map("groups")
 }
 
@@ -798,6 +805,7 @@ model Department {
   posts          DepartmentPost[]
   joinRequests   DepartmentJoinRequest[]
   events         Event[]
+  rosters        DepartmentRoster[]
 
   @@map("departments")
 }
@@ -995,4 +1003,26 @@ model AccountInvite {
 
   @@index([userId])
   @@map("account_invites")
+}
+
+/// A department's duty rota for a month: who serves in which role on which dates.
+model DepartmentRoster {
+  id              String     @id @default(uuid())
+  departmentId    String
+  department      Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  /// YYYY-MM
+  month           String
+  /// The roles people serve in, e.g. Sound, Camera, Projection.
+  roles           String[]
+  /// The dates (YYYY-MM-DD) the department serves that month.
+  dates           String[]
+  /// [{ date, role, memberId }]
+  assignments     Json       @default("[]")
+  notes           String?
+  updatedByUserId String?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  @@unique([departmentId, month])
+  @@map("department_rosters")
 }

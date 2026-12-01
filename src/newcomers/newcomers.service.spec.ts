@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import type { AccountInvitesService } from './account-invites.service';
@@ -11,7 +11,7 @@ const details = {
   consent: true,
 };
 
-function setup() {
+function setup(existing: unknown[] = []) {
   const create = vi.fn().mockResolvedValue({
     id: 'n1',
     firstName: 'Thomas',
@@ -19,14 +19,22 @@ function setup() {
     email: 'thomas@example.org',
     phone: null,
   });
-  const update = vi.fn().mockResolvedValue({});
+  const update = vi.fn().mockResolvedValue({
+    id: 'n0',
+    firstName: 'Thomas',
+    lastName: 'Didymus',
+    email: 'thomas@example.org',
+    phone: '07700 900123',
+  });
+  const findMany = vi.fn().mockResolvedValue(existing);
+  const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
   const createMany = vi.fn().mockResolvedValue({ count: 1 });
   const userFindMany = vi.fn().mockResolvedValue([{ id: 'team-1' }]);
   const prayerCreate = vi.fn().mockResolvedValue({});
   const prisma = {
     prayerRequest: { create: prayerCreate },
-    newcomer: { create, update },
-    notification: { createMany },
+    newcomer: { create, update, findMany },
+    notification: { createMany, deleteMany },
     user: { findMany: userFindMany },
   } as unknown as PrismaService;
   const inviteOrLink = vi
@@ -35,10 +43,66 @@ function setup() {
   const service = new NewcomersService(prisma, {
     inviteOrLink,
   } as unknown as AccountInvitesService);
-  return { service, create, update, createMany, inviteOrLink, prayerCreate };
+  return {
+    service,
+    create,
+    update,
+    createMany,
+    deleteMany,
+    inviteOrLink,
+    prayerCreate,
+  };
 }
 
+const earlier = {
+  id: 'n0',
+  firstName: 'Thomas',
+  lastName: 'Didymus',
+  email: null,
+  phone: '+44 7700 900123',
+  area: 'Shirley',
+  heardFrom: null,
+  interests: ['choir'],
+  wantsVisit: false,
+  userId: null,
+  createdAt: new Date('2026-11-01T10:00:00Z'),
+};
+
 describe('NewcomersService', () => {
+  it('updates the existing record when someone fills in the form again', async () => {
+    const { service, create, update, createMany, deleteMany } = setup([
+      earlier,
+    ]);
+    await expect(
+      service.submit({
+        ...details,
+        phone: '07700 900123',
+        interests: ['media'],
+        message: 'Back again!',
+      }),
+    ).resolves.toEqual({ status: 'received', account: null });
+    expect(create).not.toHaveBeenCalled();
+    const data = update.mock.calls[0][0].data;
+    expect(data).toMatchObject({
+      email: 'thomas@example.org',
+      area: 'Shirley',
+      interests: ['choir', 'media'],
+    });
+    expect(data.notes.create.body).toContain('Message: Back again!');
+    expect(deleteMany).toHaveBeenCalled();
+    expect(createMany.mock.calls[0][0].data[0].body).toContain('again');
+  });
+
+  it('tells the team when the person is already on the list', async () => {
+    const { service, create } = setup([
+      { ...earlier, email: 'thomas@example.org' },
+    ]);
+    await expect(
+      service.add(details, { id: 'u1' } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('stores the form, lower-cases the email and tells the follow-up team', async () => {
     const { service, create, createMany, inviteOrLink } = setup();
     await expect(service.submit(details)).resolves.toEqual({

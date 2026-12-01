@@ -44,6 +44,7 @@ export class GroupWallService {
       select: {
         id: true,
         access: true,
+        leaderMember: { select: { userId: true } },
         members: {
           where: { member: { userId: user.id } },
           select: { memberId: true },
@@ -55,7 +56,7 @@ export class GroupWallService {
     const isAdmin = user.role.name === 'admin';
     const access = departmentWallAccess({
       isMember: group.members.length > 0,
-      isLeader: false,
+      isLeader: group.leaderMember?.userId === user.id,
       canViewAll: isAdmin && hasScope(user, 'groups:members:read'),
       canEdit: isAdmin && hasScope(user, 'groups:members:write'),
     });

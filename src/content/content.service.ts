@@ -106,7 +106,11 @@ export class ContentService {
   async events() {
     const events = await this.prisma.event.findMany({
       where: {
-        OR: [{ departmentId: null, groupId: null }, { showOnWebsite: true }],
+        OR: [
+          { departmentId: null, groupId: null },
+          { showOnWebsite: true, department: { archived: false } },
+          { showOnWebsite: true, group: { archivedAt: null } },
+        ],
       },
       include: HOST,
       orderBy: [{ date: 'asc' }, { id: 'asc' }],

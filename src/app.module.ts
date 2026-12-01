@@ -92,6 +92,8 @@ import { AccountInvitesService } from './newcomers/account-invites.service';
 import { GroupWallService } from './groups/group-wall.service';
 import { ChurchSettingsService } from './church-settings/church-settings.service';
 import { CalendarController } from './calendar/calendar.controller';
+import { RostersController } from './rosters/rosters.controller';
+import { RostersService } from './rosters/rosters.service';
 import { CalendarService } from './calendar/calendar.service';
 import { GivingController } from './giving/giving.controller';
 import { GivingService } from './giving/giving.service';
@@ -150,6 +152,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     ChurchSettingsController,
     GivingController,
     CalendarController,
+    RostersController,
     GroupWallController,
     NewcomersController,
     AccountInvitesController,
@@ -177,6 +180,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     ChurchSettingsService,
     GivingService,
     CalendarService,
+    RostersService,
     GroupWallService,
     NewcomersService,
     AccountInvitesService,

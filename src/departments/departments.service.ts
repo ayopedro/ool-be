@@ -178,6 +178,19 @@ export class DepartmentsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const { leaderUserId, ...details } = dto;
+        if (!leaderUserId) {
+          // The leader can be chosen later from the department's members.
+          const department = await tx.department.create({
+            data: {
+              ...details,
+              leaderUserId: null,
+              leaderName: '',
+              id: randomUUID(),
+            },
+            select: departmentFields,
+          });
+          return presentDepartment(department);
+        }
         await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leaderUserId} FOR UPDATE`;
         const user = await tx.user.findFirst({
           where: {
@@ -208,11 +221,26 @@ export class DepartmentsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.lockDepartment(tx, id, true);
+        // Keep the leader's name in step with whoever is assigned (or clear it).
+        const leader =
+          dto.leaderMemberId === undefined
+            ? undefined
+            : dto.leaderMemberId === null
+              ? null
+              : await tx.member.findUnique({
+                  where: { id: dto.leaderMemberId },
+                  select: { firstName: true, lastName: true },
+                });
         const department = await tx.department.update({
           where: { id },
           data: {
             ...dto,
-            ...(dto.leaderMemberId !== undefined && { leaderUserId: null }),
+            ...(dto.leaderMemberId !== undefined && {
+              leaderUserId: null,
+              leaderName: leader
+                ? `${leader.firstName} ${leader.lastName}`
+                : (dto.leaderName ?? ''),
+            }),
           },
           select: departmentFields,
         });
@@ -353,6 +381,26 @@ export class DepartmentsService {
     const isAdmin =
       user.role.name === 'admin' &&
       (hasScope(user, 'departments:edit') || hasScope(user, 'events:write'));
+    if (!isLeader && !isAdmin) throw new ForbiddenException();
+    return department;
+  }
+
+  /** The department's leader, or an admin who edits departments: they plan its rota. */
+  async requireRosterManager(user: AuthenticatedUser, id: string) {
+    const department = await this.prisma.department.findFirst({
+      where: { id, archived: false },
+      select: {
+        id: true,
+        leaderUserId: true,
+        leader: { select: { member: { select: { userId: true } } } },
+      },
+    });
+    if (!department) throw new NotFoundException('Department not found');
+    const isLeader =
+      department.leaderUserId === user.id ||
+      department.leader?.member.userId === user.id;
+    const isAdmin =
+      user.role.name === 'admin' && hasScope(user, 'departments:edit');
     if (!isLeader && !isAdmin) throw new ForbiddenException();
     return department;
   }
