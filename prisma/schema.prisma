@@ -348,6 +348,8 @@ model User {
   quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
   triviaAnswers               TriviaAnswer[]
   classQuizEntries            ClassQuizEntry[]
+  askedQuestions              AskedQuestion[]              @relation("QuestionAsker")
+  answeredQuestions           AskedQuestion[]              @relation("QuestionAnswerer")
 
   @@index([permissionProfileId])
   @@map("users")
@@ -686,6 +688,10 @@ enum NotificationType {
   NEWCOMER
   /// Someone was given duties on a department's monthly rota.
   ROSTER
+  /// A new question in the question bank, for those who answer it.
+  QUESTION_ASKED
+  /// Your question has been answered.
+  QUESTION_ANSWERED
 }
 
 enum NotificationTargetKind {
@@ -700,6 +706,7 @@ enum NotificationTargetKind {
   FELLOWSHIP
   DEPARTMENT
   NEWCOMER
+  QUESTION
 }
 
 model Notification {
@@ -1177,4 +1184,47 @@ model ClassQuizEntry {
   @@unique([quizId, guestEmail])
   @@index([guestEmail])
   @@map("class_quiz_entries")
+}
+
+enum QuestionAudience {
+  PASTOR
+  SUNDAY_SCHOOL
+}
+
+enum QuestionStatus {
+  NEW
+  ANSWERED
+  ARCHIVED
+}
+
+/// A question sent to the pastor or the Sunday school. Anyone can ask; the name is optional.
+model AskedQuestion {
+  id               String           @id @default(uuid())
+  audience         QuestionAudience
+  body             String
+  /// The member who asked, if signed in. Kept even when they ask anonymously, so they get the reply.
+  askerUserId      String?
+  asker            User?            @relation("QuestionAsker", fields: [askerUserId], references: [id], onDelete: SetNull)
+  /// The member asked not to be named to those answering.
+  anonymous        Boolean          @default(false)
+  askerName        String?
+  /// For a reply by email. Lower case.
+  askerEmail       String?
+  status           QuestionStatus   @default(NEW)
+  answer           String?
+  answeredAt       DateTime?
+  answeredByUserId String?
+  answeredBy       User?            @relation("QuestionAnswerer", fields: [answeredByUserId], references: [id], onDelete: SetNull)
+  /// Shown, without who asked, on the public questions and answers page.
+  published        Boolean          @default(false)
+  /// The wording shown publicly, edited to remove anything personal. Defaults to the question.
+  publicQuestion   String?
+  publishedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([audience, status, createdAt])
+  @@index([published, audience])
+  @@index([askerUserId])
+  @@map("asked_questions")
 }

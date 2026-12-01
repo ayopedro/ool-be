@@ -53,6 +53,8 @@ export type AuditAction =
   | 'class_quiz_open'
   | 'class_quiz_close'
   | 'class_quiz_delete'
+  | 'question_answer'
+  | 'question_publish'
   | 'manual_lesson_update'
   | 'manual_lesson_delete'
   | 'event_create'

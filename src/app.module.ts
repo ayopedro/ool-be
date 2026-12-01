@@ -98,6 +98,8 @@ import { CalendarService } from './calendar/calendar.service';
 import { TriviaController } from './trivia/trivia.controller';
 import { ClassQuizzesController } from './class-quizzes/class-quizzes.controller';
 import { ClassQuizzesService } from './class-quizzes/class-quizzes.service';
+import { QuestionBankController } from './question-bank/question-bank.controller';
+import { QuestionBankService } from './question-bank/question-bank.service';
 import { TriviaService } from './trivia/trivia.service';
 import { GivingController } from './giving/giving.controller';
 import { GivingService } from './giving/giving.service';
@@ -159,6 +161,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     RostersController,
     TriviaController,
     ClassQuizzesController,
+    QuestionBankController,
     GroupWallController,
     NewcomersController,
     AccountInvitesController,
@@ -189,6 +192,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     RostersService,
     TriviaService,
     ClassQuizzesService,
+    QuestionBankService,
     GroupWallService,
     NewcomersService,
     AccountInvitesService,
