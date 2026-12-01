@@ -18,7 +18,7 @@ import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
-import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
   array,
   department,
@@ -156,6 +156,18 @@ export class DepartmentsController {
   @AdminScopes('departments:archive')
   archive(@Param('id', ParseUUIDPipe) id: string) {
     return this.departments.setArchived(id, true);
+  }
+
+  @Delete(':id')
+  @HttpCode(200)
+  @Audit('department_delete')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 404)
+  @ApiOperation({ summary: 'Permanently delete a department' })
+  @AdminScopes('departments:delete')
+  async remove(@Param('id', ParseUUIDPipe) id: string) {
+    await this.departments.remove(id);
+    return null;
   }
 
   @Put(':id/restore')

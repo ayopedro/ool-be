@@ -73,6 +73,12 @@ export const SCOPE_CATALOG = {
     label: 'Archive departments',
     description: 'Archive departments and restore archived ones.',
   },
+  'departments:delete': {
+    category: 'Departments',
+    label: 'Delete departments',
+    description:
+      'Permanently delete a department with its posts, requests and rotas. This cannot be undone.',
+  },
   'departments:manage-members': {
     category: 'Departments',
     label: 'Manage department members',
@@ -82,6 +88,12 @@ export const SCOPE_CATALOG = {
     category: 'Groups',
     label: 'Manage groups',
     description: 'Create, edit and archive groups.',
+  },
+  'groups:delete': {
+    category: 'Groups',
+    label: 'Delete groups',
+    description:
+      'Permanently delete a group with its posts, requests and rotas. This cannot be undone.',
   },
   'groups:members:read': {
     category: 'Groups',
