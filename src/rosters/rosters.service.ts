@@ -404,6 +404,14 @@ export class RostersService {
 
   /** Everyone's duties on one team's rotas between two dates, for its calendar. */
   async teamDuties(team: RosterTeam, from: string, to: string) {
+    if (team.kind === 'group') {
+      const group = await this.prisma.group.findFirst({
+        where: { id: team.id, archivedAt: null },
+        select: { allowRota: true },
+      });
+      if (!group) throw new NotFoundException('Group not found');
+      if (!group.allowRota) return [];
+    }
     const [rosters, { members }] = await Promise.all([
       this.prisma.roster.findMany({
         where: {
