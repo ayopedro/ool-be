@@ -13,6 +13,7 @@ export type AuditAction =
   | 'member_profile_update'
   | 'member_admin_update'
   | 'member_suspension_update'
+  | 'member_delete'
   | 'group_create'
   | 'group_update'
   | 'group_archive'

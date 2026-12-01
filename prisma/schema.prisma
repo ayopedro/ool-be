@@ -326,6 +326,8 @@ model User {
   emailVerified               Boolean                      @default(false)
   isSuspended                 Boolean                      @default(false)
   isSuperAdmin                Boolean                      @default(false)
+  /// Set when an admin deletes the member. The row stays so their posts remain, shown as a deactivated account.
+  deletedAt                   DateTime?
   lastLogin                   DateTime?
   googleSubject               String?                      @unique
   tokenVersion                Int                          @default(0)

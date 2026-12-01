@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -124,18 +125,25 @@ function memberOrder(
 }
 
 function statusWhere(value?: MemberStatus): Prisma.UserWhereInput {
+  const live = { deletedAt: null };
   switch (value) {
     case MemberStatus.ACTIVE:
-      return { isActive: true, emailVerified: true, isSuspended: false };
+      return {
+        ...live,
+        isActive: true,
+        emailVerified: true,
+        isSuspended: false,
+      };
     case MemberStatus.INACTIVE:
       return {
+        ...live,
         isSuspended: false,
         OR: [{ isActive: false }, { emailVerified: false }],
       };
     case MemberStatus.SUSPENDED:
-      return { isSuspended: true };
+      return { ...live, isSuspended: true };
     default:
-      return {};
+      return live;
   }
 }
 
@@ -425,5 +433,108 @@ export class MemberService {
       select: memberSelect,
     });
     return presentMember(updated, true);
+  }
+
+  /**
+   * Removes a member's account and personal details. The rows stay, scrubbed,
+   * so what they posted remains and shows as written by a former member.
+   * Returns their name for the audit log.
+   */
+  async remove(id: string, actorUserId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const member = await tx.member.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          userId: true,
+          firstName: true,
+          lastName: true,
+          user: {
+            select: {
+              deletedAt: true,
+              isSuperAdmin: true,
+              roles: { select: { name: true } },
+            },
+          },
+          ledFellowships: { select: { id: true }, take: 1 },
+        },
+      });
+      if (!member || member.user.deletedAt)
+        throw new NotFoundException('Member profile not found');
+      if (member.userId === actorUserId)
+        throw new ForbiddenException('You cannot delete your own account');
+      if (
+        member.user.isSuperAdmin ||
+        member.user.roles.some((role) => role.name === 'admin')
+      )
+        throw new ForbiddenException(
+          'Admin accounts cannot be deleted here; remove their admin access first',
+        );
+      if (member.ledFellowships.length)
+        throw new ConflictException(
+          'This member leads a fellowship; choose a new leader first',
+        );
+
+      const where = { memberId: id };
+      const userWhere = { userId: member.userId };
+      // A department's leader link points at the membership being removed
+      await tx.department.updateMany({
+        where: { leaderMemberId: id },
+        data: { leaderMemberId: null },
+      });
+      await Promise.all([
+        tx.departmentMembership.deleteMany({ where }),
+        tx.departmentJoinRequest.deleteMany({ where }),
+        tx.groupMember.deleteMany({ where }),
+        tx.groupJoinRequest.deleteMany({ where }),
+        tx.fellowshipMembership.deleteMany({ where }),
+        tx.fellowshipMembershipRequest.deleteMany({ where }),
+        tx.feedReaction.deleteMany({ where }),
+        tx.feedCommentReaction.deleteMany({ where }),
+        tx.notification.deleteMany({ where: userWhere }),
+        tx.notificationTypeMute.deleteMany({ where: userWhere }),
+        tx.notificationFellowshipMute.deleteMany({ where: userWhere }),
+        tx.prayerSupport.deleteMany({ where: userWhere }),
+        tx.accountInvite.deleteMany({ where: userWhere }),
+        tx.helpInterest.deleteMany({ where: userWhere }),
+        tx.helpRequest.deleteMany({ where: userWhere }),
+        tx.helpOffer.deleteMany({ where: { ownerUserId: member.userId } }),
+      ]);
+      await tx.group.updateMany({
+        where: { leaderMemberId: id },
+        data: { leaderMemberId: null },
+      });
+      await tx.member.update({
+        where: { id },
+        data: {
+          firstName: 'Deactivated',
+          lastName: 'account',
+          phone: null,
+          ageBand: null,
+          dateOfBirth: null,
+          weddingDate: null,
+          calendarToken: null,
+          ageVisible: false,
+          celebrationsVisible: false,
+          emailVisible: false,
+          phoneVisible: false,
+        },
+      });
+      await tx.user.update({
+        where: { id: member.userId },
+        data: {
+          email: `deleted-${member.userId}@deleted.invalid`,
+          passwordHash: null,
+          googleSubject: null,
+          isActive: false,
+          isSuspended: false,
+          deletedAt: new Date(),
+          permissionProfileId: null,
+          roles: { set: [] },
+          tokenVersion: { increment: 1 },
+        },
+      });
+      return `${member.firstName} ${member.lastName}`;
+    });
   }
 }
