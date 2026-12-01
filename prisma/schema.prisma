@@ -345,6 +345,7 @@ model User {
   helpInterests               HelpInterest[]               @relation("HelpInterestUser")
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
   quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
+  triviaAnswers               TriviaAnswer[]
 
   @@index([permissionProfileId])
   @@map("users")
@@ -1032,4 +1033,58 @@ model Roster {
   @@unique([departmentId, month])
   @@unique([groupId, month])
   @@map("rosters")
+}
+
+enum TriviaDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+/// A Bible trivia question with four options. Retired questions are never picked again.
+model TriviaQuestion {
+  id          String           @id @default(uuid())
+  question    String
+  /// Exactly four options.
+  options     String[]
+  answerIndex Int
+  /// Where to read about it, e.g. "Genesis 6:14".
+  reference   String?
+  difficulty  TriviaDifficulty @default(MEDIUM)
+  active      Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  days        TriviaDay[]
+  answers     TriviaAnswer[]
+
+  @@map("trivia_questions")
+}
+
+/// The question the whole church answers on a day (UK date).
+model TriviaDay {
+  date       String         @id
+  questionId String
+  question   TriviaQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  createdAt  DateTime       @default(now())
+
+  @@index([questionId])
+  @@map("trivia_days")
+}
+
+/// A member's one answer to a day's question.
+model TriviaAnswer {
+  id         String         @id @default(uuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// UK date (YYYY-MM-DD) of the day's question.
+  date       String
+  questionId String
+  question   TriviaQuestion @relation(fields: [questionId], references: [id], onDelete: Restrict)
+  choice     Int
+  correct    Boolean
+  createdAt  DateTime       @default(now())
+
+  @@unique([userId, date])
+  @@index([questionId])
+  @@map("trivia_answers")
 }

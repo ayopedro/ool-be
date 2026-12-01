@@ -8,6 +8,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationType, Prisma } from '../generated/prisma/client';
 import type { SaveRosterDto } from './rosters.dto';
+import { addDays, ukNow } from '../common/uk-time';
 
 export type RosterAssignment = { date: string; role: string; memberId: string };
 
@@ -21,7 +22,6 @@ type TeamInfo = {
   slug: string;
 };
 
-const TIMEZONE = 'Europe/London';
 /** Reminders for tomorrow's duties go out from this hour (UK time). */
 const REMINDER_HOUR = 17;
 
@@ -71,32 +71,6 @@ function monthName(month: string) {
     month: 'long',
     timeZone: 'UTC',
   }).format(new Date(`${month}-01T00:00:00Z`));
-}
-
-/** Today's date and hour in the UK. */
-export function ukNow(now = new Date()) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: TIMEZONE,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      hourCycle: 'h23',
-    })
-      .formatToParts(now)
-      .map((part) => [part.type, part.value]),
-  );
-  return {
-    date: `${parts.year}-${parts.month}-${parts.day}`,
-    hour: Number(parts.hour),
-  };
-}
-
-function nextDay(date: string) {
-  const next = new Date(`${date}T00:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  return next.toISOString().slice(0, 10);
 }
 
 function teamWhere(team: RosterTeam): Prisma.RosterWhereInput {
@@ -345,7 +319,7 @@ export class RostersService {
   async sendDueReminders(now = new Date()) {
     const uk = ukNow(now);
     if (uk.hour < REMINDER_HOUR) return;
-    const tomorrow = nextDay(uk.date);
+    const tomorrow = addDays(uk.date, 1);
     const rosters = await this.prisma.roster.findMany({
       where: {
         month: tomorrow.slice(0, 7),

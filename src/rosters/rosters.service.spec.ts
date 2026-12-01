@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
-import { RostersService, sundays, ukNow } from './rosters.service';
+import { ukNow } from '../common/uk-time';
+import { RostersService, sundays } from './rosters.service';
 
 const media = { kind: 'department' as const, id: 'd1' };
 

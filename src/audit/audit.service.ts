@@ -42,6 +42,8 @@ export type AuditAction =
   | 'newcomer_invite'
   | 'group_post_delete'
   | 'quiz_update'
+  | 'trivia_question_create'
+  | 'trivia_question_update'
   | 'manual_lesson_update'
   | 'manual_lesson_delete'
   | 'event_create'
