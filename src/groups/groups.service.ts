@@ -143,6 +143,11 @@ export class GroupsService {
     if (!result.count) throw new NotFoundException('Group not found');
   }
 
+  async remove(id: string) {
+    const result = await this.prisma.group.deleteMany({ where: { id } });
+    if (!result.count) throw new NotFoundException('Group not found');
+  }
+
   async mine(userId: string) {
     return this.prisma.group.findMany({
       where: { archivedAt: null, members: { some: { member: { userId } } } },

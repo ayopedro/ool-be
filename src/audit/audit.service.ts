@@ -16,6 +16,8 @@ export type AuditAction =
   | 'group_create'
   | 'group_update'
   | 'group_archive'
+  | 'group_delete'
+  | 'department_delete'
   | 'group_join'
   | 'group_leave'
   | 'group_member_add'

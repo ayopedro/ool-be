@@ -91,6 +91,16 @@ export class GroupsController {
     return this.groups.archive(id);
   }
 
+  @Delete(':id/permanent')
+  @Audit('group_delete')
+  @ApiOperation({ summary: 'Permanently delete a group' })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(404)
+  @AdminScopes('groups:delete')
+  remove(@Param('id') id: string) {
+    return this.groups.remove(id);
+  }
+
   @Get(':id/members')
   @ApiEnvelope(200, array(groupMember))
   @ApiErrors(403, 404)
