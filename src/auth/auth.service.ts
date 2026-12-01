@@ -18,6 +18,7 @@ import { Prisma } from '../generated/prisma/client';
 import { presentUser, type AuthenticatedUser } from './authenticated-request';
 import { AuthTokenStore } from './auth-token.store';
 import { AuditService } from '../audit/audit.service';
+import { ukNow } from '../common/uk-time';
 import { isDisposableEmail } from './disposable-email';
 import type { LoginDto } from './login.dto';
 import {
@@ -179,6 +180,18 @@ export class AuthService implements OnModuleInit {
     );
   }
 
+  /** Notes that someone used the app today, for active-member statistics. Never fails a sign-in. */
+  private async markActive(userId: string) {
+    try {
+      await this.prisma.userActiveDay.createMany({
+        data: [{ userId, date: ukNow().date }],
+        skipDuplicates: true,
+      });
+    } catch {
+      // Statistics only.
+    }
+  }
+
   private async createSession(user: AuthenticatedUser) {
     const sessionId = randomUUID();
     const tokens = await this.createTokens(
@@ -210,6 +223,7 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException();
     }
     await this.audit.record('login', user.id);
+    await this.markActive(user.id);
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
@@ -240,6 +254,7 @@ export class AuthService implements OnModuleInit {
       AppUtilities.hashRefreshToken(tokens.refreshToken),
     );
     if (!rotated) throw new UnauthorizedException();
+    await this.markActive(userId);
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
