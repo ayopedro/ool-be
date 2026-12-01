@@ -6,9 +6,12 @@ import {
   hasRole,
 } from '../auth/authenticated-request';
 import { MemberService } from '../members/member.service';
+import { addDays, ukNow } from '../common/uk-time';
 import { daysAgo, weeklyCounts } from './dashboard-buckets';
 
 const WEEKS = 8;
+/** Days shown on the daily active members chart. */
+const ACTIVE_DAYS = 30;
 
 type Attention = { key: string; label: string; count: number; href: string };
 
@@ -38,6 +41,8 @@ export class DashboardService {
       celebrations,
       audit,
       announcements,
+      engagement,
+      trivia,
     ] = await Promise.all([
       canSeeMembers ? this.members.overview() : null,
       canSeeMembers ? this.lastSeen(now) : null,
@@ -73,8 +78,14 @@ export class DashboardService {
       can('audit:read')
         ? this.prisma.auditEvent.findMany({
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            take: 6,
-            select: { id: true, action: true, userId: true, createdAt: true },
+            take: 12,
+            select: {
+              id: true,
+              action: true,
+              userId: true,
+              targetLabel: true,
+              createdAt: true,
+            },
           })
         : null,
       this.prisma.announcement.findMany({
@@ -83,6 +94,8 @@ export class DashboardService {
         take: 3,
         select: { id: true, title: true, publishedAt: true },
       }),
+      canSeeMembers ? this.engagement(now) : null,
+      this.trivia(now),
     ]);
 
     const actors = audit?.length
@@ -138,11 +151,98 @@ export class DashboardService {
         audit?.map((event) => ({
           id: event.id,
           action: event.action,
-          actor: actors?.get(event.userId) ?? 'A user',
+          actor: actors?.get(event.userId) ?? 'Someone',
+          target: event.targetLabel,
           createdAt: event.createdAt,
         })) ?? null,
       announcements,
+      engagement,
+      trivia,
     };
+  }
+
+  /**
+   * How many members use Oasis Connect: each day for the last month, today, this week and this
+   * month, and how many joined each week.
+   */
+  private async engagement(now: Date) {
+    const today = ukNow(now).date;
+    const first = addDays(today, -(ACTIVE_DAYS - 1));
+    const memberUser = { member: { isNot: null }, deletedAt: null } as const;
+    const [days, signIns, members, joined] = await Promise.all([
+      this.prisma.userActiveDay.findMany({
+        where: { date: { gte: first }, user: memberUser },
+        select: { userId: true, date: true },
+      }),
+      this.prisma.auditEvent.findMany({
+        where: {
+          action: 'login',
+          createdAt: { gte: daysAgo(now, ACTIVE_DAYS + 1) },
+        },
+        select: { createdAt: true },
+      }),
+      this.prisma.user.count({ where: { ...memberUser, isActive: true } }),
+      this.prisma.userActiveDay.groupBy({
+        by: ['userId'],
+        where: { user: memberUser },
+        _min: { date: true },
+      }),
+    ]);
+    const dates = Array.from({ length: ACTIVE_DAYS }, (_, index) =>
+      addDays(first, index),
+    );
+    const byDay = new Map(dates.map((date) => [date, new Set<string>()]));
+    for (const row of days) byDay.get(row.date)?.add(row.userId);
+    const loginsByDay = new Map<string, number>();
+    for (const row of signIns) {
+      const date = ukNow(row.createdAt).date;
+      loginsByDay.set(date, (loginsByDay.get(date) ?? 0) + 1);
+    }
+    const distinct = (since: string) =>
+      new Set(days.filter((row) => row.date >= since).map((row) => row.userId))
+        .size;
+    const month = distinct(first);
+    const monthStart = `${today.slice(0, 7)}-01`;
+    const lastMonthStart = `${addDays(monthStart, -1).slice(0, 7)}-01`;
+    // A member's first day in the app: when they started using Oasis Connect.
+    const joinedDates = joined
+      .map((row) => row._min.date)
+      .filter((date): date is string => Boolean(date));
+    return {
+      members,
+      activeToday: byDay.get(today)?.size ?? 0,
+      activeWeek: distinct(addDays(today, -6)),
+      activeMonth: month,
+      daily: dates.map((date) => ({
+        date,
+        active: byDay.get(date)?.size ?? 0,
+        signIns: loginsByDay.get(date) ?? 0,
+      })),
+      joined: weeklyCounts(
+        joinedDates.map((date) => new Date(`${date}T12:00:00Z`)),
+        now,
+        WEEKS,
+      ),
+      joinedThisMonth: joinedDates.filter((date) => date >= monthStart).length,
+      joinedLastMonth: joinedDates.filter(
+        (date) => date >= lastMonthStart && date < monthStart,
+      ).length,
+    };
+  }
+
+  /** Today's Bible trivia: how many answered, and how many played this week. */
+  private async trivia(now: Date) {
+    const today = ukNow(now).date;
+    const [answeredToday, correctToday, week] = await Promise.all([
+      this.prisma.triviaAnswer.count({ where: { date: today } }),
+      this.prisma.triviaAnswer.count({ where: { date: today, correct: true } }),
+      this.prisma.triviaAnswer.findMany({
+        where: { date: { gte: addDays(today, -6) } },
+        distinct: ['userId'],
+        select: { userId: true },
+      }),
+    ]);
+    return { answeredToday, correctToday, playersThisWeek: week.length };
   }
 
   private async lastSeen(now: Date) {

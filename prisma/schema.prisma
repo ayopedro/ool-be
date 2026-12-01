@@ -347,6 +347,7 @@ model User {
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
   quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
   triviaAnswers               TriviaAnswer[]
+  activeDays                  UserActiveDay[]
   classQuizEntries            ClassQuizEntry[]
   askedQuestions              AskedQuestion[]              @relation("QuestionAsker")
   answeredQuestions           AskedQuestion[]              @relation("QuestionAnswerer")
@@ -1110,6 +1111,18 @@ model TriviaAnswer {
   @@unique([userId, date])
   @@index([questionId])
   @@map("trivia_answers")
+}
+
+/// A day (UK date) someone used Oasis Connect: signed in, or came back with a saved sign-in.
+/// One row per person per day, for active-member statistics.
+model UserActiveDay {
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date   String
+
+  @@id([userId, date])
+  @@index([date])
+  @@map("user_active_days")
 }
 
 enum ClassQuizStatus {

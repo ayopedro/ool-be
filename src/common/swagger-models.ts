@@ -429,11 +429,50 @@ export const adminDashboard = object({
   ),
   celebrations: array(celebration),
   recentActivity: {
-    ...array(object({ id, action: text, actor: text, createdAt: dateTime })),
+    ...array(
+      object({
+        id,
+        action: text,
+        actor: text,
+        target: nullableText,
+        createdAt: dateTime,
+      }),
+    ),
     nullable: true,
     description: 'Null without audit:read.',
   },
   announcements: array(
     object({ id, title: text, publishedAt: nullableDateTime }),
   ),
+  engagement: {
+    ...object({
+      members: integer,
+      activeToday: integer,
+      activeWeek: integer,
+      activeMonth: integer,
+      daily: array(
+        object({
+          date: { type: 'string', format: 'date' },
+          active: integer,
+          signIns: integer,
+        }),
+      ),
+      joined: array(
+        object({
+          weekStart: { type: 'string', format: 'date' },
+          count: integer,
+        }),
+      ),
+      joinedThisMonth: integer,
+      joinedLastMonth: integer,
+    }),
+    nullable: true,
+    description:
+      'Members using Oasis Connect (UK days). Null without member:read. `joined` counts members by their first day in the app.',
+  },
+  trivia: object({
+    answeredToday: integer,
+    correctToday: integer,
+    playersThisWeek: integer,
+  }),
 });
