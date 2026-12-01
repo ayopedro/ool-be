@@ -135,6 +135,12 @@ export const SCOPE_CATALOG = {
     description:
       'Add, edit and delete lessons in the fellowship and Sunday school manuals.',
   },
+  'quizzes:manage': {
+    category: 'Fellowships',
+    label: 'Run quizzes',
+    description:
+      'Create quizzes to share by link, open and close them, and see everyone’s results, including guests’ names and emails.',
+  },
   'trivia:manage': {
     category: 'Fellowships',
     label: 'Manage Bible trivia',
