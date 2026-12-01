@@ -77,6 +77,8 @@ export class DashboardService {
       this.members.celebrations({ days: 7 }, now),
       can('audit:read')
         ? this.prisma.auditEvent.findMany({
+            // Sign-ins have their own chart; here they'd drown out everything else.
+            where: { action: { not: 'login' } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: 12,
             select: {
