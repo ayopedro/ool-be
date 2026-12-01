@@ -13,6 +13,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -27,7 +28,7 @@ export class FeedQueryDto {
     type: 'integer',
     minimum: 1,
     maximum: 50,
-    default: 20,
+    default: DEFAULT_PAGE_SIZE,
   })
   @IsOptional()
   @Type(() => Number)

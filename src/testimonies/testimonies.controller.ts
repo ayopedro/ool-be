@@ -3,7 +3,6 @@ import {
   Controller,
   Delete,
   Get,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -32,10 +31,7 @@ import { TestimoniesService } from './testimonies.service';
 @ApiTags('Testimonies')
 @Controller('testimonies')
 export class TestimoniesController {
-  constructor(
-    @Inject(TestimoniesService)
-    private readonly testimonies: TestimoniesService,
-  ) {}
+  constructor(private readonly testimonies: TestimoniesService) {}
 
   @Get()
   @IsPublic()

@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
@@ -14,12 +13,13 @@ import {
   type Notification,
 } from '../generated/prisma/client';
 import type { NotificationsQueryDto } from './notifications.dto';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   private visibleTo(userId: string): Prisma.NotificationWhereInput {
     return {
@@ -73,7 +73,7 @@ export class NotificationsService {
         throw new BadRequestException('Invalid cursor');
       }
     }
-    const limit = query.limit ?? 20;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const items = await this.prisma.notification.findMany({
       where: {
         AND: [

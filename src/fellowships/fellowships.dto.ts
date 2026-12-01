@@ -16,6 +16,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { FellowshipMeetingMode } from '../generated/prisma/client';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 export class FellowshipDirectoryQueryDto {
   @IsOptional()
@@ -32,7 +33,7 @@ export class FellowshipDirectoryQueryDto {
     type: 'integer',
     minimum: 1,
     maximum: 50,
-    default: 20,
+    default: DEFAULT_PAGE_SIZE,
   })
   @IsOptional()
   @Type(() => Number)

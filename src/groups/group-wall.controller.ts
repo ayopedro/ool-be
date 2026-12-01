@@ -6,7 +6,6 @@ import {
   Get,
   Header,
   HttpCode,
-  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -30,9 +29,8 @@ import { GroupWallService } from './group-wall.service';
 @Controller('groups')
 export class GroupWallController {
   constructor(
-    @Inject(GroupWallService)
     private readonly walls: GroupWallService,
-    @Inject(ContentService) private readonly content: ContentService,
+    private readonly content: ContentService,
   ) {}
 
   @Get(':group/events')

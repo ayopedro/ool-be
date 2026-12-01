@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   NotFoundException,
   PayloadTooLargeException,
@@ -94,8 +93,8 @@ async function validatePdf(
 @Injectable()
 export class BulletinService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(ObjectStorage) private readonly storage: ObjectStorage,
+    private readonly prisma: PrismaService,
+    private readonly storage: ObjectStorage,
   ) {}
 
   async list() {

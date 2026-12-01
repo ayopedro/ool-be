@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 type Operation =
   | 'findUnique'
@@ -188,7 +189,7 @@ export abstract class CrudService<T extends ModelDelegate> {
         'Pagination controls must be passed in options',
       );
     }
-    const pageSize = options.pageSize ?? 20;
+    const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE;
     if (
       !Number.isSafeInteger(pageSize) ||
       pageSize < 1 ||

@@ -2,7 +2,6 @@ import {
   Controller,
   DefaultValuePipe,
   Get,
-  Inject,
   ParseIntPipe,
   Query,
 } from '@nestjs/common';
@@ -11,12 +10,13 @@ import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { array, auditEvent } from '../common/swagger-models';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { AuditService } from './audit.service';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 @ApiTags('Audit')
 @Controller('audit')
 @AdminScopes('audit:read')
 export class AuditController {
-  constructor(@Inject(AuditService) private readonly audit: AuditService) {}
+  constructor(private readonly audit: AuditService) {}
 
   @Get()
   @ApiEnvelope(200, array(auditEvent))
@@ -24,7 +24,7 @@ export class AuditController {
   @ApiQuery({
     name: 'limit',
     required: false,
-    schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+    schema: { type: 'integer', minimum: 1, maximum: 100, default: DEFAULT_PAGE_SIZE },
   })
   @ApiQuery({
     name: 'offset',
@@ -43,13 +43,17 @@ export class AuditController {
       'Newest first. Each event names who did it as first name and last initial.',
   })
   list(
-    @Query('limit', new DefaultValuePipe(50), ParseIntPipe)
+    @Query('limit', new DefaultValuePipe(DEFAULT_PAGE_SIZE), ParseIntPipe)
     limit: number | undefined,
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe)
     offset: number | undefined,
     @Query('action') action: string | undefined,
   ) {
-    return this.audit.list(limit ?? 50, offset ?? 0, action || undefined);
+    return this.audit.list(
+      limit ?? DEFAULT_PAGE_SIZE,
+      offset ?? 0,
+      action || undefined,
+    );
   }
 
   @Get('actions')

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Inject, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
@@ -32,10 +32,7 @@ const settingsSchema = object({
 @Controller('settings/newsletter-email')
 @AdminScopes('email-settings:manage')
 export class NewsletterEmailSettingsController {
-  constructor(
-    @Inject(NewsletterEmailSettingsService)
-    private readonly settings: NewsletterEmailSettingsService,
-  ) {}
+  constructor(private readonly settings: NewsletterEmailSettingsService) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')

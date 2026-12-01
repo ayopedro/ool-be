@@ -1,6 +1,5 @@
 import {
   ForbiddenException,
-  Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
@@ -18,7 +17,7 @@ import type {
 export class PrayerService {
   private readonly logger = new Logger(PrayerService.name);
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   /** Signed-in members don't type their details: their profile name and email are used. */
   async create(

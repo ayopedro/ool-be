@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import {
   hasScope,
@@ -14,8 +14,8 @@ type Attention = { key: string; label: string; count: number; href: string };
 @Injectable()
 export class DashboardService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(MemberService) private readonly members: MemberService,
+    private readonly prisma: PrismaService,
+    private readonly members: MemberService,
   ) {}
 
   async admin(user: AuthenticatedUser, now = new Date()) {

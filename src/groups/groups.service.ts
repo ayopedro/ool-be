@@ -2,7 +2,6 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
   Optional,
@@ -19,9 +18,8 @@ import type { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 @Injectable()
 export class GroupsService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
+    private readonly prisma: PrismaService,
     @Optional()
-    @Inject(NotificationsService)
     private readonly notifications?: NotificationsService,
   ) {}
 

@@ -1,4 +1,4 @@
-import domains = require('disposable-domains');
+import domains from 'disposable-domains';
 import { domainToASCII } from 'node:url';
 
 const disposableDomains = new Set(domains);

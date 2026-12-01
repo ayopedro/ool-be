@@ -10,6 +10,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -47,10 +48,10 @@ export class ListCounsellingRequestsDto {
   @Max(2147483647)
   offset = 0;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({ default: DEFAULT_PAGE_SIZE, minimum: 1, maximum: 100 })
   @Transform(number)
   @IsInt()
   @Min(1)
   @Max(100)
-  limit = 20;
+  limit = DEFAULT_PAGE_SIZE;
 }

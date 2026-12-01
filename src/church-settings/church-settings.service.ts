@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { onlineGivingEnabled } from '../giving/giving.config';
 import { ChurchSettingsDto, GivingAccountDto } from './church-settings.dto';
@@ -68,7 +68,7 @@ function reasons(value: unknown): GivingReason[] {
 
 @Injectable()
 export class ChurchSettingsService {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   private async load() {
     return this.prisma.churchSettings.findUnique({ where: { id: ID } });

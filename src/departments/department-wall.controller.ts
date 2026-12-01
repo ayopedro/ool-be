@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Header,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -54,10 +53,7 @@ export class DepartmentPostDto {
 @ApiTags('Department walls')
 @Controller('departments')
 export class DepartmentWallController {
-  constructor(
-    @Inject(DepartmentWallService)
-    private readonly walls: DepartmentWallService,
-  ) {}
+  constructor(private readonly walls: DepartmentWallService) {}
 
   @Get(':department/wall')
   @Header('Cache-Control', 'no-store')

@@ -24,6 +24,7 @@ import {
   PASSWORD_PATTERN,
 } from '../auth/auth.constants';
 import { IsNotCommonPassword } from '../auth/password-policy';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 const trimOrNull = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
@@ -203,13 +204,13 @@ export class NewcomerQueryDto {
   @Min(1)
   page = 1;
 
-  @ApiPropertyOptional({ default: 20 })
+  @ApiPropertyOptional({ default: DEFAULT_PAGE_SIZE })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(50)
-  pageSize = 20;
+  pageSize = DEFAULT_PAGE_SIZE;
 }
 
 export class AcceptInviteDto {

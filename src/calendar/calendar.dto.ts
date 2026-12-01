@@ -1,5 +1,5 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsDateString, Matches } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsDateString, IsOptional, IsUUID, Matches } from 'class-validator';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -19,4 +19,20 @@ export class CalendarQueryDto {
   @IsDateString({ strict: true })
   @Matches(DAY)
   to: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Just this department’s calendar.',
+  })
+  @IsOptional()
+  @IsUUID()
+  department?: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'Just this group’s calendar.',
+  })
+  @IsOptional()
+  @IsUUID()
+  group?: string;
 }

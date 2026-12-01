@@ -738,25 +738,26 @@ model NotificationFellowshipMute {
 }
 
 model Group {
-  id          String             @id @default(uuid())
-  slug        String?            @unique
-  name        String
-  tagline     String
-  description String
-  leader      String
-  activities  String
-  image       String?
-  audience    String?
-  hue         String?
-  access      String
-  archivedAt  DateTime?
-  members     GroupMember[]
-  requests    GroupJoinRequest[]
-  posts       GroupPost[]
-  events      Event[]
+  id             String             @id @default(uuid())
+  slug           String?            @unique
+  name           String
+  tagline        String
+  description    String
+  leader         String
+  activities     String
+  image          String?
+  audience       String?
+  hue            String?
+  access         String
+  archivedAt     DateTime?
+  members        GroupMember[]
+  requests       GroupJoinRequest[]
+  posts          GroupPost[]
+  events         Event[]
+  rosters        Roster[]
   /// The member who leads it: they moderate its wall, approve requests and manage its events.
   leaderMemberId String?
-  leaderMember   Member?          @relation("GroupLeader", fields: [leaderMemberId], references: [id], onDelete: SetNull)
+  leaderMember   Member?            @relation("GroupLeader", fields: [leaderMemberId], references: [id], onDelete: SetNull)
 
   @@index([leaderMemberId])
   @@map("groups")
@@ -805,7 +806,7 @@ model Department {
   posts          DepartmentPost[]
   joinRequests   DepartmentJoinRequest[]
   events         Event[]
-  rosters        DepartmentRoster[]
+  rosters        Roster[]
 
   @@map("departments")
 }
@@ -1005,24 +1006,30 @@ model AccountInvite {
   @@map("account_invites")
 }
 
-/// A department's duty rota for a month: who serves in which role on which dates.
-model DepartmentRoster {
-  id              String     @id @default(uuid())
-  departmentId    String
-  department      Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+/// A department's or group's duty rota for a month: who serves in which role on which dates.
+/// Exactly one of departmentId and groupId is set.
+model Roster {
+  id              String      @id @default(uuid())
+  departmentId    String?
+  department      Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  groupId         String?
+  group           Group?      @relation(fields: [groupId], references: [id], onDelete: Cascade)
   /// YYYY-MM
   month           String
   /// The roles people serve in, e.g. Sound, Camera, Projection.
   roles           String[]
-  /// The dates (YYYY-MM-DD) the department serves that month.
+  /// The dates (YYYY-MM-DD) the team serves that month.
   dates           String[]
   /// [{ date, role, memberId }]
-  assignments     Json       @default("[]")
+  assignments     Json        @default("[]")
   notes           String?
+  /// Dates whose "you're on duty tomorrow" reminders have gone out.
+  remindedDates   String[]    @default([])
   updatedByUserId String?
-  createdAt       DateTime   @default(now())
-  updatedAt       DateTime   @updatedAt
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
 
   @@unique([departmentId, month])
-  @@map("department_rosters")
+  @@unique([groupId, month])
+  @@map("rosters")
 }

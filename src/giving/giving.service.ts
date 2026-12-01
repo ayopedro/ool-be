@@ -1,7 +1,6 @@
 import {
   BadGatewayException,
   BadRequestException,
-  Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -21,10 +20,7 @@ const STRIPE_SESSIONS = 'https://api.stripe.com/v1/checkout/sessions';
 export class GivingService {
   private readonly logger = new Logger(GivingService.name);
 
-  constructor(
-    @Inject(ChurchSettingsService)
-    private readonly settings: ChurchSettingsService,
-  ) {}
+  constructor(private readonly settings: ChurchSettingsService) {}
 
   async checkout(dto: GivingCheckoutDto, userId?: string) {
     if (!onlineGivingEnabled())

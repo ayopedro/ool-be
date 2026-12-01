@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SubmitTestimonyDto } from './testimonies.dto';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 const author = { id: true, firstName: true, lastName: true } as const;
 const moderationSelect = {
@@ -25,14 +25,13 @@ const moderationSelect = {
 @Injectable()
 export class TestimoniesService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(NotificationsService)
+    private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
   ) {}
 
   async wall(userId: string, query: FeedQueryDto = {}) {
     const member = await this.requireMember(userId);
-    const limit = query.limit ?? 20;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor ? this.decodeCursor(query.cursor) : undefined;
     const found = await this.prisma.testimony.findMany({
       where: {

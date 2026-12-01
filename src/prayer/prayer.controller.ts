@@ -5,7 +5,6 @@ import {
   Get,
   Header,
   HttpCode,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -40,7 +39,7 @@ const prayerRequest = object({
 @ApiTags('Prayer')
 @Controller('prayer-requests')
 export class PrayerController {
-  constructor(@Inject(PrayerService) private readonly service: PrayerService) {}
+  constructor(private readonly service: PrayerService) {}
 
   @Post()
   @OptionalAuth()

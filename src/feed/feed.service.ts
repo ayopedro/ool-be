@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -16,6 +15,7 @@ import type {
 } from './feed.dto';
 
 import { mentionedMemberIds, withoutMentionMarkup } from './mentions';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
   FELLOWSHIP_POST = 'FELLOWSHIP_POST',
@@ -87,8 +87,7 @@ function emptyReactionCounts(): Record<FeedReactionType, number> {
 @Injectable()
 export class FeedService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(NotificationsService)
+    private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -111,7 +110,7 @@ export class FeedService {
   ) {
     const member = await this.requireMember(userId);
     const cursor = query.cursor ? this.decodeCursor(query.cursor) : undefined;
-    const limit = query.limit ?? 20;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const onlyMine = Boolean(query.mine);
     // "My posts" only has things members write; a single item only queries its own source.
     const wants = (type: FeedType) =>

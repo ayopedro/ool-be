@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -55,8 +54,8 @@ function fullName(
 @Injectable()
 export class HelpBankService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(UploadService) private readonly uploads: UploadService,
+    private readonly prisma: PrismaService,
+    private readonly uploads: UploadService,
   ) {}
 
   private requireMember(user: AuthenticatedUser) {

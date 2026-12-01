@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   Header,
-  Inject,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -119,9 +118,7 @@ const interestResult = object({ interested: boolean, interestCount: integer });
 @ApiTags('Help Bank')
 @Controller('help-bank')
 export class HelpBankController {
-  constructor(
-    @Inject(HelpBankService) private readonly service: HelpBankService,
-  ) {}
+  constructor(private readonly service: HelpBankService) {}
 
   @Get('offers')
   @OptionalAuth()

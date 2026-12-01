@@ -53,8 +53,8 @@ export class BibleService {
   private readonly timeZone: string;
 
   constructor(
-    @Inject(ConfigService) config: ConfigService<AppConfig, true>,
-    @Inject(CacheService) private readonly cache: CacheService,
+    config: ConfigService<AppConfig, true>,
+    private readonly cache: CacheService,
     @Optional() @Inject(BIBLE_FETCH) fetcher?: typeof fetch,
   ) {
     const bible = config.get('bible', { infer: true });

@@ -62,10 +62,12 @@ function service(
   };
   const rosters = {
     dutiesFor: vi.fn().mockResolvedValue(duties),
+    teamDuties: vi.fn().mockResolvedValue([]),
   } as unknown as RostersService;
   return {
     calendar: new CalendarService(prisma as unknown as PrismaService, rosters),
     prisma,
+    rosters,
   };
 }
 
@@ -173,7 +175,12 @@ describe('CalendarService', () => {
           date: '2026-12-06',
           role: 'Sound',
           memberId: 'm1',
-          department: { id: 'd1', name: 'Media', slug: 'media' },
+          team: {
+            kind: 'group',
+            id: 'g1',
+            name: 'Hospitality',
+            slug: 'hospitality',
+          },
         },
       ],
     );
@@ -182,8 +189,36 @@ describe('CalendarService', () => {
       kind: 'duty',
       title: 'On the rota: Sound',
       mine: true,
-      path: '/portal/departments/media',
+      path: '/portal/groups/hospitality',
+      host: { kind: 'group', name: 'Hospitality' },
     });
+  });
+
+  it('shows a team’s own calendar: all its events and everyone’s duties', async () => {
+    const { calendar, prisma, rosters } = service(null, [
+      event({
+        id: 'e9',
+        groupId: 'g1',
+        showOnWebsite: false,
+        group: { name: 'Hospitality', slug: 'hospitality' },
+      }),
+    ]);
+    (rosters.teamDuties as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { date: '2026-12-06', role: 'Welcome', memberId: 'm1', name: 'Ada B.' },
+    ]);
+    const items = await calendar.teamItems(
+      { kind: 'group', id: 'g1' },
+      '2026-12-01',
+      '2026-12-31',
+    );
+    expect(prisma.event.findMany.mock.calls[0][0].where.AND[0]).toEqual({
+      groupId: 'g1',
+    });
+    expect(items.find((item) => item.kind === 'duty')).toMatchObject({
+      title: 'Welcome: Ada B.',
+      date: '2026-12-06',
+    });
+    expect(items.some((item) => item.kind === 'event' && item.mine)).toBe(true);
   });
 
   it('builds a personal feed from the private token, without other people’s celebrations', async () => {

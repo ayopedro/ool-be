@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Inject, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
@@ -20,10 +20,7 @@ const settingsSchema = object({
 @ApiTags('Homepage settings')
 @Controller('settings/homepage')
 export class HomepageSettingsController {
-  constructor(
-    @Inject(HomepageSettingsService)
-    private readonly settings: HomepageSettingsService,
-  ) {}
+  constructor(private readonly settings: HomepageSettingsService) {}
 
   @Get()
   @IsPublic()

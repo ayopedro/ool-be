@@ -1,15 +1,29 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
-import { NotificationType } from '../generated/prisma/client';
+import { NotificationType, Prisma } from '../generated/prisma/client';
 import type { SaveRosterDto } from './rosters.dto';
 
 export type RosterAssignment = { date: string; role: string; memberId: string };
+
+/** The department or group a rota belongs to. */
+export type RosterTeam = { kind: 'department' | 'group'; id: string };
+
+type TeamInfo = {
+  kind: RosterTeam['kind'];
+  id: string;
+  name: string;
+  slug: string;
+};
+
+const TIMEZONE = 'Europe/London';
+/** Reminders for tomorrow's duties go out from this hour (UK time). */
+const REMINDER_HOUR = 17;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -59,51 +73,112 @@ function monthName(month: string) {
   }).format(new Date(`${month}-01T00:00:00Z`));
 }
 
-/** Monthly duty rotas for departments: who serves in which role on which dates. */
+/** Today's date and hour in the UK. */
+export function ukNow(now = new Date()) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: TIMEZONE,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value]),
+  );
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    hour: Number(parts.hour),
+  };
+}
+
+function nextDay(date: string) {
+  const next = new Date(`${date}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString().slice(0, 10);
+}
+
+function teamWhere(team: RosterTeam): Prisma.RosterWhereInput {
+  return team.kind === 'department'
+    ? { departmentId: team.id }
+    : { groupId: team.id };
+}
+
+const TEAM_SELECT = {
+  department: { select: { id: true, name: true, slug: true } },
+  group: { select: { id: true, name: true, slug: true } },
+} as const;
+
+type TeamRef = {
+  department: { id: string; name: string; slug: string } | null;
+  group: { id: string; name: string; slug: string | null } | null;
+};
+
+function teamOf(roster: TeamRef): TeamInfo {
+  if (roster.department) return { kind: 'department', ...roster.department };
+  const group = roster.group as NonNullable<TeamRef['group']>;
+  return { kind: 'group', ...group, slug: group.slug ?? group.id };
+}
+
+/** Monthly duty rotas for departments and groups: who serves in which role on which dates. */
 @Injectable()
 export class RostersService {
   private readonly logger = new Logger(RostersService.name);
 
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  private async members(departmentId: string) {
-    const department = await this.prisma.department.findFirst({
-      where: { id: departmentId, archived: false },
-      select: {
-        name: true,
-        memberships: {
-          select: {
-            member: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                userId: true,
-              },
-            },
-          },
-        },
+  private async members(team: RosterTeam) {
+    const select = {
+      member: {
+        select: { id: true, firstName: true, lastName: true, userId: true },
       },
-    });
-    if (!department) throw new NotFoundException('Department not found');
+    };
+    const found =
+      team.kind === 'department'
+        ? await this.prisma.department.findFirst({
+            where: { id: team.id, archived: false },
+            select: { name: true, memberships: { select } },
+          })
+        : await this.prisma.group
+            .findFirst({
+              where: { id: team.id, archivedAt: null },
+              select: { name: true, members: { select } },
+            })
+            .then((group) =>
+              group ? { name: group.name, memberships: group.members } : null,
+            );
+    if (!found)
+      throw new NotFoundException(
+        team.kind === 'department' ? 'Department not found' : 'Group not found',
+      );
     return {
-      name: department.name,
+      name: found.name,
       members: new Map(
-        department.memberships.map(({ member }) => [member.id, member]),
+        found.memberships.map(({ member }) => [member.id, member]),
       ),
     };
   }
 
+  private where(
+    team: RosterTeam,
+    month: string,
+  ): Prisma.RosterWhereUniqueInput {
+    return team.kind === 'department'
+      ? { departmentId_month: { departmentId: team.id, month } }
+      : { groupId_month: { groupId: team.id, month } };
+  }
+
   /** A month's rota, or a suggested empty one (last month's roles, this month's Sundays). */
-  async get(departmentId: string, month: string) {
+  async get(team: RosterTeam, month: string) {
     assertMonth(month);
-    const { members } = await this.members(departmentId);
-    const roster = await this.prisma.departmentRoster.findUnique({
-      where: { departmentId_month: { departmentId, month } },
+    const { members } = await this.members(team);
+    const roster = await this.prisma.roster.findUnique({
+      where: this.where(team, month),
     });
     if (!roster) {
-      const previous = await this.prisma.departmentRoster.findFirst({
-        where: { departmentId, month: { lt: month } },
+      const previous = await this.prisma.roster.findFirst({
+        where: { ...teamWhere(team), month: { lt: month } },
         orderBy: { month: 'desc' },
         select: { roles: true },
       });
@@ -137,13 +212,13 @@ export class RostersService {
   }
 
   async save(
-    departmentId: string,
+    team: RosterTeam,
     month: string,
     dto: SaveRosterDto,
     userId: string,
   ) {
     assertMonth(month);
-    const { name, members } = await this.members(departmentId);
+    const { name, members } = await this.members(team);
     const roles = [...new Set(dto.roles)];
     const dates = [...new Set(dto.dates)].sort();
     if (dates.some((date) => !date.startsWith(`${month}-`)))
@@ -157,7 +232,7 @@ export class RostersService {
         );
       if (!members.has(item.memberId))
         throw new BadRequestException(
-          'Only members of the department can be on its rota',
+          `Only members of the ${team.kind} can be on its rota`,
         );
       const key = `${item.date}|${item.role}`;
       if (seen.has(key))
@@ -178,38 +253,52 @@ export class RostersService {
       notes: dto.notes || null,
       updatedByUserId: userId,
     };
-    await this.prisma.departmentRoster.upsert({
-      where: { departmentId_month: { departmentId, month } },
-      create: { departmentId, month, ...data },
+    await this.prisma.roster.upsert({
+      where: this.where(team, month),
+      create: {
+        ...(team.kind === 'department'
+          ? { departmentId: team.id }
+          : { groupId: team.id }),
+        month,
+        ...data,
+      },
       update: data,
     });
-    if (dto.notify)
-      await this.notify(departmentId, name, month, assignments, members);
-    return this.get(departmentId, month);
-  }
-
-  async remove(departmentId: string, month: string) {
-    assertMonth(month);
-    await this.prisma.departmentRoster.deleteMany({
-      where: { departmentId, month },
-    });
-  }
-
-  /** Tells each person on the rota their duties. Never throws. */
-  private async notify(
-    departmentId: string,
-    department: string,
-    month: string,
-    assignments: RosterAssignment[],
-    members: Map<string, { userId: string }>,
-  ) {
-    const type = NotificationType.ROSTER;
-    try {
+    if (dto.notify) {
       const duties = new Map<string, RosterAssignment[]>();
       for (const item of assignments) {
         const userId = members.get(item.memberId)?.userId;
         if (userId) duties.set(userId, [...(duties.get(userId) ?? []), item]);
       }
+      await this.notify(team, duties, (items) => ({
+        title: `Your ${name} rota for ${monthName(month)}`,
+        body: items
+          .sort((a, b) => a.date.localeCompare(b.date))
+          .map((item) => `${item.role} on ${shortDate(item.date)}`)
+          .join(', '),
+      }));
+    }
+    return this.get(team, month);
+  }
+
+  async remove(team: RosterTeam, month: string) {
+    assertMonth(month);
+    await this.prisma.roster.deleteMany({
+      where: { ...teamWhere(team), month },
+    });
+  }
+
+  /**
+   * Sends each person their duties. One rota notice per team: a new one replaces the last.
+   * Never throws.
+   */
+  private async notify(
+    team: RosterTeam,
+    duties: Map<string, RosterAssignment[]>,
+    message: (items: RosterAssignment[]) => { title: string; body: string },
+  ) {
+    const type = NotificationType.ROSTER;
+    try {
       if (!duties.size) return;
       const muted = await this.prisma.user.findMany({
         where: {
@@ -224,21 +313,20 @@ export class RostersService {
       });
       for (const { id } of muted) duties.delete(id);
       const userIds = [...duties.keys()];
-      // One rota notice per department: a new one replaces the last.
+      if (!userIds.length) return;
       await this.prisma.notification.deleteMany({
-        where: { type, targetId: departmentId, userId: { in: userIds } },
+        where: { type, targetId: team.id, userId: { in: userIds } },
       });
       await this.prisma.notification.createMany({
         data: userIds.map((userId) => ({
           userId,
           type,
-          title: `Your ${department} rota for ${monthName(month)}`,
-          body: (duties.get(userId) ?? [])
-            .sort((a, b) => a.date.localeCompare(b.date))
-            .map((item) => `${item.role} on ${shortDate(item.date)}`)
-            .join(', '),
-          targetKind: 'DEPARTMENT' as const,
-          targetId: departmentId,
+          ...message(duties.get(userId) ?? []),
+          targetKind:
+            team.kind === 'department'
+              ? ('DEPARTMENT' as const)
+              : ('GROUP' as const),
+          targetId: team.id,
         })),
         skipDuplicates: true,
       });
@@ -249,20 +337,79 @@ export class RostersService {
     }
   }
 
+  /**
+   * From 5pm UK time, reminds everyone on a rota tomorrow. Each rota's date is claimed once,
+   * so a restart or a second instance never sends the same reminder twice.
+   */
+  @Cron(CronExpression.EVERY_30_MINUTES)
+  async sendDueReminders(now = new Date()) {
+    const uk = ukNow(now);
+    if (uk.hour < REMINDER_HOUR) return;
+    const tomorrow = nextDay(uk.date);
+    const rosters = await this.prisma.roster.findMany({
+      where: {
+        month: tomorrow.slice(0, 7),
+        dates: { has: tomorrow },
+        NOT: { remindedDates: { has: tomorrow } },
+        OR: [
+          { department: { archived: false } },
+          { group: { archivedAt: null } },
+        ],
+      },
+      select: { id: true, assignments: true, ...TEAM_SELECT },
+    });
+    for (const roster of rosters) {
+      try {
+        const claimed = await this.prisma.roster.updateMany({
+          where: { id: roster.id, NOT: { remindedDates: { has: tomorrow } } },
+          data: { remindedDates: { push: tomorrow } },
+        });
+        if (!claimed.count) continue;
+        const team = teamOf(roster);
+        const items = readAssignments(roster.assignments).filter(
+          (item) => item.date === tomorrow,
+        );
+        if (!items.length) continue;
+        const people = await this.prisma.member.findMany({
+          where: { id: { in: items.map((item) => item.memberId) } },
+          select: { id: true, userId: true },
+        });
+        const userOf = new Map(
+          people.map((person) => [person.id, person.userId]),
+        );
+        const duties = new Map<string, RosterAssignment[]>();
+        for (const item of items) {
+          const userId = userOf.get(item.memberId);
+          if (userId) duties.set(userId, [...(duties.get(userId) ?? []), item]);
+        }
+        await this.notify(team, duties, (mine) => ({
+          title: `You’re on the ${team.name} rota tomorrow`,
+          body: `${mine.map((item) => item.role).join(' and ')} on ${shortDate(tomorrow)}`,
+        }));
+      } catch (error) {
+        this.logger.error(
+          `Failed to send rota reminders for ${roster.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+  }
+
   /** A member's duties between two dates, for their calendar. */
   async dutiesFor(memberId: string, from: string, to: string) {
-    const rosters = await this.prisma.departmentRoster.findMany({
+    const rosters = await this.prisma.roster.findMany({
       where: {
         month: { gte: from.slice(0, 7), lte: to.slice(0, 7) },
-        department: {
-          archived: false,
-          memberships: { some: { memberId } },
-        },
+        OR: [
+          {
+            department: {
+              archived: false,
+              memberships: { some: { memberId } },
+            },
+          },
+          { group: { archivedAt: null, members: { some: { memberId } } } },
+        ],
       },
-      select: {
-        assignments: true,
-        department: { select: { id: true, name: true, slug: true } },
-      },
+      select: { assignments: true, ...TEAM_SELECT },
     });
     return rosters.flatMap((roster) =>
       readAssignments(roster.assignments)
@@ -270,7 +417,34 @@ export class RostersService {
           (item) =>
             item.memberId === memberId && item.date >= from && item.date <= to,
         )
-        .map((item) => ({ ...item, department: roster.department })),
+        .map((item) => ({ ...item, team: teamOf(roster) })),
+    );
+  }
+
+  /** Everyone's duties on one team's rotas between two dates, for its calendar. */
+  async teamDuties(team: RosterTeam, from: string, to: string) {
+    const [rosters, { members }] = await Promise.all([
+      this.prisma.roster.findMany({
+        where: {
+          ...teamWhere(team),
+          month: { gte: from.slice(0, 7), lte: to.slice(0, 7) },
+        },
+        select: { assignments: true },
+      }),
+      this.members(team),
+    ]);
+    return rosters.flatMap((roster) =>
+      readAssignments(roster.assignments)
+        .filter((item) => item.date >= from && item.date <= to)
+        .map((item) => {
+          const member = members.get(item.memberId);
+          return {
+            ...item,
+            name: member
+              ? `${member.firstName} ${member.lastName.charAt(0)}.`
+              : 'Former member',
+          };
+        }),
     );
   }
 }

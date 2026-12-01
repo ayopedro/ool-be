@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
   Optional,
@@ -69,9 +68,8 @@ function presentDepartment<
 @Injectable()
 export class DepartmentsService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
+    private readonly prisma: PrismaService,
     @Optional()
-    @Inject(NotificationsService)
     private readonly notifications?: NotificationsService,
   ) {}
 

@@ -1,7 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
-import { RostersService, sundays } from './rosters.service';
+import { RostersService, sundays, ukNow } from './rosters.service';
+
+const media = { kind: 'department' as const, id: 'd1' };
 
 const ada = { id: 'm1', firstName: 'Ada', lastName: 'Bello', userId: 'u1' };
 const tobi = { id: 'm2', firstName: 'Tobi', lastName: 'Adeyemi', userId: 'u2' };
@@ -17,11 +19,25 @@ function setup(saved: unknown = null) {
         memberships: [{ member: ada }, { member: tobi }],
       }),
     },
-    departmentRoster: {
+    group: {
+      findFirst: vi.fn().mockResolvedValue({
+        name: 'Hospitality',
+        members: [{ member: ada }],
+      }),
+    },
+    roster: {
       findUnique: vi.fn().mockResolvedValue(saved),
       findFirst: vi.fn().mockResolvedValue({ roles: ['Sound', 'Camera'] }),
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       upsert,
       deleteMany,
+    },
+    member: {
+      findMany: vi.fn().mockResolvedValue([
+        { id: 'm1', userId: 'u1' },
+        { id: 'm2', userId: 'u2' },
+      ]),
     },
     user: { findMany: vi.fn().mockResolvedValue([]) },
     notification: { createMany, deleteMany },
@@ -30,6 +46,7 @@ function setup(saved: unknown = null) {
     rosters: new RostersService(prisma as unknown as PrismaService),
     upsert,
     createMany,
+    prisma,
   };
 }
 
@@ -55,7 +72,7 @@ describe('RostersService', () => {
 
   it('suggests last month’s roles and this month’s Sundays for a new rota', async () => {
     const { rosters } = setup();
-    await expect(rosters.get('d1', '2027-01')).resolves.toMatchObject({
+    await expect(rosters.get(media, '2027-01')).resolves.toMatchObject({
       exists: false,
       roles: ['Sound', 'Camera'],
       dates: [
@@ -70,7 +87,7 @@ describe('RostersService', () => {
 
   it('saves a rota and tells each person their duties', async () => {
     const { rosters, upsert, createMany } = setup();
-    await rosters.save('d1', '2026-12', { ...rota, notify: true }, 'u9');
+    await rosters.save(media, '2026-12', { ...rota, notify: true }, 'u9');
     expect(upsert.mock.calls[0][0].create).toMatchObject({
       month: '2026-12',
       dates: ['2026-12-06', '2026-12-13'],
@@ -110,10 +127,86 @@ describe('RostersService', () => {
     ];
     for (const dto of bad)
       await expect(
-        rosters.save('d1', '2026-12', dto, 'u9'),
+        rosters.save(media, '2026-12', dto, 'u9'),
       ).rejects.toBeInstanceOf(BadRequestException);
-    await expect(rosters.get('d1', 'December')).rejects.toBeInstanceOf(
+    await expect(rosters.get(media, 'December')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  it('keeps a group’s rota to its members and links notices to the group', async () => {
+    const { rosters, upsert, createMany } = setup();
+    const group = { kind: 'group' as const, id: 'g1' };
+    await expect(
+      rosters.save(group, '2026-12', { ...rota, notify: true }, 'u9'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await rosters.save(
+      group,
+      '2026-12',
+      {
+        roles: ['Welcome'],
+        dates: ['2026-12-06'],
+        assignments: [{ date: '2026-12-06', role: 'Welcome', memberId: 'm1' }],
+        notify: true,
+      },
+      'u9',
+    );
+    expect(upsert.mock.calls[0][0]).toMatchObject({
+      where: { groupId_month: { groupId: 'g1', month: '2026-12' } },
+      create: { groupId: 'g1' },
+    });
+    expect(createMany.mock.calls[0][0].data[0]).toMatchObject({
+      title: 'Your Hospitality rota for December',
+      targetKind: 'GROUP',
+      targetId: 'g1',
+    });
+  });
+
+  it('reads the UK date and hour, including across the clocks changing', () => {
+    expect(ukNow(new Date('2026-12-05T17:30:00Z'))).toEqual({
+      date: '2026-12-05',
+      hour: 17,
+    });
+    expect(ukNow(new Date('2026-07-04T23:30:00Z'))).toEqual({
+      date: '2026-07-05',
+      hour: 0,
+    });
+  });
+
+  it('reminds people the evening before their duty, once', async () => {
+    const { rosters, prisma, createMany } = setup();
+    prisma.roster.findMany.mockResolvedValue([
+      {
+        id: 'r1',
+        assignments: rota.assignments,
+        department: { id: 'd1', name: 'Media', slug: 'media' },
+        group: null,
+      },
+    ]);
+    await rosters.sendDueReminders(new Date('2026-12-05T12:00:00Z'));
+    expect(prisma.roster.findMany).not.toHaveBeenCalled();
+
+    await rosters.sendDueReminders(new Date('2026-12-05T18:00:00Z'));
+    expect(prisma.roster.findMany.mock.calls[0][0].where).toMatchObject({
+      month: '2026-12',
+      dates: { has: '2026-12-06' },
+    });
+    expect(prisma.roster.updateMany.mock.calls[0][0]).toMatchObject({
+      data: { remindedDates: { push: '2026-12-06' } },
+    });
+    const notices = createMany.mock.calls[0][0].data;
+    expect(notices).toEqual([
+      expect.objectContaining({
+        userId: 'u1',
+        title: 'You’re on the Media rota tomorrow',
+        body: 'Sound on Sun 6 Dec',
+      }),
+      expect.objectContaining({ userId: 'u2', body: 'Camera on Sun 6 Dec' }),
+    ]);
+
+    createMany.mockClear();
+    prisma.roster.updateMany.mockResolvedValue({ count: 0 });
+    await rosters.sendDueReminders(new Date('2026-12-05T18:30:00Z'));
+    expect(createMany).not.toHaveBeenCalled();
   });
 });

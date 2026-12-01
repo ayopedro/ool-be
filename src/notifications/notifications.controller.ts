@@ -2,7 +2,6 @@ import {
   Body,
   Controller,
   Get,
-  Inject,
   Param,
   ParseEnumPipe,
   ParseUUIDPipe,
@@ -29,10 +28,7 @@ import { NotificationsService } from './notifications.service';
 @ApiTags('Notifications')
 @Controller('notifications')
 export class NotificationsController {
-  constructor(
-    @Inject(NotificationsService)
-    private readonly notifications: NotificationsService,
-  ) {}
+  constructor(private readonly notifications: NotificationsService) {}
 
   @Get()
   @ApiEnvelope(200, page(notification))

@@ -4,7 +4,6 @@ import {
   Get,
   Header,
   HttpCode,
-  Inject,
   Param,
   ParseUUIDPipe,
   Post,
@@ -52,10 +51,7 @@ const feedback = object({ id, content: text, authorName, createdAt });
 @ApiTags('Recognition')
 @Controller('recognitions')
 export class RecognitionFeedbackController {
-  constructor(
-    @Inject(RecognitionFeedbackService)
-    private readonly service: RecognitionFeedbackService,
-  ) {}
+  constructor(private readonly service: RecognitionFeedbackService) {}
 
   @Get('recipients')
   @OptionalAuth()
@@ -113,10 +109,7 @@ export class RecognitionFeedbackController {
 @ApiTags('Feedback')
 @Controller('feedback')
 export class FeedbackController {
-  constructor(
-    @Inject(RecognitionFeedbackService)
-    private readonly service: RecognitionFeedbackService,
-  ) {}
+  constructor(private readonly service: RecognitionFeedbackService) {}
 
   @Post()
   @OptionalAuth()

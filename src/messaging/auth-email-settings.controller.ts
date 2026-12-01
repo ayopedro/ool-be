@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Inject, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
@@ -28,10 +28,7 @@ const settingsSchema = object({
 @Controller('settings/auth-email')
 @AdminScopes('email-settings:manage')
 export class AuthEmailSettingsController {
-  constructor(
-    @Inject(AuthEmailSettingsService)
-    private readonly settings: AuthEmailSettingsService,
-  ) {}
+  constructor(private readonly settings: AuthEmailSettingsService) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')

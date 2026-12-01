@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
 import { ObjectStorage } from '../storage/object-storage';
 
@@ -17,7 +17,7 @@ export type ImageFolder = (typeof IMAGE_FOLDERS)[number];
 
 @Injectable()
 export class UploadService {
-  constructor(@Inject(ObjectStorage) private readonly storage: ObjectStorage) {}
+  constructor(private readonly storage: ObjectStorage) {}
 
   /** Validates and re-encodes an image, then stores it under `folder`. */
   async image(file: { buffer: Buffer } | undefined, folder: string) {

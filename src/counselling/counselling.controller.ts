@@ -4,7 +4,6 @@ import {
   Get,
   Header,
   HttpCode,
-  Inject,
   Post,
   Query,
   UseGuards,
@@ -33,9 +32,7 @@ const counsellingRequest = object({
 @ApiTags('Counselling')
 @Controller('counselling/requests')
 export class CounsellingController {
-  constructor(
-    @Inject(CounsellingService) private readonly service: CounsellingService,
-  ) {}
+  constructor(private readonly service: CounsellingService) {}
 
   @Post()
   @IsPublic()

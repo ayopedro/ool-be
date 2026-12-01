@@ -1,11 +1,4 @@
-import {
-  Controller,
-  Get,
-  Inject,
-  Param,
-  Query,
-  UseGuards,
-} from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import {
   ApiOperation,
   ApiParam,
@@ -63,7 +56,7 @@ export class BibleVersionQueryDto {
 @ApiTags('Bible')
 @Controller('bible')
 export class BibleController {
-  constructor(@Inject(BibleService) private readonly bible: BibleService) {}
+  constructor(private readonly bible: BibleService) {}
 
   @Get('verse-of-the-day')
   @IsPublic()

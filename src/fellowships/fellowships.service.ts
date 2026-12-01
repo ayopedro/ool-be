@@ -2,7 +2,6 @@ import {
   ConflictException,
   BadRequestException,
   ForbiddenException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,6 +14,7 @@ import type {
   CreateFellowshipPostDto,
   FellowshipDirectoryQueryDto,
 } from './fellowships.dto';
+import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 const fellowshipInclude = {
   leader: {
@@ -35,8 +35,7 @@ const REPLY_PREVIEW_LIMIT = 20;
 @Injectable()
 export class FellowshipsService {
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(NotificationsService)
+    private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -53,7 +52,7 @@ export class FellowshipsService {
       ];
     }
 
-    const limit = query.limit ?? 20;
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const records = await this.prisma.fellowship.findMany({
       where,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -419,7 +418,7 @@ export class FellowshipsService {
       ];
     }
 
-    const limit = requestedLimit ?? 20;
+    const limit = requestedLimit ?? DEFAULT_PAGE_SIZE;
     const roots = await this.prisma.fellowshipPost.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -468,7 +467,7 @@ export class FellowshipsService {
       fellowshipId,
       postId,
       cursorToken,
-      requestedLimit ?? 20,
+      requestedLimit ?? DEFAULT_PAGE_SIZE,
     );
   }
 

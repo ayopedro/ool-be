@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   GoneException,
-  Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -27,10 +26,9 @@ export class AccountInvitesService {
   private readonly logger = new Logger(AccountInvitesService.name);
 
   constructor(
-    @Inject(PrismaService) private readonly prisma: PrismaService,
-    @Inject(ConfigService)
+    private readonly prisma: PrismaService,
     private readonly config: ConfigService<AppConfig, true>,
-    @Inject(MessagingService) private readonly messaging: MessagingService,
+    private readonly messaging: MessagingService,
   ) {}
 
   private link(token: string) {
