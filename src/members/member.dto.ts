@@ -25,6 +25,16 @@ export enum MemberStatus {
   SUSPENDED = 'SUSPENDED',
 }
 
+export class DeleteOwnAccountDto {
+  @ApiPropertyOptional({
+    description: 'Required for accounts that sign in with a password.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1024)
+  password?: string;
+}
+
 export class MemberQueryDto {
   @IsOptional()
   @IsString()

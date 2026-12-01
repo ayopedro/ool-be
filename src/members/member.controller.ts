@@ -27,6 +27,7 @@ import type { RequestWithUser } from '../auth/authenticated-request';
 import {
   AdminMemberQueryDto,
   CelebrationQueryDto,
+  DeleteOwnAccountDto,
   MemberQueryDto,
   UpdateMemberDto,
   UpdateOwnMemberDto,
@@ -92,6 +93,27 @@ export class MemberController {
   @ApiOperation({ summary: 'Update the current member profile' })
   updateOwn(@Req() request: RequestWithUser, @Body() dto: UpdateOwnMemberDto) {
     return this.members.updateOwn(request.user.id, dto);
+  }
+
+  @Delete('me')
+  @HttpCode(200)
+  @Audit('member_self_delete')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(403, 404, 409)
+  @ApiOperation({
+    summary: 'Delete your own account',
+    description:
+      'Permanent. Removes your account and personal details; your posts stay as a deactivated account. Admins and fellowship leaders must hand over their role first.',
+  })
+  async removeOwn(
+    @Req() request: RequestWithUser,
+    @Body() dto: DeleteOwnAccountDto,
+  ) {
+    request.auditTarget = await this.members.removeOwn(
+      request.user.id,
+      dto.password,
+    );
+    return null;
   }
 
   @Get('admin')

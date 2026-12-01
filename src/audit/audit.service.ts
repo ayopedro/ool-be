@@ -14,6 +14,7 @@ export type AuditAction =
   | 'member_admin_update'
   | 'member_suspension_update'
   | 'member_delete'
+  | 'member_self_delete'
   | 'group_create'
   | 'group_update'
   | 'group_archive'

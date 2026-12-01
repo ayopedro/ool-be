@@ -1,9 +1,13 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
 
-function setup(overrides: Record<string, unknown> = {}) {
+function setup(
+  overrides: Record<string, unknown> = {},
+  passwordHash: string | null = null,
+) {
   const member = {
     id: 'm1',
     userId: 'u1',
@@ -18,7 +22,15 @@ function setup(overrides: Record<string, unknown> = {}) {
   const userUpdate = vi.fn().mockResolvedValue({});
   const tx = new Proxy(
     {
-      member: { findUnique: vi.fn().mockResolvedValue(member), update: memberUpdate },
+      member: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({
+            ...member,
+            user: { ...member.user, passwordHash },
+          }),
+        update: memberUpdate,
+      },
       user: { update: userUpdate },
       department: { updateMany: vi.fn() },
       group: { updateMany: vi.fn() },
@@ -26,6 +38,7 @@ function setup(overrides: Record<string, unknown> = {}) {
     { get: (target, key: string) => target[key] ?? noop },
   );
   const prisma = {
+    member: tx.member,
     $transaction: (fn: (t: unknown) => unknown) => fn(tx),
   } as unknown as PrismaService;
   return { service: new MemberService(prisma), memberUpdate, userUpdate };
@@ -53,11 +66,42 @@ describe('member delete', () => {
     );
     await expect(
       setup({
-        user: { deletedAt: null, isSuperAdmin: false, roles: [{ name: 'admin' }] },
+        user: {
+          deletedAt: null,
+          isSuperAdmin: false,
+          roles: [{ name: 'admin' }],
+        },
       }).service.remove('m1', 'x'),
     ).rejects.toBeInstanceOf(ForbiddenException);
     await expect(
       setup({ ledFellowships: [{ id: 'f' }] }).service.remove('m1', 'x'),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+});
+
+describe('deleting your own account', () => {
+  it('needs the right password when the account has one', async () => {
+    const hash = await argon2.hash('correct horse');
+    const { service, userUpdate } = setup({}, hash);
+    await expect(service.removeOwn('u1', 'wrong')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(service.removeOwn('u1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(userUpdate).not.toHaveBeenCalled();
+    await expect(service.removeOwn('u1', 'correct horse')).resolves.toBe(
+      'Ada Bello',
+    );
+    expect(userUpdate).toHaveBeenCalledOnce();
+  });
+
+  it('still blocks admins', async () => {
+    const { service } = setup({
+      user: { deletedAt: null, isSuperAdmin: true, roles: [] },
+    });
+    await expect(service.removeOwn('u1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });

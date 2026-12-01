@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import * as argon2 from 'argon2';
 import { Prisma } from '../generated/prisma/client';
 import { AgeBand } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
@@ -441,6 +442,26 @@ export class MemberService {
    * Returns their name for the audit log.
    */
   async remove(id: string, actorUserId: string) {
+    return this.erase(id, actorUserId);
+  }
+
+  /** Lets members delete their own account, confirming with their password when they have one. */
+  async removeOwn(userId: string, password?: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true, user: { select: { passwordHash: true } } },
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    if (member.user.passwordHash) {
+      const valid =
+        !!password &&
+        (await argon2.verify(member.user.passwordHash, password).catch(() => false));
+      if (!valid) throw new ForbiddenException('Incorrect password');
+    }
+    return this.erase(member.id, null);
+  }
+
+  private async erase(id: string, actorUserId: string | null) {
     return this.prisma.$transaction(async (tx) => {
       const member = await tx.member.findUnique({
         where: { id },
@@ -461,7 +482,7 @@ export class MemberService {
       });
       if (!member || member.user.deletedAt)
         throw new NotFoundException('Member profile not found');
-      if (member.userId === actorUserId)
+      if (actorUserId && member.userId === actorUserId)
         throw new ForbiddenException('You cannot delete your own account');
       if (
         member.user.isSuperAdmin ||
