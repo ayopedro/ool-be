@@ -347,6 +347,7 @@ model User {
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
   quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
   triviaAnswers               TriviaAnswer[]
+  classQuizEntries            ClassQuizEntry[]
 
   @@index([permissionProfileId])
   @@map("users")
@@ -843,7 +844,7 @@ model DepartmentMembership {
 }
 
 model AuditEvent {
-  id        String   @id @default(uuid())
+  id          String   @id @default(uuid())
   action      String
   userId      String
   targetId    String?
@@ -1102,4 +1103,78 @@ model TriviaAnswer {
   @@unique([userId, date])
   @@index([questionId])
   @@map("trivia_answers")
+}
+
+enum ClassQuizStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+/// A standalone multiple-choice quiz shared by link, e.g. for a Sunday school quiz day.
+/// Members and guests (name and email) take it once.
+model ClassQuiz {
+  id               String              @id @default(uuid())
+  /// The short code in its link: /quiz/<code>.
+  code             String              @unique
+  title            String
+  description      String?
+  status           ClassQuizStatus     @default(DRAFT)
+  /// Minutes each person has from pressing Start. Null for no limit.
+  timeLimitMinutes Int?
+  /// Closes by itself at this time, if set.
+  closesAt         DateTime?
+  /// Each person gets the questions and options in their own order.
+  shuffle          Boolean             @default(true)
+  openedAt         DateTime?
+  closedAt         DateTime?
+  createdByUserId  String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  questions        ClassQuizQuestion[]
+  entries          ClassQuizEntry[]
+
+  @@map("class_quizzes")
+}
+
+model ClassQuizQuestion {
+  id           String    @id @default(uuid())
+  quizId       String
+  quiz         ClassQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  position     Int
+  prompt       String
+  options      String[]
+  correctIndex Int
+  explanation  String?
+
+  @@index([quizId, position])
+  @@map("class_quiz_questions")
+}
+
+/// One person's go at a quiz. Guests are known by email; if they later make an account with
+/// that email, the entry is linked to it.
+model ClassQuizEntry {
+  id          String    @id @default(uuid())
+  quizId      String
+  quiz        ClassQuiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  userId      String?
+  user        User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestName   String?
+  /// Lower case.
+  guestEmail  String?
+  /// Secret that lets the browser that started the entry answer and see it.
+  token       String    @unique
+  /// The order this person sees: [{ questionId, options: [original option indexes] }].
+  layout      Json
+  /// [{ questionId, choice }] with choice as an original option index.
+  answers     Json?
+  score       Int?
+  total       Int
+  startedAt   DateTime  @default(now())
+  submittedAt DateTime?
+
+  @@unique([quizId, userId])
+  @@unique([quizId, guestEmail])
+  @@index([guestEmail])
+  @@map("class_quiz_entries")
 }
