@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   ApiProperty,
   ApiPropertyOptional,
@@ -53,6 +54,16 @@ export class CreateDepartmentDto {
   @IsUUID()
   leaderUserId?: string | null;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Any active member to lead it. They join the department and get its leader’s permissions. Takes the place of leaderUserId.',
+  })
+  @IsOptional()
+  @IsUUID()
+  leaderMemberId?: string | null;
+
   @ApiProperty({
     type: 'array',
     maxItems: 100,
@@ -83,13 +94,19 @@ export class CreateDepartmentDto {
 }
 
 export class UpdateDepartmentDto extends PartialType(
-  OmitType(CreateDepartmentDto, ['leaderUserId'] as const),
+  OmitType(CreateDepartmentDto, ['leaderUserId', 'leaderMemberId'] as const),
   { skipNullProperties: false },
 ) {
-  @ApiPropertyOptional({ minLength: 1 })
+  @ApiPropertyOptional({
+    maxLength: 200,
+    description:
+      'The leader’s name as shown. Empty when the department has no leader yet.',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsString()
-  @IsNotEmpty()
   @MaxLength(200)
   leaderName?: string;
 
