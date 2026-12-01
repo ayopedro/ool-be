@@ -50,11 +50,10 @@ export class FeedQueryDto {
 }
 
 export class CreateMemberPostDto {
-  @ApiProperty({ minLength: 1, maxLength: 5000 })
+  @ApiProperty({ minLength: 1 })
   @Transform(trim)
   @IsString()
   @Matches(/\S/)
-  @MaxLength(5000)
   content: string;
 }
 

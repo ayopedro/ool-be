@@ -54,7 +54,7 @@ describe.skipIf(!databaseUrl)('authentication with PostgreSQL', () => {
       data: {
         email,
         passwordHash: 'unused',
-        roleId: role.id,
+        roles: { connect: { id: role.id } },
         emailVerified: true,
       },
     });

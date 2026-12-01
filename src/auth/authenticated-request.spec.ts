@@ -13,7 +13,7 @@ const user: AuthenticatedUser = {
   emailVerified: true,
   tokenVersion: 0,
   isSuperAdmin: true,
-  role: { name: 'admin', scopes: [{ name: 'counselling:read' }] },
+  roles: [{ name: 'admin', scopes: [{ name: 'counselling:read' }] }],
   permissionProfile: null,
   availableScopes: [{ name: 'events:write' }, { name: 'counselling:read' }],
   member: null,
@@ -44,7 +44,7 @@ describe('super admin permissions', () => {
     };
     expect(hasScope(authorized, 'counselling:read')).toBe(true);
     expect(presentUser(authorized).scopes).toContain('counselling:read');
-    const member = { ...authorized, role: { name: 'member', scopes: [] } };
+    const member = { ...authorized, roles: [{ name: 'member', scopes: [] }] };
     expect(hasScope(member, 'future:scope')).toBe(false);
     expect(hasScope(member, 'counselling:read')).toBe(false);
     expect(presentUser(member).isSuperAdmin).toBe(false);

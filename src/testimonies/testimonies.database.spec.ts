@@ -30,7 +30,7 @@ describe.skipIf(!databaseUrl)('testimonies with PostgreSQL', () => {
     const user = await prisma.user.create({
       data: {
         email: `testimony-${suffix}@example.test`,
-        roleId,
+        roles: { connect: { id: roleId } },
         member: { create: { firstName: 'Private', lastName: 'Member' } },
       },
     });

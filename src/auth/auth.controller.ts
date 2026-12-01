@@ -32,11 +32,20 @@ import { AUTH_PURPOSE, AUTH_TOKEN_TYPE } from './auth.constants';
 
 const userSchema = {
   type: 'object' as const,
-  required: ['id', 'email', 'role', 'isSuperAdmin', 'scopes', 'profile'],
+  required: [
+    'id',
+    'email',
+    'role',
+    'roles',
+    'isSuperAdmin',
+    'scopes',
+    'profile',
+  ],
   properties: {
     id: { type: 'string' as const },
     email: { type: 'string' as const },
     role: { type: 'string' as const },
+    roles: { type: 'array' as const, items: { type: 'string' as const } },
     isSuperAdmin: { type: 'boolean' as const },
     scopes: { type: 'array' as const, items: { type: 'string' as const } },
     profile: {

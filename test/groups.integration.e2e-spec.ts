@@ -60,12 +60,16 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
       data: { name: roleNames[1] },
     });
     const adminUser = await prisma.user.create({
-      data: { email: emails[0], roleId: adminRole.id, emailVerified: true },
+      data: {
+        email: emails[0],
+        roles: { connect: { id: adminRole.id } },
+        emailVerified: true,
+      },
     });
     const aliceUser = await prisma.user.create({
       data: {
         email: emails[1],
-        roleId: memberRole.id,
+        roles: { connect: { id: memberRole.id } },
         emailVerified: true,
         member: { create: { firstName: 'Alice', lastName: 'Member' } },
       },
@@ -74,7 +78,7 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
     const bobUser = await prisma.user.create({
       data: {
         email: emails[2],
-        roleId: memberRole.id,
+        roles: { connect: { id: memberRole.id } },
         emailVerified: true,
         member: { create: { firstName: 'Bob', lastName: 'Member' } },
       },
@@ -150,7 +154,7 @@ describe.skipIf(!databaseUrl)('groups with PostgreSQL', () => {
     const profileUser = await prisma.user.create({
       data: {
         email: `groups-profile-${suffix}@example.test`,
-        roleId: systemAdmin.id,
+        roles: { connect: { id: systemAdmin.id } },
         permissionProfileId: profileId,
         emailVerified: true,
       },

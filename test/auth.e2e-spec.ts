@@ -125,7 +125,7 @@ const activeUser = {
   isActive: true,
   emailVerified: true,
   tokenVersion: 0,
-  role: { name: 'member', scopes: [{ name: 'events:edit' }] },
+  roles: [{ name: 'member', scopes: [{ name: 'events:edit' }] }],
   member: null,
 };
 
@@ -251,7 +251,7 @@ describe('authentication and scopes (e2e)', () => {
     await request(server).post('/fellowships').send(body).expect(401);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [scope] },
+      roles: [{ name: 'member', scopes: [scope] }],
     });
     await request(server)
       .post('/fellowships')
@@ -260,7 +260,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [] },
     });
     await request(server)
@@ -272,7 +272,7 @@ describe('authentication and scopes (e2e)', () => {
 
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [scope] },
     });
     await request(server)
@@ -284,7 +284,7 @@ describe('authentication and scopes (e2e)', () => {
 
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       isSuperAdmin: true,
     });
     await request(server)
@@ -301,7 +301,7 @@ describe('authentication and scopes (e2e)', () => {
     await request(app.getHttpServer()).get(url).expect(401);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'email-settings:manage' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'email-settings:manage' }] }],
     });
     await request(app.getHttpServer())
       .get(url)
@@ -309,7 +309,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [] },
     });
 
@@ -319,7 +319,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [{ name: 'email-settings:manage' }] },
     });
     const dto = {
@@ -365,7 +365,7 @@ describe('authentication and scopes (e2e)', () => {
     await request(app.getHttpServer()).get(url).expect(401);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'email-settings:manage' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'email-settings:manage' }] }],
     });
     await request(app.getHttpServer())
       .get(url)
@@ -373,7 +373,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [] },
     });
     await request(app.getHttpServer())
@@ -382,7 +382,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'email-settings:manage' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'email-settings:manage' }] }],
       permissionProfile: null,
     });
     transaction.mockImplementation(async (fn) =>
@@ -432,7 +432,7 @@ describe('authentication and scopes (e2e)', () => {
   it('validates SMTP settings and redacts both credentials from the admin APIs', async () => {
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'email-settings:manage' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'email-settings:manage' }] }],
       permissionProfile: null,
     });
     transaction.mockImplementation(async (fn) =>
@@ -526,7 +526,7 @@ describe('authentication and scopes (e2e)', () => {
     for (const scope of ['email-settings:manage', 'newsletter:send']) {
       findUnique.mockResolvedValue({
         ...activeUser,
-        role: { name: 'admin', scopes: [{ name: scope }] },
+        roles: [{ name: 'admin', scopes: [{ name: scope }] }],
         permissionProfile: null,
       });
       const response = await request(app.getHttpServer())
@@ -559,7 +559,7 @@ describe('authentication and scopes (e2e)', () => {
   it('grants future scoped routes to the super admin without accepting escalation input', async () => {
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       isSuperAdmin: true,
     });
     const bearer = `Bearer ${token()}`;
@@ -584,7 +584,7 @@ describe('authentication and scopes (e2e)', () => {
     const bearer = `Bearer ${token()}`;
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'access:read' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'access:read' }] }],
     });
 
     await request(app.getHttpServer())
@@ -593,10 +593,12 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: {
-        name: 'admin',
-        scopes: [{ name: 'access:read' }, { name: 'events:edit' }],
-      },
+      roles: [
+        {
+          name: 'admin',
+          scopes: [{ name: 'access:read' }, { name: 'events:edit' }],
+        },
+      ],
       permissionProfile: { scopes: [] },
     });
     await request(app.getHttpServer())
@@ -609,7 +611,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: {
         scopes: [{ name: 'access:read' }, { name: 'events:edit' }],
       },
@@ -629,7 +631,7 @@ describe('authentication and scopes (e2e)', () => {
     expect(me.body.data.scopes).toEqual(['access:read', 'events:edit']);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'access:read' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'access:read' }] }],
       permissionProfile: null,
     });
     await request(app.getHttpServer())
@@ -642,7 +644,7 @@ describe('authentication and scopes (e2e)', () => {
     const bearer = `Bearer ${token()}`;
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'access:manage' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'access:manage' }] }],
     });
     await request(app.getHttpServer())
       .post('/access/profiles')
@@ -651,7 +653,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'access:manage' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'access:manage' }] }],
     });
     await request(app.getHttpServer())
       .post('/access/profiles')
@@ -667,7 +669,7 @@ describe('authentication and scopes (e2e)', () => {
     await request(app.getHttpServer()).get(url).expect(401);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'access:manage' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'access:manage' }] }],
     });
     await request(app.getHttpServer())
       .get(url)
@@ -675,7 +677,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'access:read' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'access:read' }] }],
     });
     await request(app.getHttpServer())
       .get(url)
@@ -685,7 +687,7 @@ describe('authentication and scopes (e2e)', () => {
 
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'access:manage' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'access:manage' }] }],
     });
     for (const query of [
       `?search=${'a'.repeat(101)}`,
@@ -705,7 +707,7 @@ describe('authentication and scopes (e2e)', () => {
         id: 'account-id',
         email: 'person@example.test',
         member: null,
-        role: { name: 'member' },
+        roles: [{ name: 'member' }],
         permissionProfile: null,
       },
     ]);
@@ -736,7 +738,7 @@ describe('authentication and scopes (e2e)', () => {
     expect(findUsers).toHaveBeenCalledOnce();
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       isSuperAdmin: true,
     });
     await request(app.getHttpServer())
@@ -776,7 +778,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'auditor', scopes: [{ name: 'audit:read' }] },
+      roles: [{ name: 'auditor', scopes: [{ name: 'audit:read' }] }],
     });
     await request(app.getHttpServer())
       .get('/audit')
@@ -784,7 +786,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'admin', scopes: [{ name: 'audit:read' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'audit:read' }] }],
     });
     await request(app.getHttpServer())
       .get('/audit?limit=2&offset=1')
@@ -876,7 +878,7 @@ describe('authentication and scopes (e2e)', () => {
       .expect(403);
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'all' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'all' }] }],
     });
     await request(app.getHttpServer())
       .get('/auth-test/identity')
@@ -887,7 +889,7 @@ describe('authentication and scopes (e2e)', () => {
   it('uses the refresh secret and type only on refresh routes', async () => {
     findUnique.mockResolvedValue({
       ...activeUser,
-      role: { name: 'member', scopes: [{ name: 'session:refresh' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'session:refresh' }] }],
     });
     await request(app.getHttpServer())
       .get('/auth-test/refresh')

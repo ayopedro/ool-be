@@ -18,7 +18,7 @@ const user = (
   emailVerified: true,
   tokenVersion: 0,
   isSuperAdmin,
-  role: { name: role, scopes: [] },
+  roles: [{ name: role, scopes: [] }],
   permissionProfile: { scopes: scopes.map((name) => ({ name })) },
   member: null,
 });

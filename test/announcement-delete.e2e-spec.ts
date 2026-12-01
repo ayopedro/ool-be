@@ -37,7 +37,7 @@ describe('delete announcement endpoint', () => {
       emailVerified: true,
       isSuspended: false,
       tokenVersion: 0,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [{ name: 'announcements:write' }] },
     });
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -70,7 +70,7 @@ describe('delete announcement endpoint', () => {
       emailVerified: true,
       isSuspended: false,
       tokenVersion: 0,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [] },
     });
     await request(server)
@@ -83,7 +83,7 @@ describe('delete announcement endpoint', () => {
       emailVerified: true,
       isSuspended: false,
       tokenVersion: 0,
-      role: { name: 'member', scopes: [{ name: 'announcements:write' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'announcements:write' }] }],
     });
     await request(server)
       .delete(`/announcements/${id}`)

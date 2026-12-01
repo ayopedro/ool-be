@@ -119,7 +119,6 @@ export class CreateFellowshipDto {
 export class CreateFellowshipPostDto {
   @IsString()
   @MinLength(1)
-  @MaxLength(5000)
   @Matches(/\S/)
   content: string;
 }

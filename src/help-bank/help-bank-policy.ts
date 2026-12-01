@@ -1,6 +1,7 @@
 import {
   hasScope,
   type AuthenticatedUser,
+  hasRole,
 } from '../auth/authenticated-request';
 
 export const HELP_BANK_MODERATE_SCOPE = 'helpbank:moderate';
@@ -8,9 +9,7 @@ export const MAX_OFFER_PHOTOS = 4;
 
 export function canModerateHelpBank(user: AuthenticatedUser | undefined) {
   return Boolean(
-    user &&
-    user.role.name === 'admin' &&
-    hasScope(user, HELP_BANK_MODERATE_SCOPE),
+    user && hasRole(user, 'admin') && hasScope(user, HELP_BANK_MODERATE_SCOPE),
   );
 }
 

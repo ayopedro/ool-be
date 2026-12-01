@@ -9,6 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import {
   hasScope,
   type AuthenticatedUser,
+  hasRole,
 } from '../auth/authenticated-request';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -54,7 +55,7 @@ export class DepartmentWallService {
         department.leaderUserId === user.id ||
         department.leader?.member.userId === user.id,
       canViewAll: hasScope(user, 'departments:view'),
-      canEdit: user.role.name === 'admin' && hasScope(user, 'departments:edit'),
+      canEdit: hasRole(user, 'admin') && hasScope(user, 'departments:edit'),
     });
     return { departmentId: department.id, ...access };
   }

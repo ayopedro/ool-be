@@ -41,7 +41,10 @@ describe('announcement publication', () => {
       announcement,
     );
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: announcement.id, status: 'DRAFT' },
+      where: {
+        id: announcement.id,
+        status: { in: ['DRAFT', 'PENDING_APPROVAL'] },
+      },
       data: { status: 'PUBLISHED', publishedAt: now },
     });
     expect(notify).toHaveBeenCalledOnce();
@@ -147,5 +150,70 @@ describe('special events replacing regular ones', () => {
     await expect(
       service({ ...sunday, departmentId: 'd1' }).content.createEvent(special),
     ).rejects.toThrow('Choose a regular church event to replace');
+  });
+});
+
+describe('content approval', () => {
+  const service = (prisma: unknown) =>
+    new ContentService(prisma as PrismaService, {} as NotificationsService);
+
+  it('submits only drafts and rejects only pending announcements', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const findUniqueOrThrow = vi.fn().mockResolvedValue({ id: 'a' });
+    const content = service({
+      announcement: { updateMany, findUniqueOrThrow },
+    });
+    await content.submit('a');
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'a', status: { in: ['DRAFT'] } },
+      data: { status: 'PENDING_APPROVAL' },
+    });
+    await content.reject('a');
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { id: 'a', status: { in: ['PENDING_APPROVAL'] } },
+      data: { status: 'DRAFT' },
+    });
+  });
+
+  it('refuses to move an announcement that is not in the right state', async () => {
+    const content = service({
+      announcement: {
+        updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+        findUnique: vi.fn().mockResolvedValue({ id: 'a' }),
+      },
+    });
+    await expect(content.submit('a')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('only lists published events publicly and hides unpublished ones by id', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const content = service({
+      event: {
+        findMany,
+        findUnique: vi
+          .fn()
+          .mockResolvedValue({ id: 'e', status: 'PENDING_APPROVAL' }),
+      },
+    });
+    await content.events();
+    expect(findMany.mock.calls[0][0].where.status).toBe('PUBLISHED');
+    await expect(content.event('e')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('approves an event only from draft or pending', async () => {
+    const updateMany = vi.fn().mockResolvedValue({ count: 0 });
+    const content = service({
+      event: {
+        updateMany,
+        findUnique: vi.fn().mockResolvedValue({ id: 'e' }),
+      },
+    });
+    await expect(
+      content.moveEvent('e', ['PENDING_APPROVAL'], 'PUBLISHED'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'e', status: { in: ['PENDING_APPROVAL'] } },
+      data: { status: 'PUBLISHED' },
+    });
   });
 });

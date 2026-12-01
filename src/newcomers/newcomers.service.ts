@@ -302,7 +302,7 @@ export class NewcomersService {
         where: {
           isActive: true,
           isSuspended: false,
-          role: { name: 'admin' },
+          roles: { some: { name: 'admin' } },
           notificationTypeMutes: { none: { type } },
           OR: [
             { isSuperAdmin: true },
@@ -404,7 +404,7 @@ export class NewcomersService {
         where: {
           id: dto.assignedToUserId,
           isActive: true,
-          role: { name: 'admin' },
+          roles: { some: { name: 'admin' } },
         },
         select: { id: true },
       });
@@ -554,7 +554,7 @@ export class NewcomersService {
       where: {
         isActive: true,
         isSuspended: false,
-        role: { name: 'admin' },
+        roles: { some: { name: 'admin' } },
         OR: [
           { isSuperAdmin: true },
           {

@@ -39,7 +39,7 @@ describe.skipIf(!databaseUrl)('feed reactions with PostgreSQL', () => {
         prisma.user.create({
           data: {
             email: `${name}-${suffix}@example.test`,
-            roleId,
+            roles: { connect: { id: roleId } },
             emailVerified: true,
             member: { create: { firstName: name, lastName: 'Member' } },
           },

@@ -45,7 +45,7 @@ const admin = {
   emailVerified: true,
   isSuspended: false,
   tokenVersion: 0,
-  role: { name: 'admin', scopes: [] },
+  roles: [{ name: 'admin', scopes: [] }],
   permissionProfile: null,
   member: null,
 };
@@ -280,14 +280,14 @@ describe('recognition and feedback (e2e)', () => {
       admin,
       {
         ...admin,
-        role: { name: 'admin', scopes: [{ name: 'feedback:read' }] },
+        roles: [{ name: 'admin', scopes: [{ name: 'feedback:read' }] }],
       },
       {
         ...admin,
-        role: { name: 'member', scopes: [] },
+        roles: [{ name: 'member', scopes: [] }],
         permissionProfile: { scopes: [{ name: 'feedback:read' }] },
       },
-      { ...admin, role: { name: 'member', scopes: [] }, isSuperAdmin: true },
+      { ...admin, roles: [{ name: 'member', scopes: [] }], isSuperAdmin: true },
     ]) {
       findUser.mockResolvedValue(user);
       await request(app.getHttpServer())

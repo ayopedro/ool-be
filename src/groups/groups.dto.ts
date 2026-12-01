@@ -1,5 +1,6 @@
 import { ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsIn,
   IsOptional,
   IsUUID,
@@ -54,6 +55,13 @@ export class CreateGroupDto {
 
   @IsIn(['open', 'closed', 'information-only'])
   access: string;
+
+  @ApiPropertyOptional({
+    description: 'Whether the group can have rotas. Needs groups:write.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  allowRota?: boolean;
 }
 
 export class UpdateGroupDto extends PartialType(CreateGroupDto, {

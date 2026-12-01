@@ -15,6 +15,7 @@ import {
   effectiveScopes,
   hasScope,
   type AuthenticatedRequest,
+  hasRole,
 } from './authenticated-request';
 
 type Scope = { name: string } & ForcedSubject<'Scope'>;
@@ -40,7 +41,7 @@ export class ScopesGuard implements CanActivate {
     if (!user) throw new UnauthorizedException();
     if (
       this.reflector.getAllAndOverride<boolean>(ADMIN_ONLY_KEY, targets) &&
-      user.role.name !== 'admin'
+      !hasRole(user, 'admin')
     )
       throw new ForbiddenException();
 

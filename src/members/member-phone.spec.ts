@@ -100,7 +100,7 @@ describe('member phone HTTP contract', () => {
     }).compile();
     app = module.createNestApplication();
     app.use((req: { user?: object }, _res: unknown, next: () => void) => {
-      req.user = { id: 'user-id', role: { name: 'admin' } };
+      req.user = { id: 'user-id', roles: [{ name: 'admin' }] };
       next();
     });
     app.useGlobalPipes(pipe);

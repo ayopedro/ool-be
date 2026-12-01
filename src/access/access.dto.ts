@@ -1,4 +1,5 @@
 import {
+  ArrayNotEmpty,
   ArrayUnique,
   IsArray,
   IsIn,
@@ -82,15 +83,36 @@ export class PermissionProfileDto {
 }
 
 export class AssignRoleDto {
+  @ApiPropertyOptional({
+    type: 'array',
+    items: { type: 'string', enum: ['member', 'admin'] },
+    uniqueItems: true,
+    description:
+      'The full set of roles to hold. Required unless the legacy `role` is sent.',
+  })
+  @ValidateIf((dto: AssignRoleDto) => dto.role === undefined)
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsIn(['member', 'admin'], { each: true })
+  roles?: ('member' | 'admin')[];
+
+  @ApiPropertyOptional({
+    enum: ['member', 'admin'],
+    description: 'Legacy single role; ignored when `roles` is sent.',
+  })
+  @ValidateIf((dto: AssignRoleDto) => dto.roles === undefined)
   @IsIn(['member', 'admin'])
-  role: 'member' | 'admin';
+  role?: 'member' | 'admin';
 
   @ApiPropertyOptional({
     format: 'uuid',
     description:
-      'A UUIDv4 profile ID is required for admin roles; member roles cannot have a profile ID.',
+      'A UUIDv4 profile ID is required when holding the admin role; otherwise it must be omitted.',
   })
-  @ValidateIf((dto: AssignRoleDto) => dto.role === 'admin')
+  @ValidateIf((dto: AssignRoleDto) =>
+    (dto.roles ?? (dto.role ? [dto.role] : [])).includes('admin'),
+  )
   @IsUUID('4')
   permissionProfileId?: string;
 }

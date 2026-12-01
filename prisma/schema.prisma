@@ -329,8 +329,7 @@ model User {
   lastLogin                   DateTime?
   googleSubject               String?                      @unique
   tokenVersion                Int                          @default(0)
-  roleId                      String
-  role                        Role                         @relation(fields: [roleId], references: [id])
+  roles                       Role[]
   permissionProfileId         String?
   permissionProfile           PermissionProfile?           @relation(fields: [permissionProfileId], references: [id], onDelete: Restrict)
   member                      Member?
@@ -750,6 +749,8 @@ model Group {
   audience       String?
   hue            String?
   access         String
+  /// Whether the group can have monthly rotas. Admin-controlled.
+  allowRota      Boolean            @default(false)
   archivedAt     DateTime?
   members        GroupMember[]
   requests       GroupJoinRequest[]
@@ -887,6 +888,8 @@ model Event {
   replacesEventId String?
   replaces        Event?         @relation("EventReplacements", fields: [replacesEventId], references: [id], onDelete: SetNull)
   replacements    Event[]        @relation("EventReplacements")
+  /// Church-wide events made without the content:publish scope wait for approval.
+  status          EventStatus    @default(PUBLISHED)
   createdAt       DateTime       @default(now())
   announcements   Announcement[]
   reminder        EventReminder?
@@ -894,6 +897,7 @@ model Event {
   @@index([departmentId])
   @@index([groupId])
   @@index([replacesEventId])
+  @@index([status])
   @@map("events")
 }
 
@@ -913,6 +917,13 @@ model EventReminder {
 
 enum AnnouncementStatus {
   DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+}
+
+enum EventStatus {
+  DRAFT
+  PENDING_APPROVAL
   PUBLISHED
 }
 

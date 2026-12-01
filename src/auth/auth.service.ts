@@ -59,7 +59,7 @@ export class AuthService implements OnModuleInit {
         tokenVersion: true,
         isSuperAdmin: true,
         passwordHash: true,
-        role: { select: { name: true, scopes: { select: { name: true } } } },
+        roles: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfile: { select: { scopes: { select: { name: true } } } },
         member: { select: { id: true, firstName: true, lastName: true } },
       },
@@ -109,7 +109,7 @@ export class AuthService implements OnModuleInit {
       isSuspended: true,
       tokenVersion: true,
       isSuperAdmin: true,
-      role: { select: { name: true, scopes: { select: { name: true } } } },
+      roles: { select: { name: true, scopes: { select: { name: true } } } },
       permissionProfile: { select: { scopes: { select: { name: true } } } },
       member: { select: { id: true, firstName: true, lastName: true } },
     } as const;
@@ -138,7 +138,7 @@ export class AuthService implements OnModuleInit {
             email,
             googleSubject: payload.sub,
             emailVerified: true,
-            role: { connect: { name: 'member' } },
+            roles: { connect: { name: 'member' } },
             ...(payload.given_name && payload.family_name
               ? {
                   member: {

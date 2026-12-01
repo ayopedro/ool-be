@@ -57,7 +57,7 @@ describe('livestream settings', () => {
             emailVerified: true,
             isSuspended: false,
             tokenVersion: 0,
-            role: { name: role, scopes },
+            roles: [{ name: role, scopes }],
             permissionProfile: null,
           })),
         },

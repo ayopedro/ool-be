@@ -79,26 +79,29 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
     });
     const leaders = await Promise.all([
       prisma.user.create({
-        data: { email: `leader-${suffix}@example.test`, roleId: adminRole.id },
+        data: {
+          email: `leader-${suffix}@example.test`,
+          roles: { connect: { id: adminRole.id } },
+        },
       }),
       prisma.user.create({
         data: {
           email: `named-leader-${suffix}@example.test`,
-          roleId: adminRole.id,
+          roles: { connect: { id: adminRole.id } },
           member: { create: { firstName: 'Sam', lastName: 'Leader' } },
         },
       }),
       prisma.user.create({
         data: {
           email: `inactive-leader-${suffix}@example.test`,
-          roleId: adminRole.id,
+          roles: { connect: { id: adminRole.id } },
           isActive: false,
         },
       }),
       prisma.user.create({
         data: {
           email: `suspended-leader-${suffix}@example.test`,
-          roleId: adminRole.id,
+          roles: { connect: { id: adminRole.id } },
           isSuspended: true,
         },
       }),
@@ -108,14 +111,14 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
     const manager = await prisma.user.create({
       data: {
         email: `manager-${suffix}@example.test`,
-        roleId: managerRole.id,
+        roles: { connect: { id: managerRole.id } },
         emailVerified: true,
       },
     });
     const member = await prisma.user.create({
       data: {
         email: `member-${suffix}@example.test`,
-        roleId: memberRole.id,
+        roles: { connect: { id: memberRole.id } },
         emailVerified: true,
         member: { create: { firstName: 'Alex', lastName: 'Example' } },
       },
@@ -124,7 +127,7 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
     const outsider = await prisma.user.create({
       data: {
         email: `outsider-${suffix}@example.test`,
-        roleId: memberRole.id,
+        roles: { connect: { id: memberRole.id } },
         emailVerified: true,
       },
     });
@@ -306,7 +309,7 @@ describe.skipIf(!databaseUrl)('departments with PostgreSQL', () => {
     const profileUser = await prisma.user.create({
       data: {
         email: `profile-${suffix}@example.test`,
-        roleId: adminRole.id,
+        roles: { connect: { id: adminRole.id } },
         permissionProfileId: profile.id,
         emailVerified: true,
       },

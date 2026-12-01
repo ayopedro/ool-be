@@ -1,3 +1,4 @@
+import { hasRole } from '../auth/authenticated-request';
 import {
   ForbiddenException,
   Injectable,
@@ -46,8 +47,7 @@ export class PrayerService {
   }
 
   async access(user: AuthenticatedUser) {
-    const isSuperAdmin =
-      user.isSuperAdmin === true && user.role.name === 'admin';
+    const isSuperAdmin = user.isSuperAdmin === true && hasRole(user, 'admin');
     const department = await this.prisma.department.findFirst({
       where: { slug: prayerDepartmentSlug(), archived: false },
       select: {

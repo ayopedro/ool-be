@@ -3,6 +3,7 @@ import { PrismaService } from '../database/prisma.service';
 import {
   hasScope,
   type AuthenticatedUser,
+  hasRole,
 } from '../auth/authenticated-request';
 import { MemberService } from '../members/member.service';
 import { daysAgo, weeklyCounts } from './dashboard-buckets';
@@ -54,7 +55,10 @@ export class DashboardService {
       }),
       this.attention(user, week),
       this.prisma.event.findMany({
-        where: { date: { gte: today, lte: fortnight } },
+        where: {
+          status: 'PUBLISHED',
+          date: { gte: today, lte: fortnight },
+        },
         orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
         take: 5,
         select: {
@@ -172,8 +176,7 @@ export class DashboardService {
     week: Date,
   ): Promise<Attention[]> {
     const can = (scope: string) => hasScope(user, scope);
-    const isSuperAdmin =
-      user.isSuperAdmin === true && user.role.name === 'admin';
+    const isSuperAdmin = user.isSuperAdmin === true && hasRole(user, 'admin');
     const checks: Promise<Attention | null>[] = [
       can('testimonies:moderate')
         ? this.prisma.testimony

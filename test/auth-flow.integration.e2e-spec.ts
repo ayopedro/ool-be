@@ -141,7 +141,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         data: {
           email,
           passwordHash: await argon2.hash(password, PASSWORD_HASH_OPTIONS),
-          roleId: role.id,
+          roles: { connect: { id: role.id } },
           emailVerified: true,
         },
       });
@@ -596,7 +596,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         await prisma.user.update({
           where: { id: userId },
           data: {
-            roleId: admin.id,
+            roles: { connect: { id: admin.id } },
             isSuperAdmin: true,
             googleSubject: `google-${userId}`,
             permissionProfileId: profile.id,
@@ -637,7 +637,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
         await prisma.user.update({
           where: { id: userId },
           data: {
-            roleId: originalRole.id,
+            roles: { connect: { id: originalRole.id } },
             isSuperAdmin: false,
             permissionProfileId: null,
             googleSubject: null,

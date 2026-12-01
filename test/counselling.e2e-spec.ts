@@ -35,7 +35,7 @@ const user = {
   emailVerified: true,
   isSuspended: false,
   tokenVersion: 0,
-  role: { name: 'admin', scopes: [] },
+  roles: [{ name: 'admin', scopes: [] }],
   permissionProfile: null,
   member: null,
 };
@@ -145,12 +145,12 @@ describe('counselling requests (e2e)', () => {
       user,
       {
         ...user,
-        role: { name: 'admin', scopes: [{ name: 'counselling:read' }] },
+        roles: [{ name: 'admin', scopes: [{ name: 'counselling:read' }] }],
       },
       { ...user, permissionProfile: { scopes: [{ name: 'other' }] } },
       {
         ...user,
-        role: { name: 'member', scopes: [{ name: 'counselling:read' }] },
+        roles: [{ name: 'member', scopes: [{ name: 'counselling:read' }] }],
         permissionProfile: { scopes: [{ name: 'counselling:read' }] },
       },
     ]) {
@@ -163,7 +163,7 @@ describe('counselling requests (e2e)', () => {
     expect(findMany).not.toHaveBeenCalled();
     findUser.mockResolvedValue({
       ...user,
-      role: { name: 'admin', scopes: [{ name: 'counselling:read' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'counselling:read' }] }],
     });
     const me = await request(app.getHttpServer())
       .get('/auth/me')

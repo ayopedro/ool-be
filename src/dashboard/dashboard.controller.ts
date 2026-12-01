@@ -1,3 +1,4 @@
+import { hasRole } from '../auth/authenticated-request';
 import {
   Controller,
   ForbiddenException,
@@ -26,7 +27,7 @@ export class DashboardController {
   @ApiEnvelope(200, adminDashboard)
   @ApiErrors(401, 403)
   admin(@Req() request: RequestWithUser) {
-    if (request.user.role.name !== 'admin') throw new ForbiddenException();
+    if (!hasRole(request.user, 'admin')) throw new ForbiddenException();
     return this.dashboard.admin(request.user);
   }
 }
