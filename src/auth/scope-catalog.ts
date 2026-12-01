@@ -135,6 +135,13 @@ export const SCOPE_CATALOG = {
     description:
       'Add, edit and delete lessons in the fellowship and Sunday school manuals.',
   },
+  'questions:pastor': {
+    category: 'Pastoral care',
+    label: 'Answer questions for the pastor',
+    description:
+      'Read and answer questions sent to the pastor in the question bank, and publish answers anonymously. Questions can be personal.',
+    sensitive: true,
+  },
   'quizzes:manage': {
     category: 'Fellowships',
     label: 'Run quizzes',
