@@ -177,10 +177,54 @@ export class DepartmentsService {
     };
   }
 
+  /**
+   * Makes a member the department's leader: they join it if they haven't, and their account is
+   * linked so they get the leader's permissions (wall, events, rota, requests).
+   */
+  private async assignLeader(
+    tx: Prisma.TransactionClient,
+    departmentId: string,
+    memberId: string,
+  ) {
+    const member = await tx.member.findFirst({
+      where: {
+        id: memberId,
+        user: { isActive: true, isSuspended: false, deletedAt: null },
+      },
+      select: { id: true, userId: true, firstName: true, lastName: true },
+    });
+    if (!member)
+      throw new BadRequestException('Choose an active member to lead it');
+    await tx.departmentMembership.createMany({
+      data: [{ departmentId, memberId }],
+      skipDuplicates: true,
+    });
+    await tx.departmentJoinRequest.deleteMany({
+      where: { departmentId, memberId },
+    });
+    return {
+      leaderMemberId: member.id,
+      leaderUserId: member.userId,
+      leaderName: `${member.firstName} ${member.lastName}`,
+    };
+  }
+
   async create(dto: CreateDepartmentDto) {
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const { leaderUserId, ...details } = dto;
+        const { leaderUserId, leaderMemberId, ...details } = dto;
+        if (leaderMemberId) {
+          const id = randomUUID();
+          await tx.department.create({
+            data: { ...details, leaderUserId: null, leaderName: '', id },
+          });
+          const department = await tx.department.update({
+            where: { id },
+            data: await this.assignLeader(tx, id, leaderMemberId),
+            select: departmentFields,
+          });
+          return presentDepartment(department);
+        }
         if (!leaderUserId) {
           // The leader can be chosen later from the department's members.
           const department = await tx.department.create({
@@ -224,27 +268,21 @@ export class DepartmentsService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.lockDepartment(tx, id, true);
-        // Keep the leader's name in step with whoever is assigned (or clear it).
+        // A new leader joins and gets the leader's permissions; no leader clears them both.
+        const { leaderMemberId, ...details } = dto;
         const leader =
-          dto.leaderMemberId === undefined
-            ? undefined
-            : dto.leaderMemberId === null
-              ? null
-              : await tx.member.findUnique({
-                  where: { id: dto.leaderMemberId },
-                  select: { firstName: true, lastName: true },
-                });
+          leaderMemberId === undefined
+            ? {}
+            : leaderMemberId === null
+              ? {
+                  leaderMemberId: null,
+                  leaderUserId: null,
+                  leaderName: dto.leaderName ?? '',
+                }
+              : await this.assignLeader(tx, id, leaderMemberId);
         const department = await tx.department.update({
           where: { id },
-          data: {
-            ...dto,
-            ...(dto.leaderMemberId !== undefined && {
-              leaderUserId: null,
-              leaderName: leader
-                ? `${leader.firstName} ${leader.lastName}`
-                : (dto.leaderName ?? ''),
-            }),
-          },
+          data: { ...details, ...leader },
           select: departmentFields,
         });
         return presentDepartment(department);
