@@ -9,6 +9,7 @@ import {
 import {
   hasScope,
   type AuthenticatedUser,
+  hasRole,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -75,7 +76,11 @@ export class DepartmentsService {
 
   async listEligibleLeaders() {
     const users = await this.prisma.user.findMany({
-      where: { role: { name: 'admin' }, isActive: true, isSuspended: false },
+      where: {
+        roles: { some: { name: 'admin' } },
+        isActive: true,
+        isSuspended: false,
+      },
       select: {
         id: true,
         email: true,
@@ -193,7 +198,7 @@ export class DepartmentsService {
         const user = await tx.user.findFirst({
           where: {
             id: leaderUserId,
-            role: { name: 'admin' },
+            roles: { some: { name: 'admin' } },
             isActive: true,
             isSuspended: false,
           },
@@ -356,8 +361,7 @@ export class DepartmentsService {
       department.leaderUserId === user.id ||
       department.leader?.member.userId === user.id;
     const isAdmin =
-      user.role.name === 'admin' &&
-      hasScope(user, 'departments:manage-members');
+      hasRole(user, 'admin') && hasScope(user, 'departments:manage-members');
     if (!isLeader && !isAdmin) throw new ForbiddenException();
     return department;
   }
@@ -377,7 +381,7 @@ export class DepartmentsService {
       department.leaderUserId === user.id ||
       department.leader?.member.userId === user.id;
     const isAdmin =
-      user.role.name === 'admin' &&
+      hasRole(user, 'admin') &&
       (hasScope(user, 'departments:edit') || hasScope(user, 'events:write'));
     if (!isLeader && !isAdmin) throw new ForbiddenException();
     return department;
@@ -398,14 +402,14 @@ export class DepartmentsService {
       department.leaderUserId === user.id ||
       department.leader?.member.userId === user.id;
     const isAdmin =
-      user.role.name === 'admin' && hasScope(user, 'departments:edit');
+      hasRole(user, 'admin') && hasScope(user, 'departments:edit');
     if (!isLeader && !isAdmin) throw new ForbiddenException();
     return department;
   }
 
   /** Whether this person can see a department's events (its members, leader and admins). */
   async canSeeEvents(user: AuthenticatedUser, id: string) {
-    if (user.role.name === 'admin' && hasScope(user, 'departments:view'))
+    if (hasRole(user, 'admin') && hasScope(user, 'departments:view'))
       return true;
     const department = await this.prisma.department.findFirst({
       where: {

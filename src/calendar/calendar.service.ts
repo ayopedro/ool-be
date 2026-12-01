@@ -200,7 +200,7 @@ export class CalendarService {
       if (context.groupIds.length)
         shared.push({ groupId: { in: context.groupIds } });
     }
-    return { OR: shared };
+    return { status: 'PUBLISHED', OR: shared };
   }
 
   private happeningBetween(from: string, to: string): Prisma.EventWhereInput {

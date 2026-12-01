@@ -61,7 +61,7 @@ describe('mutation audit events', () => {
           throw new UnauthorizedException();
         req.user = {
           id: 'actor-1',
-          role: { name: 'admin', scopes: [] },
+          roles: [{ name: 'admin', scopes: [] }],
           email: 'private@example.test',
           isActive: true,
           emailVerified: true,

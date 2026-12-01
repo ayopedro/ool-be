@@ -725,6 +725,7 @@ export class NotificationsService {
           lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
         },
         sendReminder: true,
+        status: 'PUBLISHED',
         // Repeating events (like weekly services) would remind people every week.
         repeat: null,
         reminder: null,

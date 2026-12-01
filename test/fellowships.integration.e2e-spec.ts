@@ -102,7 +102,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
         prisma.user.create({
           data: {
             email,
-            roleId: index === 1 ? role.id : adminRole.id,
+            roles: { connect: { id: index === 1 ? role.id : adminRole.id } },
             permissionProfileId: index === 1 ? null : profile.id,
             emailVerified: true,
             member: { create: { firstName: `User${index}`, lastName: 'Test' } },

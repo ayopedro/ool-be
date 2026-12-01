@@ -66,23 +66,29 @@ describe.skipIf(!databaseUrl)(
       prisma = new PrismaService(
         new ConfigService<AppConfig, true>(configuration()),
       );
-      const [adminRole, eventScope, announcementScope] = await Promise.all([
-        prisma.role.upsert({
-          where: { name: 'admin' },
-          create: { name: 'admin' },
-          update: {},
-        }),
-        prisma.scope.upsert({
-          where: { name: 'events:write' },
-          create: { name: 'events:write' },
-          update: {},
-        }),
-        prisma.scope.upsert({
-          where: { name: 'announcements:write' },
-          create: { name: 'announcements:write' },
-          update: {},
-        }),
-      ]);
+      const [adminRole, eventScope, announcementScope, publishScope] =
+        await Promise.all([
+          prisma.role.upsert({
+            where: { name: 'admin' },
+            create: { name: 'admin' },
+            update: {},
+          }),
+          prisma.scope.upsert({
+            where: { name: 'events:write' },
+            create: { name: 'events:write' },
+            update: {},
+          }),
+          prisma.scope.upsert({
+            where: { name: 'announcements:write' },
+            create: { name: 'announcements:write' },
+            update: {},
+          }),
+          prisma.scope.upsert({
+            where: { name: 'content:publish' },
+            create: { name: 'content:publish' },
+            update: {},
+          }),
+        ]);
       const memberRole = await prisma.role.create({
         data: {
           name: `content-member-${suffix}`,
@@ -93,7 +99,11 @@ describe.skipIf(!databaseUrl)(
         data: {
           name: `full-${suffix}`,
           scopes: {
-            connect: [{ id: eventScope.id }, { id: announcementScope.id }],
+            connect: [
+              { id: eventScope.id },
+              { id: announcementScope.id },
+              { id: publishScope.id },
+            ],
           },
         },
       });
@@ -107,7 +117,7 @@ describe.skipIf(!databaseUrl)(
         prisma.user.create({
           data: {
             email: email('admin'),
-            roleId: adminRole.id,
+            roles: { connect: { id: adminRole.id } },
             permissionProfileId: full.id,
             emailVerified: true,
           },
@@ -115,7 +125,7 @@ describe.skipIf(!databaseUrl)(
         prisma.user.create({
           data: {
             email: email('event'),
-            roleId: adminRole.id,
+            roles: { connect: { id: adminRole.id } },
             permissionProfileId: eventOnly.id,
             emailVerified: true,
           },
@@ -123,7 +133,7 @@ describe.skipIf(!databaseUrl)(
         prisma.user.create({
           data: {
             email: email('member'),
-            roleId: memberRole.id,
+            roles: { connect: { id: memberRole.id } },
             emailVerified: true,
           },
         }),

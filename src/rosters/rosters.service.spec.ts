@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { ukNow } from '../common/uk-time';
@@ -23,6 +23,7 @@ function setup(saved: unknown = null) {
     group: {
       findFirst: vi.fn().mockResolvedValue({
         name: 'Hospitality',
+        allowRota: true,
         members: [{ member: ada }],
       }),
     },
@@ -133,6 +134,18 @@ describe('RostersService', () => {
     await expect(rosters.get(media, 'December')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  it('refuses rotas for groups that have not enabled them', async () => {
+    const { rosters, prisma } = setup();
+    prisma.group.findFirst.mockResolvedValue({
+      name: 'Hospitality',
+      allowRota: false,
+      members: [],
+    });
+    await expect(
+      rosters.get({ kind: 'group', id: 'g1' }, '2026-12'),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('keeps a group’s rota to its members and links notices to the group', async () => {

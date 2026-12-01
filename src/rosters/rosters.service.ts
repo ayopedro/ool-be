@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -117,11 +118,17 @@ export class RostersService {
         : await this.prisma.group
             .findFirst({
               where: { id: team.id, archivedAt: null },
-              select: { name: true, members: { select } },
+              select: { name: true, allowRota: true, members: { select } },
             })
-            .then((group) =>
-              group ? { name: group.name, memberships: group.members } : null,
-            );
+            .then((group) => {
+              if (group && !group.allowRota)
+                throw new ForbiddenException(
+                  'Rotas are not enabled for this group',
+                );
+              return group
+                ? { name: group.name, memberships: group.members }
+                : null;
+            });
     if (!found)
       throw new NotFoundException(
         team.kind === 'department' ? 'Department not found' : 'Group not found',

@@ -42,7 +42,7 @@ describe.skipIf(!databaseUrl)(
           prisma.user.create({
             data: {
               email: `${name}-${suffix}@example.test`,
-              roleId,
+              roles: { connect: { id: roleId } },
               emailVerified: true,
               isActive: name !== 'inactive',
               member: { create: { firstName: name, lastName: 'Member' } },

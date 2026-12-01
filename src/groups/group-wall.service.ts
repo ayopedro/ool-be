@@ -9,6 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import {
   hasScope,
   type AuthenticatedUser,
+  hasRole,
 } from '../auth/authenticated-request';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -51,29 +52,42 @@ export class GroupWallService {
       },
     });
     if (!group) throw new NotFoundException('Group not found');
-    const isAdmin = user.role.name === 'admin';
+    const isAdmin = hasRole(user, 'admin');
+    const isLeader = group.leaderMember?.userId === user.id;
+    const canEdit = isAdmin && hasScope(user, 'groups:members:write');
     const access = departmentWallAccess({
       isMember: group.members.length > 0,
-      isLeader: group.leaderMember?.userId === user.id,
+      isLeader,
       canViewAll: isAdmin && hasScope(user, 'groups:members:read'),
-      canEdit: isAdmin && hasScope(user, 'groups:members:write'),
+      canEdit,
     });
-    return { groupId: group.id, ...access };
+    // Leaders and group admins don't need to join; others join an open group to post.
+    const hasMemberAccess = access.isMember || isLeader || canEdit;
+    return {
+      groupId: group.id,
+      ...access,
+      isMember: hasMemberAccess,
+      // Closed groups keep their wall for members, the leader and admins.
+      canView: access.canView || group.access === 'open',
+      isOpen: group.access === 'open',
+    };
   }
 
   /** Group events: members and group admins can see them; group admins and event admins manage them. */
   async eventAccess(user: AuthenticatedUser, idOrSlug: string) {
     const access = await this.access(user, idOrSlug);
-    if (!access.canView) throw new NotFoundException('Group not found');
+    if (!access.canView)
+      throw new ForbiddenException('Join this group to see its events');
     const canManage =
       access.canModerate ||
-      (user.role.name === 'admin' && hasScope(user, 'events:write'));
+      (hasRole(user, 'admin') && hasScope(user, 'events:write'));
     return { groupId: access.groupId, canManage };
   }
 
   private async requireView(user: AuthenticatedUser, idOrSlug: string) {
     const access = await this.access(user, idOrSlug);
-    if (!access.canView) throw new NotFoundException('Group not found');
+    if (!access.canView)
+      throw new ForbiddenException('Join this group to see its wall');
     return access;
   }
 

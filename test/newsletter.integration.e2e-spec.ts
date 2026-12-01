@@ -140,21 +140,21 @@ describe.skipIf(!databaseUrl)(
         prisma.user.create({
           data: {
             email: 'admin@example.test',
-            roleId: adminRole.id,
+            roles: { connect: { id: adminRole.id } },
             emailVerified: true,
           },
         }),
         prisma.user.create({
           data: {
             email: 'member@example.test',
-            roleId: memberRole.id,
+            roles: { connect: { id: memberRole.id } },
             emailVerified: true,
           },
         }),
         prisma.user.create({
           data: {
             email: 'other@example.test',
-            roleId: adminRole.id,
+            roles: { connect: { id: adminRole.id } },
             permissionProfileId: profile.id,
             emailVerified: true,
           },

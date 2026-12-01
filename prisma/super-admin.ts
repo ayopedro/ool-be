@@ -9,7 +9,9 @@ export async function createBootstrapAdmin(
   await prisma.$transaction(
     async (tx) => {
       const existingAdmin = await tx.user.findFirst({
-        where: { OR: [{ role: { name: 'admin' } }, { isSuperAdmin: true }] },
+        where: {
+          OR: [{ roles: { some: { name: 'admin' } } }, { isSuperAdmin: true }],
+        },
         select: { id: true },
       });
       if (existingAdmin) throw new Error('An admin user already exists');
@@ -37,7 +39,7 @@ export async function createBootstrapAdmin(
         data: {
           email,
           passwordHash,
-          roleId: role.id,
+          roles: { connect: { id: role.id } },
           emailVerified: true,
           isSuperAdmin: true,
         },
@@ -62,12 +64,12 @@ export async function confirmExistingBootstrapAdmin(
           isActive: true,
           emailVerified: true,
           isSuspended: true,
-          role: { select: { name: true } },
+          roles: { select: { name: true } },
         },
       });
       if (
         !user ||
-        user.role.name !== 'admin' ||
+        !user.roles.some((role) => role.name === 'admin') ||
         !user.isActive ||
         !user.emailVerified ||
         user.isSuspended

@@ -69,7 +69,7 @@ export class AuthFlowService {
           data: {
             email,
             isActive: false,
-            role: { connect: { name: 'member' } },
+            roles: { connect: { name: 'member' } },
             member: { create: { firstName, lastName } },
           },
           select: {

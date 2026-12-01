@@ -9,6 +9,7 @@ import {
 import {
   hasScope,
   type AuthenticatedUser,
+  hasRole,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -183,7 +184,7 @@ export class GroupsService {
     });
     if (!group) throw new NotFoundException('Group not found');
     const isAdmin =
-      user.role.name === 'admin' && hasScope(user, 'groups:members:write');
+      hasRole(user, 'admin') && hasScope(user, 'groups:members:write');
     if (!isAdmin && group.leaderMember?.userId !== user.id)
       throw new ForbiddenException();
   }

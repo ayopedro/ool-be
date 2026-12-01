@@ -14,7 +14,7 @@ const manager = {
   emailVerified: true,
   tokenVersion: 0,
   permissionProfileId: 'own-profile',
-  role: { name: 'admin', scopes: [{ name: 'legacy:privilege' }] },
+  roles: [{ name: 'admin', scopes: [{ name: 'legacy:privilege' }] }],
   permissionProfile: {
     scopes: [{ name: 'access:manage' }, { name: 'events:read' }],
   },
@@ -25,7 +25,7 @@ const member = {
   id: 'target',
   permissionProfileId: null,
   permissionProfile: null,
-  role: { name: 'member', scopes: [] },
+  roles: [{ name: 'member', scopes: [] }],
 };
 
 describe('access management', () => {
@@ -34,7 +34,7 @@ describe('access management', () => {
   const tx = {
     user: { findUnique: vi.fn(), count: vi.fn(), update: vi.fn() },
     scope: { findMany: vi.fn() },
-    role: { findUnique: vi.fn() },
+    role: { findMany: vi.fn() },
     permissionProfile: {
       findUnique: vi.fn(),
       create: vi.fn(),
@@ -56,7 +56,11 @@ describe('access management', () => {
       Promise.resolve(where.id === manager.id ? manager : member),
     );
     tx.scope.findMany.mockResolvedValue([{ id: 'scope', name: 'events:read' }]);
-    tx.role.findUnique.mockResolvedValue({ id: 'role', scopes: [] });
+    tx.role.findMany.mockImplementation(({ where }) =>
+      Promise.resolve(
+        where.name.in.map((name: string) => ({ id: name, scopes: [] })),
+      ),
+    );
     tx.permissionProfile.findUnique.mockResolvedValue({
       id: 'profile',
       name: 'Events',
@@ -69,7 +73,7 @@ describe('access management', () => {
     });
     tx.user.update.mockResolvedValue({
       id: 'target',
-      role: { name: 'admin' },
+      roles: [{ name: 'admin' }],
       permissionProfile: { id: 'profile', name: 'Events' },
     });
   });
@@ -96,14 +100,14 @@ describe('access management', () => {
         id: 'target',
         email: 'target@example.test',
         member: { firstName: 'Alice', lastName: 'Smith' },
-        role: { name: 'admin' },
+        roles: [{ name: 'admin' }],
         permissionProfile: { name: 'Content editor' },
       },
       {
         id: 'unprofiled',
         email: 'other@example.test',
         member: null,
-        role: { name: 'member' },
+        roles: [{ name: 'member' }],
         permissionProfile: null,
       },
     ]);
@@ -118,6 +122,7 @@ describe('access management', () => {
           firstName: 'Alice',
           lastName: 'Smith',
           role: 'admin',
+          roles: ['admin'],
           permissionProfile: 'Content editor',
         },
         {
@@ -126,6 +131,7 @@ describe('access management', () => {
           firstName: null,
           lastName: null,
           role: 'member',
+          roles: ['member'],
           permissionProfile: null,
         },
       ],
@@ -163,7 +169,7 @@ describe('access management', () => {
         id: true,
         email: true,
         member: { select: { firstName: true, lastName: true } },
-        role: { select: { name: true } },
+        roles: { select: { name: true } },
         permissionProfile: { select: { name: true } },
       },
       orderBy: [{ email: 'asc' }, { id: 'asc' }],
@@ -243,14 +249,14 @@ describe('access management', () => {
   it('protects existing higher privileges and the last usable admin', async () => {
     tx.user.findUnique.mockResolvedValueOnce(manager).mockResolvedValueOnce({
       ...member,
-      role: { name: 'admin', scopes: [{ name: 'unheld:scope' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'unheld:scope' }] }],
     });
     await expect(
       service.assign(manager.id, 'target', { role: 'member' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     tx.user.findUnique.mockResolvedValueOnce(manager).mockResolvedValueOnce({
       ...member,
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
     });
     tx.user.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
     await expect(
@@ -310,7 +316,7 @@ describe('access management', () => {
       })
       .mockResolvedValueOnce({
         ...member,
-        role: { name: 'admin', scopes: [] },
+        roles: [{ name: 'admin', scopes: [] }],
         isSuperAdmin: true,
       });
     tx.permissionProfile.findUnique.mockResolvedValueOnce({

@@ -64,7 +64,7 @@ describe.skipIf(!databaseUrl)('super admin bootstrap with PostgreSQL', () => {
       prisma.user.create({
         data: {
           email: email('duplicate'),
-          roleId: superAdmin.roleId,
+          roles: { connect: { name: 'admin' } },
           isSuperAdmin: true,
         },
       }),
@@ -79,14 +79,14 @@ describe.skipIf(!databaseUrl)('super admin bootstrap with PostgreSQL', () => {
     const admin = await prisma.user.create({
       data: {
         email: email('original'),
-        roleId: adminRole.id,
+        roles: { connect: { id: adminRole.id } },
         emailVerified: true,
       },
     });
     const other = await prisma.user.create({
       data: {
         email: email('other'),
-        roleId: adminRole.id,
+        roles: { connect: { id: adminRole.id } },
         emailVerified: true,
       },
     });

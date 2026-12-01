@@ -11,7 +11,9 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import {
   effectiveScopes,
+  hasRole,
   hasScope,
+  roleNames,
   type AuthenticatedUser,
 } from '../auth/authenticated-request';
 import type {
@@ -54,7 +56,7 @@ const userSelection = {
   tokenVersion: true,
   isSuperAdmin: true,
   permissionProfileId: true,
-  role: { select: { name: true, scopes: { select: { name: true } } } },
+  roles: { select: { name: true, scopes: { select: { name: true } } } },
   permissionProfile: { select: { scopes: { select: { name: true } } } },
   member: { select: { firstName: true, lastName: true } },
 } as const;
@@ -146,7 +148,7 @@ export class AccessService implements OnApplicationBootstrap {
           id: true,
           email: true,
           member: { select: { firstName: true, lastName: true } },
-          role: { select: { name: true } },
+          roles: { select: { name: true } },
           permissionProfile: { select: { name: true } },
         },
         orderBy: term
@@ -162,12 +164,13 @@ export class AccessService implements OnApplicationBootstrap {
       this.prisma.user.count({ where }),
     ]);
     return {
-      data: users.map(({ id, email, member, role, permissionProfile }) => ({
+      data: users.map(({ id, email, member, roles, permissionProfile }) => ({
         id,
         email,
         firstName: member?.firstName ?? null,
         lastName: member?.lastName ?? null,
-        role: role.name,
+        role: roleNames({ roles })[0],
+        roles: roleNames({ roles }),
         permissionProfile: permissionProfile?.name ?? null,
       })),
       total,
@@ -183,14 +186,15 @@ export class AccessService implements OnApplicationBootstrap {
       select: {
         id: true,
         isSuperAdmin: true,
-        role: { select: { name: true } },
+        roles: { select: { name: true } },
         permissionProfile: { select: { id: true, name: true } },
       },
     });
     if (!user) throw new NotFoundException('User not found');
     return {
       id: user.id,
-      role: user.role.name,
+      role: roleNames(user)[0],
+      roles: roleNames(user),
       isSuperAdmin: user.isSuperAdmin,
       permissionProfile: user.permissionProfile,
     };
@@ -224,7 +228,7 @@ export class AccessService implements OnApplicationBootstrap {
     if (
       !user?.isActive ||
       !user.emailVerified ||
-      user.role.name !== 'admin' ||
+      !hasRole(user, 'admin') ||
       !hasScope(user, 'access:manage')
     )
       throw new ForbiddenException();
@@ -320,9 +324,14 @@ export class AccessService implements OnApplicationBootstrap {
         select: userSelection,
       });
       if (!target) throw new NotFoundException('User not found');
-      if (!['admin', 'member'].includes(target.role.name))
+      if (
+        !target.roles.length ||
+        target.roles.some((role) => !['admin', 'member'].includes(role.name))
+      )
         throw new ConflictException('Unsupported user role');
-      if (target.isSuperAdmin && dto.role !== 'admin')
+      const names = [...new Set(dto.roles ?? (dto.role ? [dto.role] : []))];
+      const wantsAdmin = names.includes('admin');
+      if (target.isSuperAdmin && !wantsAdmin)
         throw new ForbiddenException('Cannot demote the super admin');
       this.assertCanManage(
         manager,
@@ -330,13 +339,14 @@ export class AccessService implements OnApplicationBootstrap {
           ? (target.permissionProfile?.scopes ?? [])
           : effectiveScopes(target),
       );
-      const role = await tx.role.findUnique({
-        where: { name: dto.role },
+      const roles = await tx.role.findMany({
+        where: { name: { in: names } },
         select: { id: true, scopes: { select: { name: true } } },
       });
-      if (!role) throw new ConflictException('System role not found');
+      if (!names.length || roles.length !== names.length)
+        throw new ConflictException('System role not found');
       let profileId: string | null = null;
-      if (dto.role === 'admin') {
+      if (wantsAdmin) {
         if (!dto.permissionProfileId)
           throw new BadRequestException('Admin requires a permission profile');
         const profile = await tx.permissionProfile.findUnique({
@@ -349,16 +359,19 @@ export class AccessService implements OnApplicationBootstrap {
       } else {
         if (dto.permissionProfileId)
           throw new BadRequestException('Members cannot have an admin profile');
-        this.assertCanManage(manager, role.scopes);
-        if (target.role.name === 'admin') {
+        this.assertCanManage(
+          manager,
+          roles.flatMap((role) => role.scopes),
+        );
+        if (hasRole(target, 'admin')) {
           const admins = await tx.user.count({
-            where: { role: { name: 'admin' } },
+            where: { roles: { some: { name: 'admin' } } },
           });
           const activeAdmins =
             target.isActive && target.emailVerified
               ? await tx.user.count({
                   where: {
-                    role: { name: 'admin' },
+                    roles: { some: { name: 'admin' } },
                     isActive: true,
                     emailVerified: true,
                   },
@@ -370,17 +383,21 @@ export class AccessService implements OnApplicationBootstrap {
       }
       const user = await tx.user.update({
         where: { id: userId },
-        data: { roleId: role.id, permissionProfileId: profileId },
+        data: {
+          roles: { set: roles.map(({ id }) => ({ id })) },
+          permissionProfileId: profileId,
+        },
         select: {
           id: true,
           isSuperAdmin: true,
-          role: { select: { name: true } },
+          roles: { select: { name: true } },
           permissionProfile: { select: { id: true, name: true } },
         },
       });
       return {
         id: user.id,
-        role: user.role.name,
+        role: roleNames(user)[0],
+        roles: roleNames(user),
         isSuperAdmin: user.isSuperAdmin,
         permissionProfile: user.permissionProfile,
       };

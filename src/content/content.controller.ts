@@ -43,6 +43,18 @@ export class ContentController {
     return this.content.events();
   }
 
+  @Get('events/pending')
+  @ApiEnvelope(200, array(event))
+  @ApiTags('Events')
+  @ApiOperation({
+    summary: 'List events waiting for approval',
+    description: 'Requires the admin role and events:write or content:publish.',
+  })
+  @AdminScopes('events:write', 'content:publish')
+  pendingEvents() {
+    return this.content.pendingEvents();
+  }
+
   @Get('events/:id')
   @ApiEnvelope(200, event)
   @ApiErrors(400, 404)
@@ -61,14 +73,17 @@ export class ContentController {
   @ApiOperation({
     summary: 'Create an event',
     description:
-      'Requires the admin role. Creating an announcement also requires announcements:write. startsAt and startTimezone must be set or cleared together and match the event date and timezone offset.',
+      'Requires the admin role. Without content:publish the event is created waiting for approval. Creating an announcement also requires announcements:write. startsAt and startTimezone must be set or cleared together and match the event date and timezone offset.',
   })
   @AdminScopes('events:write')
   createEvent(@Req() req: RequestWithUser, @Body() dto: CreateEventRequestDto) {
     if (dto.createAnnouncement && !hasScope(req.user, 'announcements:write')) {
       throw new ForbiddenException();
     }
-    return this.content.createEvent(dto);
+    return this.content.createEvent(
+      dto,
+      hasScope(req.user, 'content:publish') ? 'PUBLISHED' : 'PENDING_APPROVAL',
+    );
   }
 
   @Patch('events/:id')
@@ -90,6 +105,49 @@ export class ContentController {
     return this.content.updateEvent(id, dto);
   }
 
+  @Post('events/:id/submit')
+  @Audit('event_submit')
+  @ApiEnvelope(201, event)
+  @ApiErrors(400, 404, 409)
+  @ApiTags('Events')
+  @ApiOperation({ summary: 'Submit an event for approval' })
+  @AdminScopes('events:write')
+  submitEvent(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.moveEvent(id, ['DRAFT'], 'PENDING_APPROVAL');
+  }
+
+  @Post('events/:id/publish')
+  @Audit('event_publish')
+  @ApiEnvelope(201, event)
+  @ApiErrors(400, 404, 409)
+  @ApiTags('Events')
+  @ApiOperation({
+    summary: 'Publish or approve an event',
+    description: 'Requires the admin role and content:publish.',
+  })
+  @AdminScopes('content:publish')
+  publishEvent(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.moveEvent(
+      id,
+      ['DRAFT', 'PENDING_APPROVAL'],
+      'PUBLISHED',
+    );
+  }
+
+  @Post('events/:id/reject')
+  @Audit('event_reject')
+  @ApiEnvelope(201, event)
+  @ApiErrors(400, 404, 409)
+  @ApiTags('Events')
+  @ApiOperation({
+    summary: 'Reject an event waiting for approval',
+    description: 'Requires the admin role and content:publish.',
+  })
+  @AdminScopes('content:publish')
+  rejectEvent(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.moveEvent(id, ['PENDING_APPROVAL'], 'DRAFT');
+  }
+
   @Get('announcements')
   @ApiEnvelope(200, array(announcement))
   @ApiTags('Announcements')
@@ -103,10 +161,10 @@ export class ContentController {
   @ApiEnvelope(200, array(announcement))
   @ApiTags('Announcements')
   @ApiOperation({
-    summary: 'List announcement drafts',
+    summary: 'List announcement drafts and ones waiting for approval',
     description: 'Requires the admin role.',
   })
-  @AdminScopes('announcements:write')
+  @AdminScopes('announcements:write', 'content:publish')
   drafts() {
     return this.content.drafts();
   }
@@ -146,17 +204,46 @@ export class ContentController {
     return this.content.updateAnnouncement(id, dto);
   }
 
+  @Post('announcements/:id/submit')
+  @Audit('announcement_submit')
+  @ApiEnvelope(201, announcement)
+  @ApiErrors(400, 404, 409)
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'Submit an announcement draft for approval',
+    description: 'Requires the admin role and announcements:write.',
+  })
+  @AdminScopes('announcements:write')
+  submit(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.submit(id);
+  }
+
+  @Post('announcements/:id/reject')
+  @Audit('announcement_reject')
+  @ApiEnvelope(201, announcement)
+  @ApiErrors(400, 404, 409)
+  @ApiTags('Announcements')
+  @ApiOperation({
+    summary: 'Reject an announcement waiting for approval',
+    description:
+      'Sends it back as a draft. Requires the admin role and content:publish.',
+  })
+  @AdminScopes('content:publish')
+  reject(@Param('id', ParseUUIDPipe) id: string) {
+    return this.content.reject(id);
+  }
+
   @Post('announcements/:id/publish')
   @Audit('announcement_publish')
   @ApiEnvelope(201, announcement)
   @ApiErrors(400, 404, 409)
   @ApiTags('Announcements')
   @ApiOperation({
-    summary: 'Publish an announcement',
-    description: 'Requires the admin role.',
+    summary: 'Publish or approve an announcement',
+    description: 'Requires the admin role and content:publish.',
   })
-  @AdminScopes('announcements:write')
-  publish(@Req() req: RequestWithUser, @Param('id', ParseUUIDPipe) id: string) {
+  @AdminScopes('content:publish')
+  publish(@Param('id', ParseUUIDPipe) id: string) {
     return this.content.publish(id);
   }
 

@@ -72,7 +72,7 @@ describe.skipIf(!databaseUrl)('in-app notifications with PostgreSQL', () => {
         prisma.user.create({
           data: {
             email,
-            roleId,
+            roles: { connect: { id: roleId } },
             emailVerified: true,
             member: { create: { firstName: 'Test', lastName: 'Member' } },
           },

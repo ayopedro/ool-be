@@ -60,7 +60,7 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
     const manager = await prisma.user.create({
       data: {
         email: `manager-${suffix}@example.test`,
-        roleId: adminRole.id,
+        roles: { connect: { id: adminRole.id } },
         permissionProfileId: managerProfile.id,
         emailVerified: true,
       },
@@ -69,7 +69,7 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
     const target = await prisma.user.create({
       data: {
         email: `target-${suffix}@example.test`,
-        roleId: adminRole.id,
+        roles: { connect: { id: adminRole.id } },
         emailVerified: true,
       },
     });
@@ -99,14 +99,17 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
     const named = await prisma.user.create({
       data: {
         email: `a-${marker}@example.test`,
-        roleId: role.id,
+        roles: { connect: { id: role.id } },
         isActive: false,
         member: { create: { firstName: `Alice${marker}`, lastName: 'Smith' } },
       },
     });
     lookupIds.push(named.id);
     const noProfile = await prisma.user.create({
-      data: { email: `b-${marker}@example.test`, roleId: role.id },
+      data: {
+        email: `b-${marker}@example.test`,
+        roles: { connect: { id: role.id } },
+      },
     });
     lookupIds.push(noProfile.id);
     const page = await service.users({ search: marker, page: 1, pageSize: 1 });
@@ -172,7 +175,7 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
         emailVerified: true,
         tokenVersion: true,
         member: { select: { firstName: true, lastName: true } },
-        role: { select: { name: true, scopes: { select: { name: true } } } },
+        roles: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfile: { select: { scopes: { select: { name: true } } } },
       },
     });
@@ -183,23 +186,28 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
     await service.assign(managerId, targetId, { role: 'member' });
     const demoted = await prisma.user.findUniqueOrThrow({
       where: { id: targetId },
-      include: { role: true },
+      include: { roles: true },
     });
-    expect(demoted.role.name).toBe('member');
+    expect(demoted.roles.map((role) => role.name)).toEqual(['member']);
     expect(demoted.permissionProfileId).toBeNull();
     await service.remove(managerId, profileId);
   });
 
   it('prevents concurrent demotions from removing the last admin', async (context) => {
-    if ((await prisma.user.count({ where: { role: { name: 'admin' } } })) !== 1)
+    if (
+      (await prisma.user.count({
+        where: { roles: { some: { name: 'admin' } } },
+      })) !== 1
+    )
       context.skip();
     const manager = await prisma.user.findUniqueOrThrow({
       where: { id: managerId },
+      include: { roles: { select: { id: true } } },
     });
     await prisma.user.update({
       where: { id: targetId },
       data: {
-        roleId: manager.roleId,
+        roles: { set: manager.roles },
         permissionProfileId: manager.permissionProfileId,
       },
     });
@@ -211,7 +219,9 @@ describe.skipIf(!databaseUrl)('permission profiles with PostgreSQL', () => {
       results.filter((result) => result.status === 'fulfilled'),
     ).toHaveLength(1);
     expect(
-      await prisma.user.count({ where: { role: { name: 'admin' } } }),
+      await prisma.user.count({
+        where: { roles: { some: { name: 'admin' } } },
+      }),
     ).toBe(1);
   });
 });

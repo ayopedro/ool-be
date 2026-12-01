@@ -128,6 +128,12 @@ export const SCOPE_CATALOG = {
     description:
       'Draft, publish and delete announcements and upload their images.',
   },
+  'content:publish': {
+    category: 'Events & announcements',
+    label: 'Publish events and announcements',
+    description:
+      'Publish announcements and events directly and approve or reject ones submitted by others. Without it, new items wait for approval.',
+  },
   'feed:moderate': {
     category: 'Events & announcements',
     label: 'Moderate the feed',

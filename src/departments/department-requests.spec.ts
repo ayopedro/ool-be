@@ -7,7 +7,7 @@ import { DepartmentsService } from './departments.service';
 
 const user = {
   id: 'user-1',
-  role: { name: 'member', scopes: [] },
+  roles: [{ name: 'member', scopes: [] }],
 } as unknown as AuthenticatedUser;
 
 function setup(department: Record<string, unknown> | null) {
@@ -15,13 +15,11 @@ function setup(department: Record<string, unknown> | null) {
   const upsert = vi.fn().mockResolvedValue({});
   const prisma = {
     member: {
-      findUnique: vi
-        .fn()
-        .mockResolvedValue({
-          id: 'member-1',
-          firstName: 'Ada',
-          lastName: 'Bello',
-        }),
+      findUnique: vi.fn().mockResolvedValue({
+        id: 'member-1',
+        firstName: 'Ada',
+        lastName: 'Bello',
+      }),
     },
     department: { findFirst: vi.fn().mockResolvedValue(department) },
     departmentJoinRequest: { upsert, deleteMany: vi.fn() },

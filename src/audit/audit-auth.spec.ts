@@ -142,7 +142,7 @@ describe('authentication audit events', () => {
         emailVerified: true,
         tokenVersion: 0,
         passwordHash: await argon2.hash('correct-password'),
-        role: { name: 'member', scopes: [] },
+        roles: [{ name: 'member', scopes: [] }],
         member: null,
       });
       await auth.login({
@@ -170,7 +170,7 @@ describe('authentication audit events', () => {
       emailVerified: true,
       tokenVersion: 0,
       passwordHash: await argon2.hash('correct-password'),
-      role: { name: 'member', scopes: [] },
+      roles: [{ name: 'member', scopes: [] }],
       member: null,
     };
     findUnique.mockResolvedValue(user);
@@ -225,7 +225,7 @@ describe('authentication audit events', () => {
       emailVerified: true,
       tokenVersion: 0,
       passwordHash: await argon2.hash('correct-password'),
-      role: { name: 'member', scopes: [] },
+      roles: [{ name: 'member', scopes: [] }],
       member: null,
     };
     findUnique.mockResolvedValue(user);

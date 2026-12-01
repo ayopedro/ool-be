@@ -139,7 +139,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       const member = await prisma.user.create({
         data: {
           email: memberEmail,
-          roleId: memberRole.id,
+          roles: { connect: { id: memberRole.id } },
           isActive: true,
           emailVerified: true,
           passwordHash: await argon2.hash(password, PASSWORD_HASH_OPTIONS),
@@ -158,7 +158,11 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       memberId = member.member!.id;
       memberUserId = member.id;
       const admin = await prisma.user.create({
-        data: { email: adminEmail, roleId: adminRole.id, emailVerified: true },
+        data: {
+          email: adminEmail,
+          roles: { connect: { id: adminRole.id } },
+          emailVerified: true,
+        },
       });
       adminUserId = admin.id;
       const guestRole = await prisma.role.create({
@@ -171,7 +175,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       const guest = await prisma.user.create({
         data: {
           email: `guest-${suffix}@example.test`,
-          roleId: guestRoleId,
+          roles: { connect: { id: guestRoleId } },
           emailVerified: true,
         },
       });
@@ -234,7 +238,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       const other = await prisma.user.create({
         data: {
           email: `other-admin-${suffix}@example.test`,
-          roleId: adminRoleId,
+          roles: { connect: { id: adminRoleId } },
           emailVerified: true,
           member: { create: { firstName: 'Other', lastName: 'Admin' } },
         },

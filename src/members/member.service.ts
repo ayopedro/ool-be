@@ -398,26 +398,26 @@ export class MemberService {
       where: { id },
       select: {
         userId: true,
-        user: { select: { role: { select: { name: true } } } },
+        user: { select: { roles: { select: { name: true } } } },
       },
     });
     if (!member) throw new NotFoundException('Member profile not found');
-    if (isSuspended && member.user.role.name === 'admin')
+    if (isSuspended && member.user.roles.some((role) => role.name === 'admin'))
       throw new ForbiddenException('Admin accounts cannot be suspended here');
     const changed = await this.prisma.user.updateMany({
       where: {
         id: member.userId,
         isSuspended: !isSuspended,
-        ...(isSuspended ? { role: { name: { not: 'admin' } } } : {}),
+        ...(isSuspended ? { roles: { none: { name: 'admin' } } } : {}),
       },
       data: { isSuspended, tokenVersion: { increment: 1 } },
     });
     if (isSuspended && !changed.count) {
       const current = await this.prisma.user.findUnique({
         where: { id: member.userId },
-        select: { role: { select: { name: true } } },
+        select: { roles: { select: { name: true } } },
       });
-      if (current?.role.name === 'admin')
+      if (current?.roles.some((role) => role.name === 'admin'))
         throw new ForbiddenException('Admin accounts cannot be suspended here');
     }
     const updated = await this.prisma.member.findUniqueOrThrow({

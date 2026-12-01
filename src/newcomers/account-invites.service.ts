@@ -78,7 +78,7 @@ export class AccountInvitesService {
         data: {
           email,
           isActive: false,
-          role: { connect: { name: 'member' } },
+          roles: { connect: { name: 'member' } },
           member: {
             create: {
               firstName: person.firstName,

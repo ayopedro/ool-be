@@ -45,7 +45,11 @@ export class MemberController {
     description: 'Requires the member or admin role.',
   })
   list(@Req() request: RequestWithUser, @Query() query: MemberQueryDto) {
-    if (!['member', 'admin'].includes(request.user.role.name))
+    if (
+      !request.user.roles.some((role) =>
+        ['member', 'admin'].includes(role.name),
+      )
+    )
       throw new ForbiddenException();
     return this.members.list(query, false);
   }
@@ -62,7 +66,11 @@ export class MemberController {
     @Req() request: RequestWithUser,
     @Query() query: CelebrationQueryDto,
   ) {
-    if (!['member', 'admin'].includes(request.user.role.name))
+    if (
+      !request.user.roles.some((role) =>
+        ['member', 'admin'].includes(role.name),
+      )
+    )
       throw new ForbiddenException();
     return this.members.celebrations(query, new Date(), request.user.id);
   }
@@ -121,7 +129,11 @@ export class MemberController {
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    if (!['member', 'admin'].includes(request.user.role.name))
+    if (
+      !request.user.roles.some((role) =>
+        ['member', 'admin'].includes(role.name),
+      )
+    )
       throw new ForbiddenException();
     return this.members.profile(request.user.id, id);
   }

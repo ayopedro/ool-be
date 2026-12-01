@@ -48,7 +48,7 @@ describe('feed reaction endpoints', () => {
             emailVerified: true,
             isSuspended: false,
             tokenVersion: 0,
-            role: { name: 'member', scopes: [] },
+            roles: [{ name: 'member', scopes: [] }],
             permissionProfile: null,
           }),
         },

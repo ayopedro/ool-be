@@ -17,7 +17,12 @@ import {
   occurrences,
   withReplacements,
 } from '../calendar/recurrence';
-import type { Event, Prisma } from '../generated/prisma/client';
+import type {
+  AnnouncementStatus,
+  Event,
+  EventStatus,
+  Prisma,
+} from '../generated/prisma/client';
 
 /** Who created an event: shown as "Hosted by" on the website. */
 const HOST = {
@@ -104,6 +109,7 @@ export class ContentService {
   async events() {
     const events = await this.prisma.event.findMany({
       where: {
+        status: 'PUBLISHED',
         OR: [
           { departmentId: null, groupId: null },
           { showOnWebsite: true, department: { archived: false } },
@@ -121,12 +127,43 @@ export class ContentService {
       where: { id },
       include: HOST,
     });
-    if (!event) throw new NotFoundException('Event not found');
+    if (!event || event.status !== 'PUBLISHED')
+      throw new NotFoundException('Event not found');
     return withNextDate(event);
+  }
+
+  /** Church-wide events that are not public yet: waiting for approval or sent back. */
+  pendingEvents() {
+    return this.prisma.event.findMany({
+      where: {
+        status: { in: ['DRAFT', 'PENDING_APPROVAL'] },
+        departmentId: null,
+        groupId: null,
+      },
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  /** Moves an event between statuses, but only from one of the allowed ones. */
+  async moveEvent(id: string, from: EventStatus[], to: EventStatus) {
+    const result = await this.prisma.event.updateMany({
+      where: { id, status: { in: from } },
+      data: { status: to },
+    });
+    if (!result.count) {
+      const exists = await this.prisma.event.findUnique({
+        where: { id },
+        select: { id: true },
+      });
+      if (!exists) throw new NotFoundException('Event not found');
+      throw new ConflictException(`Event is not ${from.join(' or ')}`);
+    }
+    return this.prisma.event.findUniqueOrThrow({ where: { id } });
   }
 
   createEvent(
     dto: CreateEventRequestDto & { departmentId?: string; groupId?: string },
+    status: EventStatus = 'PUBLISHED',
   ) {
     const {
       createAnnouncement,
@@ -142,6 +179,7 @@ export class ContentService {
     validateEventStart(dto.date, start, startTimezone ?? null, startsAt);
     const data = {
       ...fields,
+      status,
       ...repeatFields(dto.date, repeat ?? null, repeatUntil, skipDates),
       startsAt: start,
       startTimezone: startTimezone ?? null,
@@ -298,9 +336,10 @@ export class ContentService {
     });
   }
 
+  /** Drafts and announcements waiting for approval. */
   drafts() {
     return this.prisma.announcement.findMany({
-      where: { status: 'DRAFT' },
+      where: { status: { in: ['DRAFT', 'PENDING_APPROVAL'] } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
   }
@@ -318,10 +357,34 @@ export class ContentService {
     return this.prisma.announcement.findUniqueOrThrow({ where: { id } });
   }
 
+  /** A draft goes to the approval queue. */
+  async submit(id: string) {
+    return this.moveAnnouncement(id, ['DRAFT'], 'PENDING_APPROVAL');
+  }
+
+  /** Sends a pending announcement back to its author as a draft. */
+  async reject(id: string) {
+    return this.moveAnnouncement(id, ['PENDING_APPROVAL'], 'DRAFT');
+  }
+
+  private async moveAnnouncement(
+    id: string,
+    from: AnnouncementStatus[],
+    to: AnnouncementStatus,
+  ) {
+    const result = await this.prisma.announcement.updateMany({
+      where: { id, status: { in: from } },
+      data: { status: to },
+    });
+    if (!result.count) return this.draftUnavailable(id);
+    return this.prisma.announcement.findUniqueOrThrow({ where: { id } });
+  }
+
+  /** Publishes a draft or pending announcement (approving it, when pending). */
   async publish(id: string) {
     return this.prisma.$transaction(async (tx) => {
       const result = await tx.announcement.updateMany({
-        where: { id, status: 'DRAFT' },
+        where: { id, status: { in: ['DRAFT', 'PENDING_APPROVAL'] } },
         data: { status: 'PUBLISHED', publishedAt: new Date() },
       });
       if (!result.count) return this.draftUnavailable(id, tx);
@@ -351,6 +414,6 @@ export class ContentService {
       where: { id },
     });
     if (!announcement) throw new NotFoundException('Announcement not found');
-    throw new ConflictException('Announcement is not a draft');
+    throw new ConflictException('Announcement is not awaiting this change');
   }
 }

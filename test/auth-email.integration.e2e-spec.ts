@@ -79,7 +79,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
       app = module.createNestApplication();
       await app.init();
       const user = await prisma.user.create({
-        data: { email, role: { connect: { name: 'member' } } },
+        data: { email, roles: { connect: { name: 'member' } } },
       });
       const challengeId = randomUUID();
       await app

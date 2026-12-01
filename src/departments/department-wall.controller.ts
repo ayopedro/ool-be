@@ -46,7 +46,6 @@ export class DepartmentPostDto {
   )
   @IsString()
   @Matches(/\S/)
-  @MaxLength(5000)
   content: string;
 }
 

@@ -79,7 +79,7 @@ describe.skipIf(!databaseUrl)('feedback authorization with PostgreSQL', () => {
       prisma.user.create({
         data: {
           email: `super-${suffix}@example.test`,
-          roleId,
+          roles: { connect: { id: roleId } },
           emailVerified: true,
           isSuperAdmin: true,
         },
@@ -87,14 +87,14 @@ describe.skipIf(!databaseUrl)('feedback authorization with PostgreSQL', () => {
       prisma.user.create({
         data: {
           email: `ordinary-${suffix}@example.test`,
-          roleId,
+          roles: { connect: { id: roleId } },
           emailVerified: true,
         },
       }),
       prisma.user.create({
         data: {
           email: `staff-${suffix}@example.test`,
-          roleId,
+          roles: { connect: { id: roleId } },
           emailVerified: true,
           permissionProfileId: profileId,
         },

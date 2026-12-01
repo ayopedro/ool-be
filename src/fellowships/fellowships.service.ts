@@ -1,3 +1,4 @@
+import { hasRole } from '../auth/authenticated-request';
 import {
   ConflictException,
   BadRequestException,
@@ -173,7 +174,7 @@ export class FellowshipsService {
         user: {
           select: {
             isSuperAdmin: true,
-            role: { select: { name: true } },
+            roles: { select: { name: true } },
             permissionProfile: {
               select: {
                 scopes: {
@@ -199,7 +200,7 @@ export class FellowshipsService {
     if (!member) return null;
     const user = member.user;
     const canJoinSeveral =
-      user.role.name === 'admin' &&
+      hasRole(user, 'admin') &&
       (user.isSuperAdmin || Boolean(user.permissionProfile?.scopes.length));
     if (canJoinSeveral) return null;
     return (

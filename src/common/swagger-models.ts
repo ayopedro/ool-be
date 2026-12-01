@@ -103,6 +103,7 @@ export const profile = object({
 export const userAccess = object({
   id,
   role: text,
+  roles: array(text),
   isSuperAdmin: { type: 'boolean' },
   permissionProfile: { ...scope, nullable: true },
 });
@@ -112,6 +113,7 @@ export const accountLookup = object({
   firstName: nullableText,
   lastName: nullableText,
   role: { type: 'string', enum: ['member', 'admin'] },
+  roles: array({ type: 'string', enum: ['member', 'admin'] }),
   permissionProfile: {
     ...nullableText,
     description: 'Name of the assigned admin permission profile.',
@@ -203,6 +205,10 @@ export const event = object({
   imageAlt: nullableText,
   calendarUrl: nullableText,
   registrationUrl: nullableText,
+  status: {
+    type: 'string',
+    enum: ['DRAFT', 'PENDING_APPROVAL', 'PUBLISHED'],
+  },
   createdAt: dateTime,
 });
 export const announcement = object({
@@ -218,7 +224,10 @@ export const announcement = object({
   location: nullableText,
   imageUrl: nullableText,
   imageAlt: nullableText,
-  status: { type: 'string', enum: ['DRAFT', 'PUBLISHED'] },
+  status: {
+    type: 'string',
+    enum: ['DRAFT', 'PENDING_APPROVAL', 'PUBLISHED'],
+  },
   eventId: nullableId,
   createdAt: dateTime,
   publishedAt: {

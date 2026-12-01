@@ -43,14 +43,14 @@ describe('testimony HTTP authorization and validation', () => {
   };
   const users = {
     member: {
-      role: { name: 'member', scopes: [{ name: 'testimonies:moderate' }] },
+      roles: [{ name: 'member', scopes: [{ name: 'testimonies:moderate' }] }],
     },
     admin: {
-      role: { name: 'admin', scopes: [] },
+      roles: [{ name: 'admin', scopes: [] }],
       permissionProfile: { scopes: [{ name: 'testimonies:moderate' }] },
     },
     unscoped: {
-      role: { name: 'admin', scopes: [{ name: 'testimonies:moderate' }] },
+      roles: [{ name: 'admin', scopes: [{ name: 'testimonies:moderate' }] }],
       permissionProfile: { scopes: [] },
     },
   };
