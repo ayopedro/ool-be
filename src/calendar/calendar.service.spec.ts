@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
-import type { RostersService } from '../rosters/rosters.service';
+import { RostersService } from '../rosters/rosters.service';
 import { CalendarService } from './calendar.service';
 
 const event = (overrides: Record<string, unknown>) => ({
@@ -219,6 +219,39 @@ describe('CalendarService', () => {
       date: '2026-12-06',
     });
     expect(items.some((item) => item.kind === 'event' && item.mine)).toBe(true);
+  });
+
+  it('shows group events when rotas are disabled, without exposing old duties', async () => {
+    const prisma = {
+      group: {
+        findFirst: vi.fn().mockResolvedValue({ allowRota: false }),
+      },
+      event: {
+        findMany: vi.fn().mockResolvedValue([
+          event({
+            id: 'group-event',
+            title: 'Group meeting',
+            date: '2026-12-06',
+            repeat: null,
+            groupId: 'g1',
+            group: { name: 'Hospitality', slug: 'hospitality' },
+          }),
+        ]),
+      },
+      roster: { findMany: vi.fn() },
+    };
+    const database = prisma as unknown as PrismaService;
+    const calendar = new CalendarService(database, new RostersService(database));
+
+    const items = await calendar.teamItems(
+      { kind: 'group', id: 'g1' },
+      '2026-12-01',
+      '2026-12-31',
+    );
+    expect(items).toEqual([
+      expect.objectContaining({ kind: 'event', title: 'Group meeting' }),
+    ]);
+    expect(prisma.roster.findMany).not.toHaveBeenCalled();
   });
 
   it('builds a personal feed from the private token, without other people’s celebrations', async () => {

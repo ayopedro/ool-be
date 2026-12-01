@@ -148,6 +148,20 @@ describe('RostersService', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
+  it('includes duties on enabled group and department calendars', async () => {
+    const { rosters, prisma } = setup();
+    prisma.roster.findMany.mockResolvedValue([{ assignments: rota.assignments }]);
+    for (const team of [media, { kind: 'group' as const, id: 'g1' }]) {
+      await expect(
+        rosters.teamDuties(team, '2026-12-06', '2026-12-06'),
+      ).resolves.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ role: 'Sound', name: 'Ada B.' }),
+        ]),
+      );
+    }
+  });
+
   it('keeps a group’s rota to its members and links notices to the group', async () => {
     const { rosters, upsert, createMany } = setup();
     const group = { kind: 'group' as const, id: 'g1' };
