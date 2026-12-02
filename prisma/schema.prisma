@@ -768,6 +768,8 @@ model Group {
   isPrivate      Boolean            @default(false)
   /// Whether the group can have monthly rotas. Admin-controlled.
   allowRota      Boolean            @default(false)
+  /// Men only (MALE) or women only (FEMALE); null for everyone. Checked when people join.
+  gender         MemberGender?
   archivedAt     DateTime?
   members        GroupMember[]
   requests       GroupJoinRequest[]

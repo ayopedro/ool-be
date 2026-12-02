@@ -294,10 +294,16 @@ export class GroupsService {
           );
         const member = await tx.member.findUnique({
           where: { userId: user.id },
-          select: { id: true },
+          select: { id: true, gender: true },
         });
         if (!member)
           throw new ForbiddenException('A member profile is required');
+        if (group.gender && member.gender !== group.gender)
+          throw new ForbiddenException(
+            member.gender === 'UNSPECIFIED'
+              ? `This group is for ${group.gender === 'MALE' ? 'men' : 'women'}. Add your gender to your profile to join.`
+              : `This group is for ${group.gender === 'MALE' ? 'men' : 'women'}.`,
+          );
         const key = { groupId: id, memberId: member.id };
         if (
           await tx.groupMember.findUnique({ where: { groupId_memberId: key } })

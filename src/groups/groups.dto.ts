@@ -69,6 +69,16 @@ export class CreateGroupDto {
   @IsOptional()
   @IsBoolean()
   allowRota?: boolean;
+
+  @ApiPropertyOptional({
+    enum: ['MALE', 'FEMALE'],
+    nullable: true,
+    description:
+      'Men only or women only. Members join or ask to join only when their profile gender matches; leaders and admins can still add anyone. Null for everyone.',
+  })
+  @IsOptional()
+  @IsIn(['MALE', 'FEMALE'])
+  gender?: 'MALE' | 'FEMALE' | null;
 }
 
 export class UpdateGroupDto extends PartialType(CreateGroupDto, {
