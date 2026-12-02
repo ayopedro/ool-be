@@ -194,12 +194,24 @@ export class AccessService implements OnApplicationBootstrap {
     type: AccountType,
     query: AccountTypeMembersQueryDto,
   ) {
-    const where: Prisma.UserWhereInput = { roles: { some: { name: type } } };
+    // Every word has to match a first name, last name or email: "grace eze" finds Grace Eze.
+    const words = (query.search ?? '').split(/\s+/).filter(Boolean).slice(0, 5);
+    const where: Prisma.UserWhereInput = {
+      roles: { some: { name: type } },
+      AND: words.map((word) => ({
+        OR: [
+          { email: { contains: word, mode: 'insensitive' } },
+          { member: { firstName: { contains: word, mode: 'insensitive' } } },
+          { member: { lastName: { contains: word, mode: 'insensitive' } } },
+        ],
+      })),
+    };
     const [users, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
         select: {
           id: true,
+          email: true,
           member: { select: { firstName: true, lastName: true } },
           permissionProfiles: { select: { name: true }, orderBy: { name: 'asc' } },
         },
@@ -214,8 +226,9 @@ export class AccessService implements OnApplicationBootstrap {
       this.prisma.user.count({ where }),
     ]);
     return {
-      data: users.map(({ id, member, permissionProfiles }) => ({
+      data: users.map(({ id, email, member, permissionProfiles }) => ({
         id,
+        email,
         name: [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'Name not provided',
         permissionProfiles: permissionProfiles.map(({ name }) => name),
       })),

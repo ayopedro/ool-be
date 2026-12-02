@@ -96,10 +96,11 @@ export class AccessController {
   @Get('account-types/:type/users')
   @ApiEnvelope(200, memberPage({
     type: 'object',
-    required: ['id', 'name', 'permissionProfiles'],
+    required: ['id', 'name', 'email', 'permissionProfiles'],
     properties: {
       id: { type: 'string' },
       name: { type: 'string' },
+      email: { type: 'string' },
       permissionProfiles: { type: 'array', items: { type: 'string' } },
     },
   }))

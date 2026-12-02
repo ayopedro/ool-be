@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
+import { AccountType } from './access.dto';
 import { AccessService } from './access.service';
 
 const manager = {
@@ -483,5 +484,60 @@ describe('scope sync', () => {
       skipDuplicates: true,
     });
     expect(deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('account type lists', () => {
+  function setup() {
+    const findMany = vi.fn().mockResolvedValue([
+      {
+        id: 'u1',
+        email: 'grace@example.com',
+        member: { firstName: 'Grace', lastName: 'Eze' },
+        permissionProfiles: [],
+      },
+    ]);
+    const count = vi.fn().mockResolvedValue(41);
+    const service = new AccessService({
+      user: { findMany, count },
+    } as unknown as PrismaService);
+    return { service, findMany, count };
+  }
+
+  it('pages through everyone of one type', async () => {
+    const { service, findMany } = setup();
+    const page = await service.accountTypeUsers(AccountType.WORKER, {
+      page: 3,
+      pageSize: 20,
+    });
+    expect(findMany.mock.calls[0][0]).toMatchObject({
+      where: { roles: { some: { name: 'worker' } }, AND: [] },
+      skip: 40,
+      take: 20,
+    });
+    expect(page).toMatchObject({
+      total: 41,
+      page: 3,
+      totalPages: 3,
+      data: [{ id: 'u1', name: 'Grace Eze', email: 'grace@example.com' }],
+    });
+  });
+
+  it('finds people by every word of a name or email, in the same query as the count', async () => {
+    const { service, findMany, count } = setup();
+    await service.accountTypeUsers(AccountType.MEMBER, {
+      page: 1,
+      pageSize: 20,
+      search: '  grace   EZE ',
+    });
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.AND).toHaveLength(2);
+    expect(where.AND[1].OR).toEqual(
+      expect.arrayContaining([
+        { email: { contains: 'EZE', mode: 'insensitive' } },
+        { member: { lastName: { contains: 'EZE', mode: 'insensitive' } } },
+      ]),
+    );
+    expect(count).toHaveBeenCalledWith({ where });
   });
 });

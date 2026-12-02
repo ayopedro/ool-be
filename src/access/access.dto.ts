@@ -80,6 +80,16 @@ export class AccountTypeMembersQueryDto {
   @Min(1)
   @Max(100)
   pageSize = DEFAULT_PAGE_SIZE;
+
+  @ApiPropertyOptional({
+    maxLength: 100,
+    description: 'Find people by first name, last name or email. Every word has to match.',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(100)
+  search?: string;
 }
 
 export class PermissionProfileDto {
