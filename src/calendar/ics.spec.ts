@@ -48,4 +48,25 @@ describe('ics', () => {
     expect(text.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
     expect(text.endsWith('END:VCALENDAR\r\n')).toBe(true);
   });
+
+  it('writes an all-day event over several days with an end the day after its last day', () => {
+    const text = buildCalendar(
+      'Oasis of Life',
+      [
+        {
+          uid: 'event-3@oasis-of-life',
+          title: 'Holy Ghost Convention',
+          date: '2026-12-30',
+          time: null,
+          timezone: 'Europe/London',
+          durationMinutes: 60,
+          endDate: '2027-01-01',
+        },
+      ],
+      new Date('2026-12-01T10:00:00Z'),
+    );
+    expect(text).toContain('DTSTART;VALUE=DATE:20261230');
+    expect(text).toContain('DTEND;VALUE=DATE:20270102');
+    expect(text).not.toContain('DURATION:P1D');
+  });
 });

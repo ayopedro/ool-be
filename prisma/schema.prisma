@@ -203,16 +203,16 @@ enum RecognitionRecipientType {
 }
 
 model Recognition {
-  id            String                   @id @default(uuid())
-  content       String
-  authorName    String?
-  recipientType RecognitionRecipientType
-  recipientId   String
-  recipientName String
-  hiddenForPrivateGroup Boolean @default(false)
-  createdAt     DateTime                 @default(now())
-  reactions     FeedReaction[]
-  comments      FeedComment[]
+  id                    String                   @id @default(uuid())
+  content               String
+  authorName            String?
+  recipientType         RecognitionRecipientType
+  recipientId           String
+  recipientName         String
+  hiddenForPrivateGroup Boolean                  @default(false)
+  createdAt             DateTime                 @default(now())
+  reactions             FeedReaction[]
+  comments              FeedComment[]
 
   @@index([createdAt, id])
   @@map("recognitions")
@@ -767,7 +767,7 @@ model Group {
   hue            String?
   access         String
   /// Private groups are visible only to their members, leader and group administrators.
-  isPrivate     Boolean            @default(false)
+  isPrivate      Boolean            @default(false)
   /// Whether the group can have monthly rotas. Admin-controlled.
   allowRota      Boolean            @default(false)
   archivedAt     DateTime?
@@ -861,16 +861,28 @@ model DepartmentMembership {
 }
 
 model AuditEvent {
-  id          String   @id @default(uuid())
-  action      String
-  userId      String
-  targetId    String?
-  targetLabel String?
-  privateGroup Boolean @default(false)
-  createdAt   DateTime @default(now())
+  id           String   @id @default(uuid())
+  action       String
+  userId       String
+  targetId     String?
+  targetLabel  String?
+  privateGroup Boolean  @default(false)
+  createdAt    DateTime @default(now())
 
   @@index([createdAt, id])
   @@map("audit_events")
+}
+
+/// From our own parish up to the worldwide church.
+enum EventLevel {
+  PARISH
+  AREA
+  ZONE
+  PROVINCE
+  REGION
+  NATIONAL
+  CONTINENTAL
+  GLOBAL
 }
 
 model Event {
@@ -906,6 +918,10 @@ model Event {
   skipDates       String[]       @default([])
   /// How long it lasts, for calendars. Defaults to an hour when unset.
   durationMinutes Int?
+  /// Last day of an event that spans several days (YYYY-MM-DD). Null for a single day.
+  endDate         String?
+  /// Whose programme it is: our parish, or the wider church (zone, region, national, global…).
+  level           EventLevel     @default(PARISH)
   /// A special one-off event that takes the place of a regular repeating event on its date
   /// (e.g. a thanksgiving service instead of the usual Sunday service).
   replacesEventId String?

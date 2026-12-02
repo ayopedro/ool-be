@@ -15,10 +15,20 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import type { EventRepeat } from '../generated/prisma/client';
+import type { EventLevel, EventRepeat } from '../generated/prisma/client';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 export const EVENT_REPEATS = ['WEEKLY', 'FORTNIGHTLY', 'MONTHLY'] as const;
+export const EVENT_LEVELS = [
+  'PARISH',
+  'AREA',
+  'ZONE',
+  'PROVINCE',
+  'REGION',
+  'NATIONAL',
+  'CONTINENTAL',
+  'GLOBAL',
+] as const;
 
 export class CreateEventDto {
   @IsString()
@@ -136,14 +146,35 @@ export class CreateEventDto {
   @ApiPropertyOptional({
     nullable: true,
     minimum: 5,
-    maximum: 1440,
-    description: 'How long it lasts, in minutes. Calendars assume an hour.',
+    maximum: 44640,
+    description:
+      'How long it lasts from its start time, in minutes; it may run over several days. Repeating events last a day at most. Calendars assume an hour.',
   })
   @IsOptional()
   @IsInt()
   @Min(5)
-  @Max(1440)
+  @Max(31 * 1440)
   durationMinutes?: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Last day of an event that spans several days (YYYY-MM-DD). Worked out from the start and length when both are set. Not for repeating events.',
+  })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  @Matches(DAY)
+  endDate?: string | null;
+
+  @ApiPropertyOptional({
+    enum: EVENT_LEVELS,
+    default: 'PARISH',
+    description:
+      'Whose programme it is. Department and group events are always PARISH.',
+  })
+  @IsOptional()
+  @IsIn(EVENT_LEVELS)
+  level?: EventLevel;
 
   @ApiPropertyOptional({
     nullable: true,

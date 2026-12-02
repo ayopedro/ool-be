@@ -217,3 +217,69 @@ describe('content approval', () => {
     });
   });
 });
+
+describe('events over several days', () => {
+  function service() {
+    const create = vi.fn((args: { data: unknown }) =>
+      Promise.resolve({ id: 'new', ...(args.data as object) }),
+    );
+    const prisma = {
+      $transaction: (callback: (tx: unknown) => unknown) =>
+        callback({ event: { create, findUnique: vi.fn() } }),
+    } as unknown as PrismaService;
+    return {
+      content: new ContentService(prisma, {} as NotificationsService),
+      create,
+    };
+  }
+  const convention = {
+    title: 'Holy Ghost Convention',
+    date: '2026-12-14',
+    times: '3 days',
+    level: 'GLOBAL' as const,
+  };
+
+  it('keeps the last day of an event without times, and drops one on the same day', async () => {
+    const { content, create } = service();
+    await content.createEvent({ ...convention, endDate: '2026-12-16' });
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      endDate: '2026-12-16',
+      level: 'GLOBAL',
+    });
+    await content.createEvent({ ...convention, endDate: '2026-12-14' });
+    expect(create.mock.calls[1][0].data).toMatchObject({ endDate: null });
+  });
+
+  it('works out the last day from the start time and length', async () => {
+    const { content, create } = service();
+    // 10pm Friday for 4 hours: ends 2am Saturday.
+    await content.createEvent({
+      ...convention,
+      date: '2026-12-11',
+      startsAt: '2026-12-11T22:00:00Z',
+      startTimezone: 'Europe/London',
+      durationMinutes: 240,
+      endDate: null,
+    });
+    expect(create.mock.calls[0][0].data).toMatchObject({
+      endDate: '2026-12-12',
+      durationMinutes: 240,
+    });
+  });
+
+  it('refuses ends before the start, very long events and repeating ones over several days', async () => {
+    await expect(
+      service().content.createEvent({ ...convention, endDate: '2026-12-13' }),
+    ).rejects.toThrow('An event can’t end before it starts');
+    await expect(
+      service().content.createEvent({ ...convention, endDate: '2027-02-01' }),
+    ).rejects.toThrow('An event can last 31 days at most');
+    await expect(
+      service().content.createEvent({
+        ...convention,
+        repeat: 'WEEKLY',
+        endDate: '2026-12-16',
+      }),
+    ).rejects.toThrow('A repeating event can’t span several days');
+  });
+});
