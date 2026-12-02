@@ -16,6 +16,8 @@ export interface AuthenticatedUser {
     firstName: string;
     lastName: string;
     photoUrl?: string | null;
+    /** When they finished (or skipped) the welcome step; null until then. */
+    onboardedAt?: Date | null;
   } | null;
 }
 

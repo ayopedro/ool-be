@@ -56,6 +56,12 @@ const userSchema = {
         id: { type: 'string' as const, format: 'uuid' },
         firstName: { type: 'string' as const },
         lastName: { type: 'string' as const },
+        photoUrl: { type: 'string' as const, nullable: true },
+        onboardedAt: {
+          type: 'string' as const,
+          format: 'date-time',
+          nullable: true,
+        },
       },
     },
   },

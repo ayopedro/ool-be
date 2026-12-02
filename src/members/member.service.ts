@@ -255,6 +255,21 @@ export class MemberService {
     return member.photoUrl;
   }
 
+  /** Marks the welcome step as done, so it isn't shown again. */
+  async finishOnboarding(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true, onboardedAt: true },
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    if (member.onboardedAt) return { onboardedAt: member.onboardedAt };
+    return this.prisma.member.update({
+      where: { id: member.id },
+      data: { onboardedAt: new Date() },
+      select: { onboardedAt: true },
+    });
+  }
+
   /**
    * A member's profile as other members see it: contact details, what they belong to, the
    * celebrations they chose to share and their latest posts.
@@ -266,14 +281,16 @@ export class MemberService {
         ...memberSelect,
         userId: true,
         groups: {
-          where: { group: {
-            archivedAt: null,
-            OR: [
-              { isPrivate: false },
-              { members: { some: { member: { userId: viewerUserId } } } },
-              { leaderMember: { userId: viewerUserId } },
-            ],
-          } },
+          where: {
+            group: {
+              archivedAt: null,
+              OR: [
+                { isPrivate: false },
+                { members: { some: { member: { userId: viewerUserId } } } },
+                { leaderMember: { userId: viewerUserId } },
+              ],
+            },
+          },
           select: { group: { select: { id: true, slug: true, name: true } } },
         },
         departments: {

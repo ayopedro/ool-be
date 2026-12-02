@@ -373,6 +373,8 @@ model Member {
   phoneVisible         Boolean                       @default(true)
   /// Their profile photo in the storage bucket, if they've added one. Members-only.
   photoUrl             String?
+  /// When they finished or skipped the welcome step in Oasis Connect. Null shows it.
+  onboardedAt          DateTime?
   /// Secret for the member's personal calendar subscription link. Reset to revoke.
   calendarToken        String?                       @unique
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)

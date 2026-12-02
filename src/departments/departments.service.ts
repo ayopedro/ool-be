@@ -513,12 +513,11 @@ export class DepartmentsService {
     return Boolean(department);
   }
 
-  /** Workers can ask to join any active department. The leader is told. */
+  /**
+   * Any member can ask to join a department they serve in. The leader is told (or, when there's
+   * no leader, the admins who manage departments). Being approved makes them a worker.
+   */
   async requestToJoin(user: AuthenticatedUser, id: string) {
-    if (!hasRole(user, 'worker'))
-      throw new ForbiddenException(
-        'Only workers can request to join a department',
-      );
     const member = await this.memberFor(user.id);
     const department = await this.prisma.department.findFirst({
       where: { id, archived: false },
@@ -544,15 +543,46 @@ export class DepartmentsService {
     });
     const leaderUserId =
       department.leader?.member.userId ?? department.leaderUserId;
-    if (leaderUserId && leaderUserId !== user.id)
+    const recipients = leaderUserId
+      ? [leaderUserId]
+      : await this.departmentAdmins();
+    for (const recipientUserId of recipients) {
+      if (recipientUserId === user.id) continue;
       await this.notifications?.membership({
-        recipientUserId: leaderUserId,
+        recipientUserId,
         title: 'New request to join',
         body: `${member.firstName} ${member.lastName} would like to join ${department.name}.`,
         kind: 'DEPARTMENT',
         id,
       });
+    }
     return { departmentId: id, status: 'pending' as const };
+  }
+
+  /** Admins who can approve department requests, for departments without a leader. */
+  private async departmentAdmins() {
+    const users = await this.prisma.user.findMany({
+      where: {
+        isActive: true,
+        isSuspended: false,
+        roles: { some: { name: 'admin' } },
+        OR: [
+          { isSuperAdmin: true },
+          {
+            permissionProfile: {
+              scopes: { some: { name: 'departments:edit' } },
+            },
+          },
+          {
+            permissionProfile: null,
+            roles: { some: { scopes: { some: { name: 'departments:edit' } } } },
+          },
+        ],
+      },
+      select: { id: true },
+      take: 20,
+    });
+    return users.map((row) => row.id);
   }
 
   async cancelRequest(user: AuthenticatedUser, id: string) {
@@ -610,9 +640,28 @@ export class DepartmentsService {
       where: { departmentId: id, memberId },
     });
     if (!removed.count) throw new NotFoundException('Request not found');
-    return this.addMember(id, memberId, {
+    const membership = await this.addMember(id, memberId, {
       title: 'Join request approved',
       body: `You're now part of ${department.name}. Say hello on the department wall.`,
+    });
+    await this.makeWorker(memberId);
+    return membership;
+  }
+
+  /** Serving in a department makes someone a worker; approving their request says so. */
+  private async makeWorker(memberId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { id: memberId },
+      select: {
+        userId: true,
+        user: { select: { roles: { select: { name: true } } } },
+      },
+    });
+    if (!member || member.user.roles.some((role) => role.name === 'worker'))
+      return;
+    await this.prisma.user.update({
+      where: { id: member.userId },
+      data: { roles: { connect: { name: 'worker' } } },
     });
   }
 
