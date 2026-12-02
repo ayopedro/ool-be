@@ -46,6 +46,13 @@ export const SCOPE_CATALOG = {
     label: 'Edit member records',
     description: "Edit members' details.",
   },
+  'member:dates:edit': {
+    category: 'Members',
+    label: 'Correct profile dates',
+    description:
+      "See and correct members' dates of birth and wedding dates. Viewing the member directory also requires View member records.",
+    sensitive: true,
+  },
   'member:suspend': {
     category: 'Members',
     label: 'Suspend members',

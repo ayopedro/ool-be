@@ -58,7 +58,9 @@ const userSelection = {
   tokenVersion: true,
   isSuperAdmin: true,
   roles: { select: { name: true, scopes: { select: { name: true } } } },
-  permissionProfiles: { select: { id: true, scopes: { select: { name: true } } } },
+  permissionProfiles: {
+    select: { id: true, scopes: { select: { name: true } } },
+  },
   member: { select: { firstName: true, lastName: true } },
 } as const;
 const profileSelection = {
@@ -182,22 +184,25 @@ export class AccessService implements OnApplicationBootstrap {
   }
 
   async accountTypeCounts() {
-    const [member, worker, admin] = await Promise.all(
-      Object.values(AccountType).map((name) =>
-        this.prisma.user.count({ where: { roles: { some: { name } } } }),
+    const [member, worker, admin, owner] = await Promise.all([
+      ...[AccountType.MEMBER, AccountType.WORKER, AccountType.ADMIN].map(
+        (name) =>
+          this.prisma.user.count({
+            where: { isSuperAdmin: false, roles: { some: { name } } },
+          }),
       ),
-    );
-    return { member, worker, admin };
+      this.prisma.user.count({ where: { isSuperAdmin: true } }),
+    ]);
+    return { member, worker, admin, owner };
   }
 
-  async accountTypeUsers(
-    type: AccountType,
-    query: AccountTypeMembersQueryDto,
-  ) {
+  async accountTypeUsers(type: AccountType, query: AccountTypeMembersQueryDto) {
     // Every word has to match a first name, last name or email: "grace eze" finds Grace Eze.
     const words = (query.search ?? '').split(/\s+/).filter(Boolean).slice(0, 5);
     const where: Prisma.UserWhereInput = {
-      roles: { some: { name: type } },
+      ...(type === AccountType.OWNER
+        ? { isSuperAdmin: true }
+        : { isSuperAdmin: false, roles: { some: { name: type } } }),
       AND: words.map((word) => ({
         OR: [
           { email: { contains: word, mode: 'insensitive' } },
@@ -213,7 +218,10 @@ export class AccessService implements OnApplicationBootstrap {
           id: true,
           email: true,
           member: { select: { firstName: true, lastName: true } },
-          permissionProfiles: { select: { name: true }, orderBy: { name: 'asc' } },
+          permissionProfiles: {
+            select: { name: true },
+            orderBy: { name: 'asc' },
+          },
         },
         orderBy: [
           { member: { firstName: 'asc' } },
@@ -229,7 +237,9 @@ export class AccessService implements OnApplicationBootstrap {
       data: users.map(({ id, email, member, permissionProfiles }) => ({
         id,
         email,
-        name: [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'Name not provided',
+        name:
+          [member?.firstName, member?.lastName].filter(Boolean).join(' ') ||
+          'Name not provided',
         permissionProfiles: permissionProfiles.map(({ name }) => name),
       })),
       total,
@@ -365,7 +375,9 @@ export class AccessService implements OnApplicationBootstrap {
       if (manager.permissionProfiles.some((profile) => profile.id === id))
         throw new ForbiddenException('Cannot delete your own profile');
       this.assertCanManage(manager, profile.scopes);
-      if (await tx.user.count({ where: { permissionProfiles: { some: { id } } } })) {
+      if (
+        await tx.user.count({ where: { permissionProfiles: { some: { id } } } })
+      ) {
         throw new ConflictException('Profile is assigned to users');
       }
       await tx.permissionProfile.delete({ where: { id } });
@@ -408,7 +420,8 @@ export class AccessService implements OnApplicationBootstrap {
       });
       if (!names.length || roles.length !== names.length)
         throw new ConflictException('System role not found');
-      const profileIds = dto.permissionProfileIds ??
+      const profileIds =
+        dto.permissionProfileIds ??
         (dto.permissionProfileId ? [dto.permissionProfileId] : []);
       if (dto.permissionProfileIds && dto.permissionProfileId)
         throw new BadRequestException('Use permissionProfileIds');
@@ -419,17 +432,28 @@ export class AccessService implements OnApplicationBootstrap {
       }[] = [];
       if (wantsAdmin) {
         if (!profileIds.length && !target.isSuperAdmin)
-          throw new BadRequestException('Admin requires at least one permission profile');
+          throw new BadRequestException(
+            'Admin requires at least one permission profile',
+          );
         profiles = await tx.permissionProfile.findMany({
           where: { id: { in: profileIds } },
-          select: { id: true, name: true, scopes: { select: { id: true, name: true } } },
+          select: {
+            id: true,
+            name: true,
+            scopes: { select: { id: true, name: true } },
+          },
         });
         if (profiles.length !== profileIds.length)
           throw new NotFoundException('Permission profile not found');
-        this.assertCanManage(manager, profiles.flatMap((profile) => profile.scopes));
+        this.assertCanManage(
+          manager,
+          profiles.flatMap((profile) => profile.scopes),
+        );
       } else {
         if (profileIds.length)
-          throw new BadRequestException('Only admins can have permission profiles');
+          throw new BadRequestException(
+            'Only admins can have permission profiles',
+          );
         this.assertCanManage(
           manager,
           roles.flatMap((role) => role.scopes),

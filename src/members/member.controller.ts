@@ -34,6 +34,7 @@ import {
   DeleteOwnAccountDto,
   MemberQueryDto,
   UpdateMemberDto,
+  UpdateMemberDatesDto,
   UpdateOwnMemberDto,
   UpdateSuspensionDto,
 } from './member.dto';
@@ -98,8 +99,12 @@ export class MemberController {
   @Patch('me')
   @Audit('member_profile_update')
   @ApiEnvelope(200, ownMember)
-  @ApiErrors(400, 404)
-  @ApiOperation({ summary: 'Update the current member profile' })
+  @ApiErrors(400, 404, 409)
+  @ApiOperation({
+    summary: 'Update the current member profile',
+    description:
+      'Dates of birth and wedding dates cannot be changed once set. Contact an admin for corrections.',
+  })
   updateOwn(@Req() request: RequestWithUser, @Body() dto: UpdateOwnMemberDto) {
     return this.members.updateOwn(request.user.id, dto);
   }
@@ -230,6 +235,42 @@ export class MemberController {
     )
       throw new ForbiddenException();
     return this.members.profile(request.user.id, id);
+  }
+
+  @Get('admin/:id/dates')
+  @ApiEnvelope(200, {
+    type: 'object',
+    required: ['dateOfBirth', 'weddingDate'],
+    properties: {
+      dateOfBirth: { type: 'string', format: 'date', nullable: true },
+      weddingDate: { type: 'string', format: 'date', nullable: true },
+    },
+  })
+  @ApiErrors(404)
+  @ApiOperation({ summary: 'Get member dates for correction' })
+  @AdminScopes('member:dates:edit')
+  adminDates(@Param('id', ParseUUIDPipe) id: string) {
+    return this.members.adminDates(id);
+  }
+
+  @Patch('admin/:id/dates')
+  @Audit('member_admin_update')
+  @ApiEnvelope(200, {
+    type: 'object',
+    required: ['dateOfBirth', 'weddingDate'],
+    properties: {
+      dateOfBirth: { type: 'string', format: 'date', nullable: true },
+      weddingDate: { type: 'string', format: 'date', nullable: true },
+    },
+  })
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({ summary: 'Correct a member’s profile dates' })
+  @AdminScopes('member:dates:edit')
+  updateAdminDates(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateMemberDatesDto,
+  ) {
+    return this.members.updateDates(id, dto);
   }
 
   @Patch('admin/:id')

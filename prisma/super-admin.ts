@@ -1,4 +1,8 @@
 import { PrismaClient } from '../src/generated/prisma/client';
+import {
+  addOwnerToCommunities,
+  lockOwnerMemberships,
+} from '../src/members/owner-memberships';
 
 export async function createBootstrapAdmin(
   prisma: PrismaClient,
@@ -8,6 +12,7 @@ export async function createBootstrapAdmin(
 ) {
   await prisma.$transaction(
     async (tx) => {
+      await lockOwnerMemberships(tx);
       const existingAdmin = await tx.user.findFirst({
         where: {
           OR: [{ roles: { some: { name: 'admin' } } }, { isSuperAdmin: true }],
@@ -55,6 +60,7 @@ export async function confirmExistingBootstrapAdmin(
 ) {
   await prisma.$transaction(
     async (tx) => {
+      await lockOwnerMemberships(tx);
       if (await tx.user.findFirst({ where: { isSuperAdmin: true } }))
         throw new Error('A super admin already exists; replacement is refused');
       const user = await tx.user.findUnique({
@@ -81,6 +87,7 @@ export async function confirmExistingBootstrapAdmin(
         where: { id: user.id },
         data: { isSuperAdmin: true },
       });
+      await addOwnerToCommunities(tx, user.id);
       await tx.auditEvent.create({
         data: { action: 'confirm_bootstrap_super_admin', userId: user.id },
       });

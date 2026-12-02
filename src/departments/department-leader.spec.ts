@@ -21,7 +21,10 @@ function setup(
 ) {
   const tx = {
     $queryRaw: vi.fn().mockResolvedValue([{ archived: false }]),
-    member: { findFirst: vi.fn().mockResolvedValue(member) },
+    member: {
+      findFirst: vi.fn().mockResolvedValue(member),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
     departmentMembership: {
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },

@@ -16,6 +16,10 @@ import type {
   FellowshipDirectoryQueryDto,
 } from './fellowships.dto';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import {
+  addOwnersToCommunity,
+  lockOwnerMemberships,
+} from '../members/owner-memberships';
 
 const fellowshipInclude = {
   leader: {
@@ -98,16 +102,22 @@ export class FellowshipsService {
       throw new NotFoundException('Leader not found');
 
     const slug = `${this.slugify(dto.name)}-${randomUUID().slice(0, 8)}`;
-    const fellowship = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.fellowship.create({
-        data: { ...fields, slug, leaderMemberId: member?.id ?? null },
-      });
-      if (member)
-        await tx.fellowshipMembership.create({
-          data: { fellowshipId: created.id, memberId: member.id },
+    const fellowship = await this.prisma.$transaction(
+      async (tx) => {
+        await lockOwnerMemberships(tx);
+        const created = await tx.fellowship.create({
+          data: { ...fields, slug, leaderMemberId: member?.id ?? null },
         });
-      return created;
-    });
+        if (member)
+          await tx.fellowshipMembership.createMany({
+            data: [{ fellowshipId: created.id, memberId: member.id }],
+            skipDuplicates: true,
+          });
+        await addOwnersToCommunity(tx, 'fellowship', created.id);
+        return created;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     return this.get(fellowship.id, userId);
   }
 
@@ -253,7 +263,9 @@ export class FellowshipsService {
     const canJoinSeveral =
       hasRole(user, 'admin') &&
       (user.isSuperAdmin ||
-        Boolean(user.permissionProfiles.some((profile) => profile.scopes.length)));
+        Boolean(
+          user.permissionProfiles.some((profile) => profile.scopes.length),
+        ));
     if (canJoinSeveral) return null;
     return (
       member.fellowships[0]?.fellowship.name ??

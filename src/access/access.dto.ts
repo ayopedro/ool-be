@@ -22,6 +22,7 @@ export enum AccountType {
   MEMBER = 'member',
   WORKER = 'worker',
   ADMIN = 'admin',
+  OWNER = 'owner',
 }
 
 export class AccountLookupQueryDto {
@@ -73,7 +74,12 @@ export class AccountTypeMembersQueryDto {
   @Min(1)
   page = 1;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 100, default: DEFAULT_PAGE_SIZE })
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 1,
+    maximum: 100,
+    default: DEFAULT_PAGE_SIZE,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -83,10 +89,13 @@ export class AccountTypeMembersQueryDto {
 
   @ApiPropertyOptional({
     maxLength: 100,
-    description: 'Find people by first name, last name or email. Every word has to match.',
+    description:
+      'Find people by first name, last name or email. Every word has to match.',
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @MaxLength(100)
   search?: string;

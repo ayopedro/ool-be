@@ -15,10 +15,12 @@ const manager = {
   emailVerified: true,
   tokenVersion: 0,
   roles: [{ name: 'admin', scopes: [{ name: 'legacy:privilege' }] }],
-  permissionProfiles: [{
-    id: 'own-profile',
-    scopes: [{ name: 'access:manage' }, { name: 'events:read' }],
-  }],
+  permissionProfiles: [
+    {
+      id: 'own-profile',
+      scopes: [{ name: 'access:manage' }, { name: 'events:read' }],
+    },
+  ],
   member: null,
 };
 const member = {
@@ -394,20 +396,24 @@ describe('access management', () => {
     tx.user.findUnique
       .mockResolvedValueOnce({
         ...manager,
-        permissionProfiles: [{
-          id: 'own-profile',
-          scopes: [{ name: 'access:manage' }, { name: 'counselling:read' }],
-        }],
+        permissionProfiles: [
+          {
+            id: 'own-profile',
+            scopes: [{ name: 'access:manage' }, { name: 'counselling:read' }],
+          },
+        ],
       })
       .mockResolvedValueOnce({
         ...member,
         roles: [{ name: 'admin', scopes: [] }],
         isSuperAdmin: true,
       });
-    tx.permissionProfile.findMany.mockResolvedValueOnce([{
-      id: 'profile',
-      scopes: [{ name: 'counselling:read' }],
-    }]);
+    tx.permissionProfile.findMany.mockResolvedValueOnce([
+      {
+        id: 'profile',
+        scopes: [{ name: 'counselling:read' }],
+      },
+    ]);
     await expect(
       service.assign(manager.id, 'target', {
         role: 'admin',
@@ -520,6 +526,31 @@ describe('account type lists', () => {
       page: 3,
       totalPages: 3,
       data: [{ id: 'u1', name: 'Grace Eze', email: 'grace@example.com' }],
+    });
+  });
+
+  it('lists owners separately from admins and counts them only as owners', async () => {
+    const { service, findMany, count } = setup();
+    await service.accountTypeUsers(AccountType.OWNER, {
+      page: 1,
+      pageSize: 20,
+    });
+    expect(findMany.mock.calls[0][0].where).toMatchObject({
+      isSuperAdmin: true,
+    });
+    await service.accountTypeUsers(AccountType.ADMIN, {
+      page: 1,
+      pageSize: 20,
+    });
+    expect(findMany.mock.calls[1][0].where).toMatchObject({
+      isSuperAdmin: false,
+      roles: { some: { name: 'admin' } },
+    });
+    count.mockClear();
+    await service.accountTypeCounts();
+    expect(count).toHaveBeenCalledWith({ where: { isSuperAdmin: true } });
+    expect(count).toHaveBeenCalledWith({
+      where: { isSuperAdmin: false, roles: { some: { name: 'admin' } } },
     });
   });
 
