@@ -648,7 +648,10 @@ export class DepartmentsService {
     return membership;
   }
 
-  /** Serving in a department makes someone a worker; approving their request says so. */
+  /**
+   * Serving in a department makes a member a worker; approving their request says so. Everyone
+   * has exactly one account type, so worker replaces member, and admins stay admins.
+   */
   private async makeWorker(memberId: string) {
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
@@ -657,11 +660,16 @@ export class DepartmentsService {
         user: { select: { roles: { select: { name: true } } } },
       },
     });
-    if (!member || member.user.roles.some((role) => role.name === 'worker'))
+    if (
+      !member ||
+      member.user.roles.some(
+        (role) => role.name === 'worker' || role.name === 'admin',
+      )
+    )
       return;
     await this.prisma.user.update({
       where: { id: member.userId },
-      data: { roles: { connect: { name: 'worker' } } },
+      data: { roles: { set: [{ name: 'worker' }] } },
     });
   }
 

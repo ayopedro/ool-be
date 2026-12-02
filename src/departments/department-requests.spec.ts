@@ -73,18 +73,22 @@ describe('department join requests', () => {
       .mockResolvedValue({} as never);
     await service.approveRequest(user, 'd1', 'member-1');
     expect(addMember).toHaveBeenCalledWith('d1', 'member-1', expect.anything());
+    // One account type each: worker takes the place of member.
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'user-2' },
-      data: { roles: { connect: { name: 'worker' } } },
+      data: { roles: { set: [{ name: 'worker' }] } },
     });
 
-    prisma.member.findUnique.mockResolvedValue({
-      userId: 'user-2',
-      user: { roles: [{ name: 'member' }, { name: 'worker' }] },
-    } as never);
-    prisma.user.update.mockClear();
-    await service.approveRequest(user, 'd1', 'member-1');
-    expect(prisma.user.update).not.toHaveBeenCalled();
+    // Workers stay workers, and admins aren't demoted.
+    for (const name of ['worker', 'admin']) {
+      prisma.member.findUnique.mockResolvedValue({
+        userId: 'user-2',
+        user: { roles: [{ name }] },
+      } as never);
+      prisma.user.update.mockClear();
+      await service.approveRequest(user, 'd1', 'member-1');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    }
   });
   it('records the request and tells the leader', async () => {
     const { service, membership, upsert } = setup({
