@@ -6,14 +6,17 @@
     "deleteOutDir": true,
     "assets": [
       "messaging/templates/**/*.hbs",
-      "messaging/templates/assets/*.png"
+      "messaging/templates/assets/*.png",
+      "homepage/assets/*.jpg"
     ],
     "watchAssets": true,
     "plugins": [
       {
         "name": "@nestjs/swagger",
         "options": {
-          "dtoFileNameSuffix": [".dto.ts"],
+          "dtoFileNameSuffix": [
+            ".dto.ts"
+          ],
           "classValidatorShim": true
         }
       }
