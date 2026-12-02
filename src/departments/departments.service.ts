@@ -163,7 +163,14 @@ export class DepartmentsService {
         ...departmentFields,
         memberships: {
           select: {
-            member: { select: { id: true, firstName: true, lastName: true } },
+            member: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                photoUrl: true,
+              },
+            },
           },
           orderBy: { memberId: 'asc' },
         },
@@ -590,7 +597,9 @@ export class DepartmentsService {
       orderBy: { createdAt: 'asc' },
       select: {
         createdAt: true,
-        member: { select: { id: true, firstName: true, lastName: true } },
+        member: {
+          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+        },
       },
     });
   }
