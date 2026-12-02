@@ -31,6 +31,7 @@ const memberSelect = {
   celebrationsVisible: true,
   emailVisible: true,
   phoneVisible: true,
+  photoUrl: true,
   user: {
     select: {
       email: true,
@@ -57,6 +58,7 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     firstName: member.firstName,
     lastName: member.lastName,
     name: `${member.firstName} ${member.lastName}`,
+    photoUrl: member.photoUrl,
     // Members choose whether other members see their email and phone; admins always do.
     email: admin || member.emailVisible ? member.user.email : null,
     phone: admin || member.phoneVisible ? member.phone : null,
@@ -237,6 +239,20 @@ export class MemberService {
       emailVisible: member.emailVisible,
       phoneVisible: member.phoneVisible,
     };
+  }
+
+  /** Sets the signed-in member's photo and returns the one it replaced, if any. */
+  async setPhoto(userId: string, photoUrl: string | null) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true, photoUrl: true },
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    await this.prisma.member.update({
+      where: { id: member.id },
+      data: { photoUrl },
+    });
+    return member.photoUrl;
   }
 
   /**
@@ -455,7 +471,9 @@ export class MemberService {
     if (member.user.passwordHash) {
       const valid =
         !!password &&
-        (await argon2.verify(member.user.passwordHash, password).catch(() => false));
+        (await argon2
+          .verify(member.user.passwordHash, password)
+          .catch(() => false));
       if (!valid) throw new ForbiddenException('Incorrect password');
     }
     return this.erase(member.id, null);

@@ -30,7 +30,7 @@ export class UploadController {
   @ApiOperation({
     summary: 'Upload an image',
     description:
-      'Requires the admin role and events:write, announcements:write or homepage:manage. Accepts one JPEG, PNG, or WebP image up to 5 MiB, stored under images/<folder>/.',
+      'Requires the admin role and one of events:write, announcements:write, homepage:manage, groups:write, departments:create or departments:edit. Accepts one JPEG, PNG, or WebP image up to 5 MiB, stored under images/<folder>/.',
   })
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -46,7 +46,14 @@ export class UploadController {
     required: ['url'],
     properties: { url: { type: 'string' } },
   })
-  @AdminScopes('events:write', 'announcements:write', 'homepage:manage')
+  @AdminScopes(
+    'events:write',
+    'announcements:write',
+    'homepage:manage',
+    'groups:write',
+    'departments:create',
+    'departments:edit',
+  )
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },

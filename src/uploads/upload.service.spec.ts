@@ -54,3 +54,53 @@ describe('image uploads', () => {
     expect(result).toEqual({ url: `https://files.example.test/${key}` });
   });
 });
+
+describe('profile photos', () => {
+  const put = vi.fn();
+  const remove = vi.fn();
+  const storage = {
+    put,
+    delete: remove,
+    publicUrl: (key: string) => `https://files.example.test/${key}`,
+    keyFromUrl: (url: string) =>
+      url.startsWith('https://files.example.test/')
+        ? url.slice('https://files.example.test/'.length)
+        : null,
+  } as unknown as ObjectStorage;
+  const service = new UploadService(storage);
+
+  beforeEach(() => vi.resetAllMocks());
+
+  it('crops photos square at 512px and stores them as WebP', async () => {
+    const wide = await sharp({
+      create: { width: 900, height: 300, channels: 3, background: '#c33' },
+    })
+      .png()
+      .toBuffer();
+    const { url } = await service.photo({ buffer: wide }, 'images/photos');
+    expect(url).toMatch(
+      /^https:\/\/files\.example\.test\/images\/photos\/.+\.webp$/,
+    );
+    const [, data, type] = put.mock.calls[0];
+    expect(type).toBe('image/webp');
+    const stored = await sharp(data as Buffer).metadata();
+    expect([stored.width, stored.height, stored.format]).toEqual([
+      512,
+      512,
+      'webp',
+    ]);
+  });
+
+  it('removes only our own files, and never fails', async () => {
+    await service.remove('https://files.example.test/images/photos/old.webp');
+    expect(remove).toHaveBeenCalledWith('images/photos/old.webp');
+    remove.mockClear();
+    await service.remove('https://elsewhere.example/x.png');
+    await service.remove(null);
+    expect(remove).not.toHaveBeenCalled();
+    remove.mockRejectedValue(new Error('gone'));
+    await expect(
+      service.remove('https://files.example.test/images/photos/x.webp'),
+    ).resolves.toBeUndefined();
+  });
+});

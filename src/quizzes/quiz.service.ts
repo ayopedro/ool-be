@@ -14,13 +14,16 @@ const attemptSummary = { score: true, total: true, createdAt: true } as const;
 export class QuizService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * The lesson a quiz belongs to. Lessons now live in the content editor, so this only knows the
+   * title of lessons from before the move; the page shows the title itself.
+   */
   private async lesson(lessonId: string) {
-    const lesson = await this.prisma.manualLesson.findFirst({
-      where: { id: lessonId, type: 'SUNDAY_SCHOOL' },
-      select: { id: true, title: true },
+    const legacy = await this.prisma.manualLesson.findFirst({
+      where: { id: lessonId },
+      select: { title: true },
     });
-    if (!lesson) throw new NotFoundException('Lesson not found');
-    return lesson;
+    return { id: lessonId, title: legacy?.title ?? null };
   }
 
   private questions(lessonId: string) {
@@ -41,7 +44,6 @@ export class QuizService {
   async summary(user?: AuthenticatedUser) {
     const counts = await this.prisma.quizQuestion.groupBy({
       by: ['lessonId'],
-      where: { lesson: { type: 'SUNDAY_SCHOOL' } },
       _count: { _all: true },
     });
     const attempts = user

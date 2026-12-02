@@ -101,7 +101,9 @@ export class AuthGuard implements CanActivate {
         isSuperAdmin: true,
         roles: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfile: { select: { scopes: { select: { name: true } } } },
-        member: { select: { id: true, firstName: true, lastName: true } },
+        member: {
+          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+        },
       },
     });
     if (

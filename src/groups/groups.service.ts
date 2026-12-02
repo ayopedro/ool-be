@@ -180,7 +180,9 @@ export class GroupsService {
     return this.prisma.groupMember.findMany({
       where: { groupId: id },
       select: {
-        member: { select: { id: true, firstName: true, lastName: true } },
+        member: {
+          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+        },
       },
       orderBy: { memberId: 'asc' },
     });
@@ -220,7 +222,9 @@ export class GroupsService {
       where: { groupId: id },
       select: {
         createdAt: true,
-        member: { select: { id: true, firstName: true, lastName: true } },
+        member: {
+          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+        },
       },
       orderBy: [{ createdAt: 'asc' }, { memberId: 'asc' }],
     });
