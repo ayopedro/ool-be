@@ -486,6 +486,22 @@ export class CalendarService {
     };
   }
 
+  /** A calendar file (.ics) for some events, to attach to an email. Null when none are found. */
+  async eventsIcs(ids: string[], now = new Date()) {
+    if (!ids.length) return null;
+    const events = await this.prisma.event.findMany({
+      where: { id: { in: ids }, status: 'PUBLISHED' },
+      include: HOST,
+      orderBy: [{ date: 'asc' }, { id: 'asc' }],
+    });
+    if (!events.length) return null;
+    return buildCalendar(
+      'Oasis of Life',
+      events.map((event) => this.icsEvent(event, true)),
+      now,
+    );
+  }
+
   /** Events still to come, or recently past, for calendar subscriptions. */
   private async feedEvents(context: MemberContext | null) {
     const since = addDays(today(), -60);

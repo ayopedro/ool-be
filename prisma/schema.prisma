@@ -373,6 +373,12 @@ model Member {
   photoUrl             String?
   /// When they finished or skipped the welcome step in Oasis Connect. Null shows it.
   onboardedAt          DateTime?
+  /// Opted in to the weekly summary email (off until they choose it).
+  emailWeeklySummary   Boolean                       @default(false)
+  /// Opted in to event reminder emails (off until they choose it).
+  emailEventReminders  Boolean                       @default(false)
+  /// UK date (YYYY-MM-DD) the last weekly summary was sent, so it goes once a week.
+  summarySentOn        String?
   /// Secret for the member's personal calendar subscription link. Reset to revoke.
   calendarToken        String?                       @unique
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -946,8 +952,11 @@ enum EventRepeat {
 }
 
 model EventReminder {
-  eventId String @id
-  event   Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  eventId   String    @id
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  /// When the reminder emails went out (to members who opted in); null until then.
+  emailedAt DateTime?
 
   @@map("event_reminders")
 }
@@ -1264,4 +1273,18 @@ model AskedQuestion {
   @@index([published, audience])
   @@index([askerUserId])
   @@map("asked_questions")
+}
+
+/// When the weekly summary goes out, and whether summaries and reminder emails are sent at all.
+model MemberEmailSettings {
+  id               String   @id @default("member-emails")
+  summaryEnabled   Boolean  @default(true)
+  /// 0 = Sunday … 6 = Saturday, UK time.
+  summaryDay       Int      @default(6)
+  /// HH:mm, UK time.
+  summaryTime      String   @default("18:00")
+  remindersEnabled Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+
+  @@map("member_email_settings")
 }

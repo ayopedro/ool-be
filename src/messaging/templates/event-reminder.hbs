@@ -1,0 +1,12 @@
+<p style='margin:0 0 6px;color:#3c1076;font-size:13px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;'>Reminder</p>
+<h1 style='margin:0 0 12px;color:#1f0f3e;font-size:24px;line-height:32px;'>{{title}}</h1>
+<p style='margin:0 0 6px;'><strong>{{when}}</strong></p>
+{{#if location}}<p style='margin:0 0 6px;'>{{location}}</p>{{/if}}
+{{#if host}}<p style='margin:0 0 6px;color:#6e6377;'>{{host}}</p>{{/if}}
+{{#if description}}<p style='margin:16px 0 0;color:#4c3e5d;'>{{description}}</p>{{/if}}
+{{#if url}}<p style='margin:24px 0 0;'><a href='{{url}}' style='display:inline-block;padding:13px 24px;background-color:#3c1076;border-radius:999px;color:#ffffff;font-weight:bold;line-height:24px;text-decoration:none;'>See the details</a></p>{{/if}}
+<p style='margin:20px 0 0;color:#6e6377;font-size:14px;'>The attached calendar file adds it to your calendar.</p>
+<p style='margin:28px 0 0;padding-top:20px;border-top:1px solid #e8edf1;font-size:13px;line-height:20px;color:#6e6377;'>
+  You get this because you chose event reminders by email.{{#if settingsUrl}} <a href='{{settingsUrl}}' style='color:#391171;'>Email settings</a> ·{{/if}}
+  <a href='{{unsubscribeUrl}}' style='color:#391171;text-decoration:underline;'>Unsubscribe</a>
+</p>

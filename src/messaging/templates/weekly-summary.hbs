@@ -1,0 +1,26 @@
+<h1 style='margin:0 0 6px;color:#1f0f3e;font-size:24px;line-height:32px;'>Your week at Oasis of Life</h1>
+<p style='margin:0 0 24px;color:#6e6377;'>Hello {{firstName}}, here's what's coming up{{#if announcements.length}} and what's new{{/if}}.</p>
+{{#if serving.length}}
+<h2 style='margin:0 0 10px;color:#3c1076;font-size:17px;'>You're serving</h2>
+<ul style='margin:0 0 24px;padding:0;list-style:none;'>
+  {{#each serving}}<li style='margin:0 0 8px;'><strong>{{title}}</strong><br><span style='color:#6e6377;font-size:14px;'>{{when}}</span></li>{{/each}}
+</ul>
+{{/if}}
+{{#if events.length}}
+<h2 style='margin:0 0 10px;color:#3c1076;font-size:17px;'>Coming up this week</h2>
+<ul style='margin:0 0 24px;padding:0;list-style:none;'>
+  {{#each events}}<li style='margin:0 0 12px;'>{{#if url}}<a href='{{url}}' style='color:#1f0f3e;font-weight:bold;text-decoration:none;'>{{title}}</a>{{else}}<strong>{{title}}</strong>{{/if}}<br><span style='color:#6e6377;font-size:14px;'>{{when}}{{#if location}} · {{location}}{{/if}}{{#if host}} · {{host}}{{/if}}</span></li>{{/each}}
+</ul>
+{{/if}}
+{{#if announcements.length}}
+<h2 style='margin:0 0 10px;color:#3c1076;font-size:17px;'>Announcements</h2>
+<ul style='margin:0 0 24px;padding:0;list-style:none;'>
+  {{#each announcements}}<li style='margin:0 0 14px;'>{{#if url}}<a href='{{url}}' style='color:#1f0f3e;font-weight:bold;text-decoration:none;'>{{title}}</a>{{else}}<strong>{{title}}</strong>{{/if}}<br><span style='color:#4c3e5d;font-size:14px;'>{{excerpt}}</span></li>{{/each}}
+</ul>
+{{/if}}
+{{#unless hasContent}}<p style='margin:0 0 24px;'>Nothing new this week. See you on Sunday!</p>{{/unless}}
+{{#if hasCalendar}}<p style='margin:0 0 24px;color:#6e6377;font-size:14px;'>The attached calendar file adds this week's events to your calendar.</p>{{/if}}
+<p style='margin:28px 0 0;padding-top:20px;border-top:1px solid #e8edf1;font-size:13px;line-height:20px;color:#6e6377;'>
+  You get this because you chose the weekly summary.{{#if settingsUrl}} <a href='{{settingsUrl}}' style='color:#391171;'>Email settings</a> ·{{/if}}
+  <a href='{{unsubscribeUrl}}' style='color:#391171;text-decoration:underline;'>Unsubscribe</a>
+</p>

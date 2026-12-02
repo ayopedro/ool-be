@@ -18,6 +18,12 @@ const invite = Handlebars.compile(
 const newsletterCampaign = Handlebars.compile(
   readFileSync(join(templatesPath, 'newsletter-campaign.hbs'), 'utf8'),
 );
+const weeklySummary = Handlebars.compile(
+  readFileSync(join(templatesPath, 'weekly-summary.hbs'), 'utf8'),
+);
+const eventReminder = Handlebars.compile(
+  readFileSync(join(templatesPath, 'event-reminder.hbs'), 'utf8'),
+);
 
 export const EMAIL_LOGO_CID = 'rccg-logo';
 
@@ -90,4 +96,49 @@ export function inviteEmailHtml(firstName: string, link: string): string {
     invite({ firstName, link }),
     'Choose a password to finish your Oasis of Life profile',
   );
+}
+
+export type WeeklySummaryView = {
+  firstName: string;
+  events: {
+    title: string;
+    when: string;
+    location: string | null;
+    host: string | null;
+    url: string | null;
+  }[];
+  serving: { title: string; when: string }[];
+  announcements: { title: string; excerpt: string; url: string | null }[];
+  hasCalendar: boolean;
+  settingsUrl: string | null;
+  unsubscribeUrl: string;
+};
+
+/** The weekly summary a member chose: their week's events and duties, and new announcements. */
+export function weeklySummaryEmailHtml(view: WeeklySummaryView): string {
+  const hasContent = Boolean(
+    view.events.length || view.serving.length || view.announcements.length,
+  );
+  return render(
+    weeklySummary({ ...view, hasContent }),
+    hasContent
+      ? 'What’s on at Oasis of Life this week'
+      : 'Nothing new this week',
+  );
+}
+
+export type EventReminderView = {
+  title: string;
+  when: string;
+  location: string | null;
+  host: string | null;
+  description: string | null;
+  url: string | null;
+  settingsUrl: string | null;
+  unsubscribeUrl: string;
+};
+
+/** A reminder for an event, sent the day (or evening) before. */
+export function eventReminderEmailHtml(view: EventReminderView): string {
+  return render(eventReminder(view), `${view.title}: ${view.when}`);
 }
