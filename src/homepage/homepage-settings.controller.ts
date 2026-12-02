@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Header, Put } from '@nestjs/common';
+import { Body, Controller, Get, Header, Put, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { frontendUrl } from '../common/frontend-url';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
@@ -7,6 +9,7 @@ import { object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { HomepageSettingsDto } from './homepage-settings.dto';
 import { HomepageSettingsService } from './homepage-settings.service';
+import { ShareImageService } from './share-image.service';
 
 const settingsSchema = object({
   heroImageUrl: {
@@ -20,7 +23,10 @@ const settingsSchema = object({
 @ApiTags('Homepage settings')
 @Controller('settings/homepage')
 export class HomepageSettingsController {
-  constructor(private readonly settings: HomepageSettingsService) {}
+  constructor(
+    private readonly settings: HomepageSettingsService,
+    private readonly shareImage: ShareImageService,
+  ) {}
 
   @Get()
   @IsPublic()
@@ -28,6 +34,31 @@ export class HomepageSettingsController {
   @ApiEnvelope(200, settingsSchema)
   read() {
     return this.settings.read();
+  }
+
+  @Get('share-image.jpg')
+  @IsPublic()
+  @ApiOperation({
+    summary: 'The hero photo as a link preview image (1200×630 JPEG)',
+    description:
+      'Used as og:image. Without a hero photo of our own, redirects to the website’s default share image.',
+  })
+  async shareImageFile(@Res() response: Response) {
+    const image = await this.shareImage.image();
+    if (image) {
+      response
+        .set({
+          'Content-Type': 'image/jpeg',
+          // Short, so a new hero reaches previews soon; apps keep their own copy anyway.
+          'Cache-Control': 'public, max-age=3600',
+          'Cross-Origin-Resource-Policy': 'cross-origin',
+        })
+        .send(image);
+      return;
+    }
+    const site = frontendUrl();
+    if (site.startsWith('http')) response.redirect(302, `${site}/og-image.jpg`);
+    else response.status(404).end();
   }
 
   @Put()
