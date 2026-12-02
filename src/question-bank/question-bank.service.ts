@@ -132,10 +132,12 @@ export class QuestionBankService {
         OR: [
           { isSuperAdmin: true },
           {
-            permissionProfile: { scopes: { some: { name: { in: granting } } } },
+            permissionProfiles: {
+              some: { scopes: { some: { name: { in: granting } } } },
+            },
           },
           {
-            permissionProfile: null,
+            permissionProfiles: { none: {} },
             roles: { some: { scopes: { some: { name: { in: granting } } } } },
           },
         ],

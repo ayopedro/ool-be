@@ -13,18 +13,17 @@ const manager = {
   isActive: true,
   emailVerified: true,
   tokenVersion: 0,
-  permissionProfileId: 'own-profile',
   roles: [{ name: 'admin', scopes: [{ name: 'legacy:privilege' }] }],
-  permissionProfile: {
+  permissionProfiles: [{
+    id: 'own-profile',
     scopes: [{ name: 'access:manage' }, { name: 'events:read' }],
-  },
+  }],
   member: null,
 };
 const member = {
   ...manager,
   id: 'target',
-  permissionProfileId: null,
-  permissionProfile: null,
+  permissionProfiles: [],
   roles: [{ name: 'member', scopes: [] }],
 };
 
@@ -36,6 +35,7 @@ describe('access management', () => {
     scope: { findMany: vi.fn() },
     role: { findMany: vi.fn() },
     permissionProfile: {
+      findMany: vi.fn(),
       findUnique: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
@@ -67,6 +67,14 @@ describe('access management', () => {
       description: null,
       scopes: [{ id: 'scope', name: 'events:read' }],
     });
+    tx.permissionProfile.findMany.mockResolvedValue([
+      {
+        id: 'profile',
+        name: 'Events',
+        description: null,
+        scopes: [{ id: 'scope', name: 'events:read' }],
+      },
+    ]);
 
     tx.permissionProfile.create.mockResolvedValue({
       id: 'profile',
@@ -75,26 +83,26 @@ describe('access management', () => {
     tx.user.update.mockResolvedValue({
       id: 'target',
       roles: [{ name: 'admin' }],
-      permissionProfile: { id: 'profile', name: 'Events' },
+      permissionProfiles: [{ id: 'profile', name: 'Events' }],
     });
   });
 
-  it('assigns the member role alongside worker, including when worker is the only requested role', async () => {
+  it('assigns exactly one account type when worker is selected', async () => {
     tx.user.update.mockResolvedValue({
       id: 'target',
-      roles: [{ name: 'member' }, { name: 'worker' }],
-      permissionProfile: null,
+      roles: [{ name: 'worker' }],
+      permissionProfiles: [],
     });
     await service.assign(manager.id, 'target', { roles: ['worker'] });
     expect(tx.role.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { name: { in: ['worker', 'member'] } },
+        where: { name: { in: ['worker'] } },
       }),
     );
     expect(tx.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          roles: { set: [{ id: 'worker' }, { id: 'member' }] },
+          roles: { set: [{ id: 'worker' }] },
         }),
       }),
     );
@@ -123,14 +131,14 @@ describe('access management', () => {
         email: 'target@example.test',
         member: { firstName: 'Alice', lastName: 'Smith' },
         roles: [{ name: 'admin' }],
-        permissionProfile: { name: 'Content editor' },
+        permissionProfiles: [{ name: 'Content editor' }],
       },
       {
         id: 'unprofiled',
         email: 'other@example.test',
         member: null,
         roles: [{ name: 'member' }],
-        permissionProfile: null,
+        permissionProfiles: [],
       },
     ]);
     countUsers.mockResolvedValue(5);
@@ -145,7 +153,7 @@ describe('access management', () => {
           lastName: 'Smith',
           role: 'admin',
           roles: ['admin'],
-          permissionProfile: 'Content editor',
+          permissionProfiles: ['Content editor'],
         },
         {
           id: 'unprofiled',
@@ -154,7 +162,7 @@ describe('access management', () => {
           lastName: null,
           role: 'member',
           roles: ['member'],
-          permissionProfile: null,
+          permissionProfiles: [],
         },
       ],
       total: 5,
@@ -192,7 +200,7 @@ describe('access management', () => {
         email: true,
         member: { select: { firstName: true, lastName: true } },
         roles: { select: { name: true } },
-        permissionProfile: { select: { name: true } },
+        permissionProfiles: { select: { name: true } },
       },
       orderBy: [{ email: 'asc' }, { id: 'asc' }],
       skip: 2,
@@ -251,21 +259,74 @@ describe('access management', () => {
       }),
     ).resolves.toMatchObject({
       role: 'admin',
-      permissionProfile: { id: 'profile' },
+      permissionProfiles: [{ id: 'profile', name: 'Events' }],
     });
     await expect(
       service.assign(manager.id, manager.id, { role: 'member' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
-    tx.permissionProfile.findUnique.mockResolvedValueOnce({
-      id: 'profile',
-      scopes: [{ name: 'unheld:scope' }],
-    });
+    tx.permissionProfile.findMany.mockResolvedValueOnce([
+      {
+        id: 'profile',
+        scopes: [{ name: 'unheld:scope' }],
+      },
+    ]);
     await expect(
       service.assign(manager.id, 'target', {
         role: 'admin',
         permissionProfileId: 'profile',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('assigns multiple profiles to an admin account', async () => {
+    tx.permissionProfile.findMany.mockResolvedValueOnce([
+      {
+        id: 'events',
+        name: 'Events',
+        scopes: [{ id: 'scope', name: 'events:read' }],
+      },
+      {
+        id: 'groups',
+        name: 'Groups',
+        scopes: [{ id: 'scope', name: 'events:read' }],
+      },
+    ]);
+    tx.user.update.mockResolvedValueOnce({
+      id: 'target',
+      roles: [{ name: 'admin' }],
+      permissionProfiles: [
+        { id: 'events', name: 'Events' },
+        { id: 'groups', name: 'Groups' },
+      ],
+    });
+    await expect(
+      service.assign(manager.id, 'target', {
+        role: 'admin',
+        permissionProfileIds: ['events', 'groups'],
+      }),
+    ).resolves.toMatchObject({
+      permissionProfiles: [
+        { id: 'events', name: 'Events' },
+        { id: 'groups', name: 'Groups' },
+      ],
+    });
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          permissionProfiles: { set: [{ id: 'events' }, { id: 'groups' }] },
+        }),
+      }),
+    );
+  });
+
+  it('rejects permission profiles on a non-admin account', async () => {
+    await expect(
+      service.assign(manager.id, 'target', {
+        role: 'worker',
+        permissionProfileIds: ['profile'],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.user.update).not.toHaveBeenCalled();
   });
 
   it('protects existing higher privileges and the last usable admin', async () => {
@@ -290,7 +351,7 @@ describe('access management', () => {
   it('rechecks management authorization in the write transaction', async () => {
     tx.user.findUnique.mockResolvedValueOnce({
       ...manager,
-      permissionProfile: { scopes: [] },
+      permissionProfiles: [],
     });
     await expect(service.create(manager.id, dto)).rejects.toBeInstanceOf(
       ForbiddenException,
@@ -332,19 +393,20 @@ describe('access management', () => {
     tx.user.findUnique
       .mockResolvedValueOnce({
         ...manager,
-        permissionProfile: {
+        permissionProfiles: [{
+          id: 'own-profile',
           scopes: [{ name: 'access:manage' }, { name: 'counselling:read' }],
-        },
+        }],
       })
       .mockResolvedValueOnce({
         ...member,
         roles: [{ name: 'admin', scopes: [] }],
         isSuperAdmin: true,
       });
-    tx.permissionProfile.findUnique.mockResolvedValueOnce({
+    tx.permissionProfile.findMany.mockResolvedValueOnce([{
       id: 'profile',
       scopes: [{ name: 'counselling:read' }],
-    });
+    }]);
     await expect(
       service.assign(manager.id, 'target', {
         role: 'admin',

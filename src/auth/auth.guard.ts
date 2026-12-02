@@ -100,7 +100,7 @@ export class AuthGuard implements CanActivate {
         tokenVersion: true,
         isSuperAdmin: true,
         roles: { select: { name: true, scopes: { select: { name: true } } } },
-        permissionProfile: { select: { scopes: { select: { name: true } } } },
+        permissionProfiles: { select: { scopes: { select: { name: true } } } },
         member: {
           select: {
             id: true,

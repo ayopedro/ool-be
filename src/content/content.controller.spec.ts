@@ -13,7 +13,7 @@ function admin(scopes: string[]): AuthenticatedUser {
     emailVerified: true,
     tokenVersion: 0,
     roles: [{ name: 'admin', scopes: [] }],
-    permissionProfile: { scopes: scopes.map((name) => ({ name })) },
+    permissionProfiles: [{ scopes: scopes.map((name) => ({ name })) }],
     member: null,
   } as unknown as AuthenticatedUser;
 }

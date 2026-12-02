@@ -19,7 +19,7 @@ const user = (
   tokenVersion: 0,
   isSuperAdmin,
   roles: [{ name: role, scopes: [] }],
-  permissionProfile: { scopes: scopes.map((name) => ({ name })) },
+  permissionProfiles: [{ scopes: scopes.map((name) => ({ name })) }],
   member: null,
 });
 

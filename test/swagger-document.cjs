@@ -314,7 +314,7 @@ async function main() {
     { 'refresh-token': [] },
   ]);
   assert.deepEqual(paths['/auth/me'].get.security, [{ 'access-token': [] }]);
-  assert.deepEqual(paths['/groups'].get.security, []);
+  assert.deepEqual(paths['/groups'].get.security, [{ 'access-token': [] }, {}]);
   assert.deepEqual(paths['/groups'].post.security, [{ 'access-token': [] }]);
   assert.deepEqual(paths['/testimonies'].get.security, []);
   assert.deepEqual(paths['/testimonies'].post.security, [

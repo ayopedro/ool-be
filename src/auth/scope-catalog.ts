@@ -17,7 +17,7 @@ export const SCOPE_CATALOG = {
     category: 'Access & permissions',
     label: 'View access settings',
     description:
-      'See permission profiles, the list of permissions and which profile a user has.',
+      'See permission profiles, account types and which profile a user has.',
   },
   'access:manage': {
     category: 'Access & permissions',

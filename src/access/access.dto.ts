@@ -1,5 +1,6 @@
 import {
   ArrayNotEmpty,
+  ArrayMaxSize,
   ArrayUnique,
   IsArray,
   IsIn,
@@ -16,6 +17,12 @@ import {
 import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+
+export enum AccountType {
+  MEMBER = 'member',
+  WORKER = 'worker',
+  ADMIN = 'admin',
+}
 
 export class AccountLookupQueryDto {
   @ApiPropertyOptional({
@@ -50,6 +57,23 @@ export class AccountLookupQueryDto {
     maximum: 100,
     default: DEFAULT_PAGE_SIZE,
   })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  pageSize = DEFAULT_PAGE_SIZE;
+}
+
+export class AccountTypeMembersQueryDto {
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @ApiPropertyOptional({ type: 'integer', minimum: 1, maximum: 100, default: DEFAULT_PAGE_SIZE })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -93,6 +117,7 @@ export class AssignRoleDto {
   @ValidateIf((dto: AssignRoleDto) => dto.role === undefined)
   @IsArray()
   @ArrayNotEmpty()
+  @ArrayMaxSize(1)
   @ArrayUnique()
   @IsIn(['member', 'worker', 'admin'], { each: true })
   roles?: ('member' | 'worker' | 'admin')[];
@@ -106,13 +131,25 @@ export class AssignRoleDto {
   role?: 'member' | 'worker' | 'admin';
 
   @ApiPropertyOptional({
-    format: 'uuid',
+    type: 'array',
+    items: { type: 'string', format: 'uuid' },
+    uniqueItems: true,
     description:
-      'A UUIDv4 profile ID is required when holding the admin role; otherwise it must be omitted.',
+      'Permission profiles assigned to an admin. Non-admin accounts cannot hold permission profiles.',
   })
-  @ValidateIf((dto: AssignRoleDto) =>
-    (dto.roles ?? (dto.role ? [dto.role] : [])).includes('admin'),
-  )
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(50)
+  @IsUUID('4', { each: true })
+  permissionProfileIds?: string[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    deprecated: true,
+    description: 'Legacy single-profile field; use permissionProfileIds.',
+  })
+  @IsOptional()
   @IsUUID('4')
   permissionProfileId?: string;
 }

@@ -23,7 +23,7 @@ function user(role: string, scopes: string[]): AuthenticatedUser {
     emailVerified: true,
     tokenVersion: 0,
     roles: [{ name: role, scopes: role === 'admin' ? [] : named }],
-    permissionProfile: role === 'admin' ? { scopes: named } : null,
+    permissionProfiles: role === 'admin' ? [{ scopes: named }] : [],
     member: null,
   };
 }

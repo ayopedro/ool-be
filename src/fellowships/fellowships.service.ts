@@ -226,7 +226,7 @@ export class FellowshipsService {
           select: {
             isSuperAdmin: true,
             roles: { select: { name: true } },
-            permissionProfile: {
+            permissionProfiles: {
               select: {
                 scopes: {
                   where: { name: 'fellowships:manage' },
@@ -252,7 +252,8 @@ export class FellowshipsService {
     const user = member.user;
     const canJoinSeveral =
       hasRole(user, 'admin') &&
-      (user.isSuperAdmin || Boolean(user.permissionProfile?.scopes.length));
+      (user.isSuperAdmin ||
+        Boolean(user.permissionProfiles.some((profile) => profile.scopes.length)));
     if (canJoinSeveral) return null;
     return (
       member.fellowships[0]?.fellowship.name ??

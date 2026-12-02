@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
@@ -25,7 +26,9 @@ import {
 } from '../common/swagger-models';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import {
+  AccountType,
   AccountLookupQueryDto,
+  AccountTypeMembersQueryDto,
   AssignRoleDto,
   PermissionProfileDto,
 } from './access.dto';
@@ -72,6 +75,42 @@ export class AccessController {
   @AdminScopes('access:manage')
   users(@Query() query: AccountLookupQueryDto) {
     return this.access.users(query);
+  }
+
+  @Get('account-types')
+  @ApiEnvelope(200, {
+    type: 'object',
+    required: ['member', 'worker', 'admin'],
+    properties: {
+      member: { type: 'integer' },
+      worker: { type: 'integer' },
+      admin: { type: 'integer' },
+    },
+  })
+  @ApiOperation({ summary: 'Count accounts by account type' })
+  @AdminScopes('access:read')
+  accountTypeCounts() {
+    return this.access.accountTypeCounts();
+  }
+
+  @Get('account-types/:type/users')
+  @ApiEnvelope(200, memberPage({
+    type: 'object',
+    required: ['id', 'name', 'permissionProfiles'],
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      permissionProfiles: { type: 'array', items: { type: 'string' } },
+    },
+  }))
+  @ApiErrors(400)
+  @ApiOperation({ summary: 'List accounts of one type' })
+  @AdminScopes('access:read')
+  accountTypeUsers(
+    @Param('type', new ParseEnumPipe(AccountType)) type: AccountType,
+    @Query() query: AccountTypeMembersQueryDto,
+  ) {
+    return this.access.accountTypeUsers(type, query);
   }
 
   @Get('users/:id')

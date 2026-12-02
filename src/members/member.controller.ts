@@ -54,12 +54,12 @@ export class MemberController {
   @ApiErrors(400, 403)
   @ApiOperation({
     summary: 'List active members',
-    description: 'Requires the member or admin role.',
+    description: 'Requires the member, worker or admin role.',
   })
   list(@Req() request: RequestWithUser, @Query() query: MemberQueryDto) {
     if (
       !request.user.roles.some((role) =>
-        ['member', 'admin'].includes(role.name),
+        ['member', 'worker', 'admin'].includes(role.name),
       )
     )
       throw new ForbiddenException();
@@ -72,7 +72,7 @@ export class MemberController {
   @ApiOperation({
     summary: 'List upcoming birthdays and wedding anniversaries',
     description:
-      'Only members who opted in are included, and only the day and month are shown. Requires the member or admin role.',
+      'Only members who opted in are included, and only the day and month are shown. Requires the member, worker or admin role.',
   })
   celebrations(
     @Req() request: RequestWithUser,
@@ -80,7 +80,7 @@ export class MemberController {
   ) {
     if (
       !request.user.roles.some((role) =>
-        ['member', 'admin'].includes(role.name),
+        ['member', 'worker', 'admin'].includes(role.name),
       )
     )
       throw new ForbiddenException();
@@ -217,7 +217,7 @@ export class MemberController {
   @ApiOperation({
     summary: 'View a member profile',
     description:
-      'What other members can see: contact details, groups, public departments, fellowships, shared celebrations and recent posts. Requires the member or admin role.',
+      'What other members can see: contact details, groups, public departments, fellowships, shared celebrations and recent posts. Requires the member, worker or admin role.',
   })
   profile(
     @Req() request: RequestWithUser,
@@ -225,7 +225,7 @@ export class MemberController {
   ) {
     if (
       !request.user.roles.some((role) =>
-        ['member', 'admin'].includes(role.name),
+        ['member', 'worker', 'admin'].includes(role.name),
       )
     )
       throw new ForbiddenException();
