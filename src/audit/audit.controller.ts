@@ -4,12 +4,14 @@ import {
   Get,
   ParseIntPipe,
   Query,
+  Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { array, auditEvent } from '../common/swagger-models';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { AuditService } from './audit.service';
+import type { RequestWithUser } from '../auth/authenticated-request';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
 @ApiTags('Audit')
@@ -48,11 +50,13 @@ export class AuditController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe)
     offset: number | undefined,
     @Query('action') action: string | undefined,
+    @Req() request: RequestWithUser,
   ) {
     return this.audit.list(
       limit ?? DEFAULT_PAGE_SIZE,
       offset ?? 0,
       action || undefined,
+      request.user,
     );
   }
 

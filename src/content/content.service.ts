@@ -27,7 +27,7 @@ import type {
 /** Who created an event: shown as "Hosted by" on the website. */
 const HOST = {
   department: { select: { name: true, slug: true } },
-  group: { select: { name: true, slug: true } },
+  group: { select: { name: true, slug: true, isPrivate: true } },
   replaces: { select: { id: true, title: true } },
   replacements: { select: { date: true } },
 } as const;
@@ -113,7 +113,7 @@ export class ContentService {
         OR: [
           { departmentId: null, groupId: null },
           { showOnWebsite: true, department: { archived: false } },
-          { showOnWebsite: true, group: { archivedAt: null } },
+          { showOnWebsite: true, group: { archivedAt: null, isPrivate: false } },
         ],
       },
       include: HOST,
@@ -127,7 +127,7 @@ export class ContentService {
       where: { id },
       include: HOST,
     });
-    if (!event || event.status !== 'PUBLISHED')
+    if (!event || event.status !== 'PUBLISHED' || event.group?.isPrivate)
       throw new NotFoundException('Event not found');
     return withNextDate(event);
   }

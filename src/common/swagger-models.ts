@@ -133,6 +133,7 @@ export const group = object({
   audience: nullableText,
   hue: nullableText,
   access: text,
+  isPrivate: { type: 'boolean' },
   archivedAt: nullableDateTime,
 });
 export const groupRequest = object({ createdAt: dateTime, group });

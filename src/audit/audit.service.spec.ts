@@ -3,6 +3,7 @@ import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
 import { AuditService } from './audit.service';
+import type { AuthenticatedUser } from '../auth/authenticated-request';
 
 describe('AuditService', () => {
   async function setup() {
@@ -22,6 +23,7 @@ describe('AuditService', () => {
           provide: PrismaService,
           useValue: {
             auditEvent: { create, findMany },
+            group: { findFirst: vi.fn().mockResolvedValue(null) },
             user: { findMany: userFindMany },
           },
         },
@@ -101,5 +103,31 @@ describe('AuditService', () => {
     await expect(audit.list(50, 0, 'DROP TABLE')).rejects.toThrow(
       BadRequestException,
     );
+  });
+
+  it('redacts private group targets except for group administrators', async () => {
+    const { audit, findMany } = await setup();
+    const event = {
+      id: 'a1', action: 'group_delete', userId: 'u1', createdAt: new Date(),
+      targetId: 'group-id', targetLabel: 'Private group', privateGroup: true,
+    };
+    findMany.mockResolvedValue([event]);
+    const auditReader = { roles: [{ name: 'admin', scopes: [{ name: 'audit:read' }] }] } as AuthenticatedUser;
+    const groupAdmin = { roles: [{ name: 'admin', scopes: [{ name: 'groups:write' }] }] } as AuthenticatedUser;
+    expect(await audit.list(10, 0, undefined, auditReader)).toMatchObject([
+      { targetId: null, targetLabel: null },
+    ]);
+    expect(await audit.list(10, 0, undefined, groupAdmin)).toMatchObject([
+      { targetId: 'group-id', targetLabel: 'Private group' },
+    ]);
+    expect((await audit.list(10, 0, undefined, groupAdmin))[0]).not.toHaveProperty('privateGroup');
+  });
+
+  it('keeps deleted private groups private in the audit log', async () => {
+    const { audit, create } = await setup();
+    await audit.record('group_delete', 'u1', { id: 'g1', label: 'Private group', privateGroup: true });
+    expect(create).toHaveBeenCalledWith({
+      data: { action: 'group_delete', userId: 'u1', targetId: 'g1', targetLabel: 'Private group', privateGroup: true },
+    });
   });
 });

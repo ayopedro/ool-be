@@ -8,6 +8,7 @@ import {
 import { MemberService } from '../members/member.service';
 import { addDays, ukNow } from '../common/uk-time';
 import { daysAgo, weeklyCounts } from './dashboard-buckets';
+import { canManagePrivateGroups } from '../groups/group-visibility';
 
 const WEEKS = 8;
 /** Days shown on the daily active members chart. */
@@ -51,7 +52,7 @@ export class DashboardService {
         select: { createdAt: true },
       }),
       this.prisma.recognition.findMany({
-        where: { createdAt: { gte: since } },
+        where: { createdAt: { gte: since }, hiddenForPrivateGroup: false },
         select: { createdAt: true },
       }),
       this.prisma.testimony.findMany({
@@ -63,6 +64,7 @@ export class DashboardService {
         where: {
           status: 'PUBLISHED',
           date: { gte: today, lte: fortnight },
+          OR: [{ groupId: null }, { group: { isPrivate: false } }],
         },
         orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
         take: 5,
@@ -86,6 +88,7 @@ export class DashboardService {
               action: true,
               userId: true,
               targetLabel: true,
+              privateGroup: true,
               createdAt: true,
             },
           })
@@ -154,7 +157,7 @@ export class DashboardService {
           id: event.id,
           action: event.action,
           actor: actors?.get(event.userId) ?? 'Someone',
-          target: event.targetLabel,
+          target: event.privateGroup && !canManagePrivateGroups(user) ? null : event.targetLabel,
           createdAt: event.createdAt,
         })) ?? null,
       announcements,

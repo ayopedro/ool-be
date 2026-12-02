@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import type { AuthenticatedUser } from '../auth/authenticated-request';
+import { canManagePrivateGroups } from '../groups/group-visibility';
 
 export type AuditAction =
   | 'login'
@@ -115,17 +117,24 @@ export class AuditService {
   async record(
     action: AuditAction,
     userId: string,
-    target?: { id?: string; label?: string },
+    target?: { id?: string; label?: string; privateGroup?: boolean },
   ): Promise<void> {
     const targetId = target?.id?.slice(0, 100);
     const targetLabel = target?.label?.trim().slice(0, 200);
     try {
+      const group = targetId && target?.privateGroup === undefined
+        ? await this.prisma.group.findFirst({
+            where: { isPrivate: true, OR: [{ id: targetId }, { slug: targetId }] },
+            select: { id: true },
+          })
+        : null;
       await this.prisma.auditEvent.create({
         data: {
           action,
           userId,
           ...(targetId ? { targetId } : {}),
           ...(targetLabel ? { targetLabel } : {}),
+          ...(target?.privateGroup || group ? { privateGroup: true } : {}),
         },
       });
     } catch {
@@ -136,7 +145,7 @@ export class AuditService {
     }
   }
 
-  async list(limit: number, offset: number, action?: string) {
+  async list(limit: number, offset: number, action?: string, user?: AuthenticatedUser) {
     if (
       (action !== undefined && !ACTION.test(action)) ||
       limit < 1 ||
@@ -165,8 +174,10 @@ export class AuditService {
         })
       : [];
     const byId = new Map(users.map((user) => [user.id, user]));
-    return events.map((event) => ({
+    const canSeePrivate = canManagePrivateGroups(user);
+    return events.map(({ privateGroup, ...event }) => ({
       ...event,
+      ...(privateGroup && !canSeePrivate ? { targetId: null, targetLabel: null } : {}),
       actor: maskedName(byId.get(event.userId) ?? null),
     }));
   }

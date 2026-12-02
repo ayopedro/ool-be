@@ -24,9 +24,17 @@ export class NotificationsService {
   private visibleTo(userId: string): Prisma.NotificationWhereInput {
     return {
       userId,
-      OR: [
-        { fellowshipId: null },
-        { fellowship: { memberships: { some: { member: { userId } } } } },
+      AND: [
+        { OR: [
+          { fellowshipId: null },
+          { fellowship: { memberships: { some: { member: { userId } } } } },
+        ] },
+        { OR: [
+          { groupId: null },
+          { group: { isPrivate: false } },
+          { group: { members: { some: { member: { userId } } } } },
+          { group: { leaderMember: { userId } } },
+        ] },
       ],
     };
   }
@@ -573,6 +581,7 @@ export class NotificationsService {
                 OR: [{ id: post.parentId }, { parentId: post.parentId }],
               },
             },
+            groups: { some: { groupId: post.groupId } },
           },
           select: { userId: true },
         })
@@ -595,6 +604,7 @@ export class NotificationsService {
       body: preview,
       targetKind: 'GROUP' as const,
       fellowshipId: null,
+      groupId: post.groupId,
     };
     for (const { userId } of recipients) {
       await tx.notification.upsert({
@@ -637,6 +647,7 @@ export class NotificationsService {
         body: target.body,
         targetKind: target.kind,
         fellowshipId: target.kind === 'FELLOWSHIP' ? target.id : null,
+        groupId: target.kind === 'GROUP' ? target.id : null,
       };
       await this.prisma.notification.upsert({
         where: {
@@ -789,6 +800,7 @@ export class NotificationsService {
             body: event.title,
             targetKind: 'EVENT' as const,
             targetId: event.id,
+            groupId: event.groupId,
           })),
           skipDuplicates: true,
         });

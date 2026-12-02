@@ -57,6 +57,13 @@ export class CreateGroupDto {
   access: string;
 
   @ApiPropertyOptional({
+    description: 'Hide the group from non-members and disable join requests.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  isPrivate?: boolean;
+
+  @ApiPropertyOptional({
     description: 'Whether the group can have rotas. Needs groups:write.',
   })
   @IsOptional()

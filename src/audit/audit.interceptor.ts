@@ -59,5 +59,6 @@ function auditTarget(request: AuthenticatedRequest, result: unknown) {
       text(Object.values(request.params ?? {})[0]) ??
       text(body.id),
     label: request.auditTarget ?? text(body.name) ?? text(body.title),
+    privateGroup: request.auditPrivateGroup,
   };
 }

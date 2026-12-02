@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Param,
   Patch,
   Post,
@@ -11,8 +12,8 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
-import type { RequestWithUser } from '../auth/authenticated-request';
-import { IsPublic } from '../common/decorators/is-public.decorator';
+import type { AuthenticatedRequest, RequestWithUser } from '../auth/authenticated-request';
+import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
@@ -33,9 +34,10 @@ export class GroupsController {
   @Get()
   @ApiEnvelope(200, array(group))
   @ApiOperation({ summary: 'List groups' })
-  @IsPublic()
-  list() {
-    return this.groups.list();
+  @OptionalAuth()
+  @Header('Cache-Control', 'no-store')
+  list(@Req() req: AuthenticatedRequest) {
+    return this.groups.list(req.user);
   }
 
   @Get('mine')
@@ -56,9 +58,10 @@ export class GroupsController {
   @ApiEnvelope(200, group)
   @ApiErrors(404)
   @ApiOperation({ summary: 'Get a group' })
-  @IsPublic()
-  get(@Param('id') id: string) {
-    return this.groups.get(id);
+  @OptionalAuth()
+  @Header('Cache-Control', 'no-store')
+  get(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
+    return this.groups.get(id, req.user);
   }
 
   @Post()
@@ -98,7 +101,9 @@ export class GroupsController {
   @ApiErrors(404)
   @AdminScopes('groups:delete')
   async remove(@Req() req: RequestWithUser, @Param('id') id: string) {
-    req.auditTarget = await this.groups.remove(id);
+    const group = await this.groups.remove(id);
+    req.auditTarget = group.name;
+    req.auditPrivateGroup = group.isPrivate;
     return null;
   }
 
@@ -140,8 +145,8 @@ export class GroupsController {
   @ApiOperation({ summary: 'Add a group member' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404, 409)
-  @AdminScopes('groups:members:write')
-  addMember(@Param('id') id: string, @Param('memberId') memberId: string) {
+  async addMember(@Param('id') id: string, @Param('memberId') memberId: string, @Req() req: RequestWithUser) {
+    await this.groups.requireManager(id, req.user);
     return this.groups.addMember(id, memberId);
   }
 

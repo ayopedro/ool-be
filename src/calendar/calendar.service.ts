@@ -26,7 +26,7 @@ const TIMEZONE = 'Europe/London';
 const MAX_DAYS = 100;
 const HOST = {
   department: { select: { name: true, slug: true } },
-  group: { select: { name: true, slug: true } },
+  group: { select: { name: true, slug: true, isPrivate: true } },
   replaces: { select: { title: true } },
   replacements: { select: { date: true } },
 } as const;
@@ -192,7 +192,7 @@ export class CalendarService {
     const shared: Prisma.EventWhereInput[] = [
       { departmentId: null, groupId: null },
       { showOnWebsite: true, department: { archived: false } },
-      { showOnWebsite: true, group: { archivedAt: null } },
+      { showOnWebsite: true, group: { archivedAt: null, isPrivate: false } },
     ];
     if (context) {
       if (context.departmentIds.length)
@@ -235,7 +235,7 @@ export class CalendarService {
 
   private isPrivate(event: HostedEvent) {
     return Boolean(
-      (event.departmentId || event.groupId) && !event.showOnWebsite,
+      (event.departmentId || event.groupId) && (!event.showOnWebsite || event.group?.isPrivate),
     );
   }
 

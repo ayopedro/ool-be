@@ -308,6 +308,7 @@ export class RostersService {
               ? ('DEPARTMENT' as const)
               : ('GROUP' as const),
           targetId: team.id,
+          groupId: team.kind === 'group' ? team.id : null,
         })),
         skipDuplicates: true,
       });

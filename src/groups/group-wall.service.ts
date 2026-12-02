@@ -43,6 +43,7 @@ export class GroupWallService {
       select: {
         id: true,
         access: true,
+        isPrivate: true,
         leaderMember: { select: { userId: true } },
         members: {
           where: { member: { userId: user.id } },
@@ -55,6 +56,12 @@ export class GroupWallService {
     const isAdmin = hasRole(user, 'admin');
     const isLeader = group.leaderMember?.userId === user.id;
     const canEdit = isAdmin && hasScope(user, 'groups:members:write');
+    if (
+      group.isPrivate &&
+      !group.members.length &&
+      !isLeader &&
+      !(isAdmin && (hasScope(user, 'groups:members:read') || canEdit))
+    ) throw new NotFoundException('Group not found');
     const access = departmentWallAccess({
       isMember: group.members.length > 0,
       isLeader,
@@ -68,8 +75,8 @@ export class GroupWallService {
       ...access,
       isMember: hasMemberAccess,
       // Closed groups keep their wall for members, the leader and admins.
-      canView: access.canView || group.access === 'open',
-      isOpen: group.access === 'open',
+      canView: access.canView || (!group.isPrivate && group.access === 'open'),
+      isOpen: !group.isPrivate && group.access === 'open',
     };
   }
 
