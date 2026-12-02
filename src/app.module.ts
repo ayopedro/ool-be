@@ -81,6 +81,11 @@ import { FeedModule } from './feed/feed.module';
 import { HomepageSettingsController } from './homepage/homepage-settings.controller';
 import { HomepageSettingsService } from './homepage/homepage-settings.service';
 import { ShareImageService } from './homepage/share-image.service';
+import { MemberEmailsService } from './member-emails/member-emails.service';
+import {
+  MemberEmailSettingsController,
+  MemberEmailsController,
+} from './member-emails/member-emails.controller';
 import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
 import { ChurchSettingsController } from './church-settings/church-settings.controller';
 import { GroupWallController } from './groups/group-wall.controller';
@@ -167,6 +172,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     NewcomersController,
     AccountInvitesController,
     HomepageSettingsController,
+    MemberEmailsController,
+    MemberEmailSettingsController,
     BulletinController,
     TelemetryController,
   ],
@@ -199,6 +206,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     AccountInvitesService,
     HomepageSettingsService,
     ShareImageService,
+    MemberEmailsService,
     BulletinService,
     ObjectStorage,
     TelemetryLifecycle,

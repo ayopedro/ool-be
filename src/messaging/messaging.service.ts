@@ -13,6 +13,10 @@ export interface Message {
   subject: string;
   text: string;
   html?: string;
+  /** Files to attach, such as a calendar invite (.ics). */
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+  /** Extra headers, such as List-Unsubscribe. */
+  headers?: Record<string, string>;
 }
 
 interface MessageSender {
@@ -57,21 +61,28 @@ class SendGridProvider implements MessageSender {
           personalizations: [{ to: [{ email: message.to }] }],
           from: { email: this.from },
           subject: message.subject,
+          ...(message.headers ? { headers: message.headers } : {}),
           content: [
             { type: 'text/plain', value: message.text },
             ...(message.html
               ? [{ type: 'text/html', value: message.html }]
               : []),
           ],
-          ...withAttachments(
-            inlineImagesFor(message.html).map((image) => ({
+          ...withAttachments([
+            ...inlineImagesFor(message.html).map((image) => ({
               content: image.content.toString('base64'),
               filename: image.filename,
               type: image.contentType,
               disposition: 'inline',
               content_id: image.cid,
             })),
-          ),
+            ...(message.attachments ?? []).map((file) => ({
+              content: file.content.toString('base64'),
+              filename: file.filename,
+              type: file.contentType,
+              disposition: 'attachment',
+            })),
+          ]),
         }),
         signal: AbortSignal.timeout(10_000),
       },
@@ -96,14 +107,23 @@ class ResendProvider implements MessageSender {
       },
       body: JSON.stringify({
         from: this.from,
-        ...message,
-        ...withAttachments(
-          inlineImagesFor(message.html).map((image) => ({
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        ...(message.html ? { html: message.html } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
+        ...withAttachments([
+          ...inlineImagesFor(message.html).map((image) => ({
             content: image.content.toString('base64'),
             filename: image.filename,
             content_id: image.cid,
           })),
-        ),
+          ...(message.attachments ?? []).map((file) => ({
+            content: file.content.toString('base64'),
+            filename: file.filename,
+            content_type: file.contentType,
+          })),
+        ]),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -139,15 +159,24 @@ class SmtpProvider implements MessageSender {
       });
       const result = await transport.sendMail({
         from,
-        ...message,
-        ...withAttachments(
-          inlineImagesFor(message.html).map((image) => ({
+        to: message.to,
+        subject: message.subject,
+        text: message.text,
+        html: message.html,
+        headers: message.headers,
+        ...withAttachments([
+          ...inlineImagesFor(message.html).map((image) => ({
             filename: image.filename,
             content: image.content,
             contentType: image.contentType,
             cid: image.cid,
           })),
-        ),
+          ...(message.attachments ?? []).map((file) => ({
+            filename: file.filename,
+            content: file.content,
+            contentType: file.contentType,
+          })),
+        ]),
       });
       if (!result.accepted.length) throw new Error('Recipient rejected');
     } catch {
