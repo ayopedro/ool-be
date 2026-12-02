@@ -22,25 +22,69 @@ function setup(department: Record<string, unknown> | null) {
         id: 'member-1',
         firstName: 'Ada',
         lastName: 'Bello',
+        userId: 'user-2',
+        user: { roles: [{ name: 'member' }] },
       }),
     },
+    user: {
+      findMany: vi.fn().mockResolvedValue([{ id: 'admin-1' }]),
+      update: vi.fn().mockResolvedValue({}),
+    },
     department: { findFirst: vi.fn().mockResolvedValue(department) },
-    departmentJoinRequest: { upsert, deleteMany: vi.fn() },
-  } as unknown as PrismaService;
-  const service = new DepartmentsService(prisma, {
-    membership,
-  } as unknown as NotificationsService);
-  return { service, membership, upsert };
+    departmentJoinRequest: {
+      upsert,
+      deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+  };
+  const service = new DepartmentsService(
+    prisma as unknown as PrismaService,
+    { membership } as unknown as NotificationsService,
+  );
+  return { service, membership, upsert, prisma };
 }
 
 describe('department join requests', () => {
-  it('rejects requests from non-workers', async () => {
-    const { service, upsert } = setup(null);
+  it('lets a member who isn’t a worker yet ask, and tells the admins when there’s no leader', async () => {
+    const { service, membership, upsert } = setup({
+      name: 'Choir',
+      leaderUserId: null,
+      leader: null,
+      memberships: [],
+    });
     const member = { ...user, roles: [{ name: 'member', scopes: [] }] };
-    await expect(service.requestToJoin(member, 'd1')).rejects.toBeInstanceOf(
-      ForbiddenException,
+    await expect(service.requestToJoin(member, 'd1')).resolves.toMatchObject({
+      status: 'pending',
+    });
+    expect(upsert).toHaveBeenCalled();
+    expect(membership).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientUserId: 'admin-1' }),
     );
-    expect(upsert).not.toHaveBeenCalled();
+  });
+
+  it('makes someone a worker when the leader approves them', async () => {
+    const { service, prisma } = setup({
+      id: 'd1',
+      name: 'Choir',
+      leaderUserId: 'user-1',
+      leader: null,
+    });
+    const addMember = vi
+      .spyOn(service, 'addMember')
+      .mockResolvedValue({} as never);
+    await service.approveRequest(user, 'd1', 'member-1');
+    expect(addMember).toHaveBeenCalledWith('d1', 'member-1', expect.anything());
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-2' },
+      data: { roles: { connect: { name: 'worker' } } },
+    });
+
+    prisma.member.findUnique.mockResolvedValue({
+      userId: 'user-2',
+      user: { roles: [{ name: 'member' }, { name: 'worker' }] },
+    } as never);
+    prisma.user.update.mockClear();
+    await service.approveRequest(user, 'd1', 'member-1');
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
   it('records the request and tells the leader', async () => {
     const { service, membership, upsert } = setup({

@@ -152,6 +152,19 @@ export class MemberController {
     return null;
   }
 
+  @Post('me/onboarding')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Finish (or skip) the welcome step' })
+  @ApiEnvelope(200, {
+    type: 'object',
+    required: ['onboardedAt'],
+    properties: { onboardedAt: { type: 'string', format: 'date-time' } },
+  })
+  @ApiErrors(404)
+  finishOnboarding(@Req() request: RequestWithUser) {
+    return this.members.finishOnboarding(request.user.id);
+  }
+
   @Delete('me')
   @HttpCode(200)
   @Audit('member_self_delete')
