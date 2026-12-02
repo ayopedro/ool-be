@@ -209,6 +209,7 @@ model Recognition {
   recipientType RecognitionRecipientType
   recipientId   String
   recipientName String
+  hiddenForPrivateGroup Boolean @default(false)
   createdAt     DateTime                 @default(now())
   reactions     FeedReaction[]
   comments      FeedComment[]
@@ -720,10 +721,12 @@ model Notification {
   targetKind   NotificationTargetKind
   targetId     String
   fellowshipId String?
+  groupId      String?
   createdAt    DateTime               @default(now())
   readAt       DateTime?
   user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   fellowship   Fellowship?            @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+  group        Group?                 @relation(fields: [groupId], references: [id], onDelete: Cascade)
 
   @@unique([userId, type, targetId])
   @@index([userId, createdAt, id])
@@ -761,6 +764,8 @@ model Group {
   audience       String?
   hue            String?
   access         String
+  /// Private groups are visible only to their members, leader and group administrators.
+  isPrivate     Boolean            @default(false)
   /// Whether the group can have monthly rotas. Admin-controlled.
   allowRota      Boolean            @default(false)
   archivedAt     DateTime?
@@ -769,6 +774,7 @@ model Group {
   posts          GroupPost[]
   events         Event[]
   rosters        Roster[]
+  notifications  Notification[]
   /// The member who leads it: they moderate its wall, approve requests and manage its events.
   leaderMemberId String?
   leaderMember   Member?            @relation("GroupLeader", fields: [leaderMemberId], references: [id], onDelete: SetNull)
@@ -858,6 +864,7 @@ model AuditEvent {
   userId      String
   targetId    String?
   targetLabel String?
+  privateGroup Boolean @default(false)
   createdAt   DateTime @default(now())
 
   @@index([createdAt, id])

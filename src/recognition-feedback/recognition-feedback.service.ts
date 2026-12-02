@@ -58,7 +58,7 @@ export class RecognitionFeedbackService {
     switch (type) {
       case 'GROUP':
         items = await this.prisma.group.findMany({
-          where: { archivedAt: null, name },
+          where: { archivedAt: null, isPrivate: false, name },
           select: { id: true, name: true },
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
           ...page,
@@ -127,6 +127,7 @@ export class RecognitionFeedbackService {
 
   async listRecognitions({ offset, limit }: ListRecognitionFeedbackDto) {
     const items = await this.prisma.recognition.findMany({
+      where: { hiddenForPrivateGroup: false },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit + 1,
@@ -138,7 +139,9 @@ export class RecognitionFeedbackService {
   }
 
   async getRecognition(id: string) {
-    const item = await this.prisma.recognition.findUnique({ where: { id } });
+    const item = await this.prisma.recognition.findFirst({
+      where: { id, hiddenForPrivateGroup: false },
+    });
     if (!item) throw new NotFoundException('Recognition not found');
     return this.present(item);
   }
@@ -172,8 +175,9 @@ export class RecognitionFeedbackService {
           });
           userIds = eligible.map(({ id }) => id);
         } else if (dto.recipientType === 'GROUP') {
+          await tx.$queryRaw`SELECT "id" FROM "groups" WHERE "id" = ${dto.recipientId} FOR SHARE`;
           const group = await tx.group.findFirst({
-            where: { id: dto.recipientId, archivedAt: null },
+            where: { id: dto.recipientId, archivedAt: null, isPrivate: false },
             select: { name: true },
           });
           if (!group) throw new NotFoundException('Recipient not found');
@@ -227,6 +231,7 @@ export class RecognitionFeedbackService {
             body: recipientName,
             targetKind: 'RECOGNITION',
             targetId: item.id,
+            groupId: dto.recipientType === 'GROUP' ? dto.recipientId : null,
           })),
           skipDuplicates: true,
         });

@@ -266,7 +266,14 @@ export class MemberService {
         ...memberSelect,
         userId: true,
         groups: {
-          where: { group: { archivedAt: null } },
+          where: { group: {
+            archivedAt: null,
+            OR: [
+              { isPrivate: false },
+              { members: { some: { member: { userId: viewerUserId } } } },
+              { leaderMember: { userId: viewerUserId } },
+            ],
+          } },
           select: { group: { select: { id: true, slug: true, name: true } } },
         },
         departments: {

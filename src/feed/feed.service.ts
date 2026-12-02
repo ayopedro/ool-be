@@ -160,6 +160,7 @@ export class FeedService {
           ? Promise.resolve([])
           : this.prisma.recognition.findMany({
               where: {
+                hiddenForPrivateGroup: false,
                 ...idWhere(FeedType.RECOGNITION),
                 ...(cursor
                   ? this.cursorWhere(cursor, FeedType.RECOGNITION)
@@ -523,8 +524,8 @@ export class FeedService {
         });
         break;
       case FeedType.RECOGNITION:
-        visible = await this.prisma.recognition.findUnique({
-          where: { id: sourceId },
+        visible = await this.prisma.recognition.findFirst({
+          where: { id: sourceId, hiddenForPrivateGroup: false },
           select: { id: true },
         });
         break;

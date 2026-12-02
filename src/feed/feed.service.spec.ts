@@ -60,7 +60,7 @@ describe('FeedService', () => {
     },
     recognition: {
       findMany: recognitionsFindMany,
-      findUnique: recognitionsFindUnique,
+      findFirst: recognitionsFindUnique,
     },
     memberPost: {
       findMany: memberPostsFindMany,
@@ -522,7 +522,7 @@ describe('FeedService', () => {
     );
     expect(recognitionsFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { OR: [{ createdAt: { lt: createdAt } }] },
+        where: { hiddenForPrivateGroup: false, OR: [{ createdAt: { lt: createdAt } }] },
       }),
     );
     expect(memberPostsFindMany).toHaveBeenCalledWith(
@@ -600,7 +600,7 @@ describe('FeedService', () => {
       }),
     );
     expect(recognitionsFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { OR: [] } }),
+      expect.objectContaining({ where: { hiddenForPrivateGroup: false, OR: [] } }),
     );
   });
 

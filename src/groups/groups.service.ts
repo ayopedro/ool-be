@@ -15,6 +15,7 @@ import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateGroupDto, UpdateGroupDto } from './groups.dto';
+import { visibleGroups } from './group-visibility';
 
 @Injectable()
 export class GroupsService {
@@ -51,32 +52,49 @@ export class GroupsService {
     });
   }
 
-  list() {
+  list(user?: AuthenticatedUser) {
     return this.prisma.group.findMany({
-      where: { archivedAt: null },
+      where: { archivedAt: null, ...visibleGroups(user) },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
   }
 
-  async get(id: string) {
+  async get(id: string, user?: AuthenticatedUser) {
     const group = await this.prisma.group.findFirst({
-      where: { OR: [{ id }, { slug: id }], archivedAt: null },
+      where: { AND: [{ OR: [{ id }, { slug: id }] }, visibleGroups(user)], archivedAt: null },
     });
     if (!group) throw new NotFoundException('Group not found');
     return group;
   }
 
   create(data: CreateGroupDto) {
-    return this.prisma.group.create({ data });
+    return this.prisma.group.create({
+      data: data.isPrivate ? { ...data, access: 'closed' } : data,
+    });
   }
 
   async update(id: string, data: UpdateGroupDto) {
     return this.prisma.$transaction(
       async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "groups" WHERE "id" = ${id} FOR UPDATE`;
         const group = await tx.group.findFirst({
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
+        if (data.isPrivate ?? group.isPrivate) data = { ...data, access: 'closed' };
+        if (data.isPrivate && !group.isPrivate)
+          await tx.groupJoinRequest.deleteMany({ where: { groupId: id } });
+        if (data.isPrivate !== undefined && data.isPrivate !== group.isPrivate)
+          await Promise.all([
+            tx.recognition.updateMany({
+              where: { recipientType: 'GROUP', recipientId: id },
+              data: { hiddenForPrivateGroup: data.isPrivate },
+            }),
+            tx.auditEvent.updateMany({
+              where: { targetId: { in: [id, ...(group.slug ? [group.slug] : [])] } },
+              data: { privateGroup: data.isPrivate },
+            }),
+          ]);
         if (
           data.access === 'information-only' &&
           group.access !== data.access
@@ -146,11 +164,11 @@ export class GroupsService {
   async remove(id: string) {
     const group = await this.prisma.group.findUnique({
       where: { id },
-      select: { name: true },
+      select: { name: true, isPrivate: true },
     });
     if (!group) throw new NotFoundException('Group not found');
     await this.prisma.group.deleteMany({ where: { id } });
-    return group.name;
+    return group;
   }
 
   async mine(userId: string) {
@@ -162,14 +180,14 @@ export class GroupsService {
 
   async mineRequests(userId: string) {
     return this.prisma.groupJoinRequest.findMany({
-      where: { group: { archivedAt: null }, member: { userId } },
+      where: { group: { archivedAt: null, isPrivate: false }, member: { userId } },
       select: { createdAt: true, group: true },
       orderBy: [{ createdAt: 'asc' }, { groupId: 'asc' }],
     });
   }
 
   async members(id: string, user: AuthenticatedUser) {
-    await this.get(id);
+    await this.get(id, user);
     const privileged = hasScope(user, 'groups:members:read');
     if (!privileged) {
       const membership = await this.prisma.groupMember.findFirst({
@@ -192,11 +210,13 @@ export class GroupsService {
   async requireManager(id: string, user: AuthenticatedUser) {
     const group = await this.prisma.group.findFirst({
       where: { id, archivedAt: null },
-      select: { leaderMember: { select: { userId: true } } },
+      select: { isPrivate: true, leaderMember: { select: { userId: true } } },
     });
     if (!group) throw new NotFoundException('Group not found');
     const isAdmin =
       hasRole(user, 'admin') && hasScope(user, 'groups:members:write');
+    if (!isAdmin && group.leaderMember?.userId !== user.id && group.isPrivate)
+      throw new NotFoundException('Group not found');
     if (!isAdmin && group.leaderMember?.userId !== user.id)
       throw new ForbiddenException();
   }
@@ -217,7 +237,8 @@ export class GroupsService {
   }
 
   async requests(id: string) {
-    await this.get(id);
+    const group = await this.prisma.group.findFirst({ where: { id, archivedAt: null }, select: { id: true } });
+    if (!group) throw new NotFoundException('Group not found');
     return this.prisma.groupJoinRequest.findMany({
       where: { groupId: id },
       select: {
@@ -237,12 +258,13 @@ export class GroupsService {
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
+        if (group.isPrivate) throw new NotFoundException('Group not found');
         // Groups saved without a type take requests, like closed groups.
         if (group.access === 'information-only')
           throw new ConflictException('This group does not accept members');
         if (group.access !== 'open' && !hasRole(user, 'worker'))
           throw new ForbiddenException(
-            'Only workers can request to join a private group',
+            'Only workers can request to join a closed group',
           );
         const member = await tx.member.findUnique({
           where: { userId: user.id },
@@ -290,7 +312,9 @@ export class GroupsService {
           tx.groupJoinRequest.deleteMany({ where }),
         ]);
         if (!membership.count && !request.count)
-          throw new NotFoundException('Membership or request not found');
+          throw new NotFoundException(
+            group.isPrivate ? 'Group not found' : 'Membership or request not found',
+          );
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
