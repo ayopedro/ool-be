@@ -16,6 +16,10 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 import { visibleGroups } from './group-visibility';
+import {
+  addOwnersToCommunity,
+  lockOwnerMemberships,
+} from '../members/owner-memberships';
 
 @Injectable()
 export class GroupsService {
@@ -61,16 +65,27 @@ export class GroupsService {
 
   async get(id: string, user?: AuthenticatedUser) {
     const group = await this.prisma.group.findFirst({
-      where: { AND: [{ OR: [{ id }, { slug: id }] }, visibleGroups(user)], archivedAt: null },
+      where: {
+        AND: [{ OR: [{ id }, { slug: id }] }, visibleGroups(user)],
+        archivedAt: null,
+      },
     });
     if (!group) throw new NotFoundException('Group not found');
     return group;
   }
 
   create(data: CreateGroupDto) {
-    return this.prisma.group.create({
-      data: data.isPrivate ? { ...data, access: 'closed' } : data,
-    });
+    return this.prisma.$transaction(
+      async (tx) => {
+        await lockOwnerMemberships(tx);
+        const group = await tx.group.create({
+          data: data.isPrivate ? { ...data, access: 'closed' } : data,
+        });
+        await addOwnersToCommunity(tx, 'group', group.id);
+        return group;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async update(id: string, data: UpdateGroupDto) {
@@ -81,7 +96,8 @@ export class GroupsService {
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
-        if (data.isPrivate ?? group.isPrivate) data = { ...data, access: 'closed' };
+        if (data.isPrivate ?? group.isPrivate)
+          data = { ...data, access: 'closed' };
         if (data.isPrivate && !group.isPrivate)
           await tx.groupJoinRequest.deleteMany({ where: { groupId: id } });
         if (data.isPrivate !== undefined && data.isPrivate !== group.isPrivate)
@@ -91,7 +107,9 @@ export class GroupsService {
               data: { hiddenForPrivateGroup: data.isPrivate },
             }),
             tx.auditEvent.updateMany({
-              where: { targetId: { in: [id, ...(group.slug ? [group.slug] : [])] } },
+              where: {
+                targetId: { in: [id, ...(group.slug ? [group.slug] : [])] },
+              },
               data: { privateGroup: data.isPrivate },
             }),
           ]);
@@ -100,7 +118,9 @@ export class GroupsService {
           group.access !== data.access
         ) {
           const [members, requests] = await Promise.all([
-            tx.groupMember.count({ where: { groupId: id } }),
+            tx.groupMember.count({
+              where: { groupId: id, member: { user: { isSuperAdmin: false } } },
+            }),
             tx.groupJoinRequest.count({ where: { groupId: id } }),
           ]);
           if (members || requests) {
@@ -180,7 +200,10 @@ export class GroupsService {
 
   async mineRequests(userId: string) {
     return this.prisma.groupJoinRequest.findMany({
-      where: { group: { archivedAt: null, isPrivate: false }, member: { userId } },
+      where: {
+        group: { archivedAt: null, isPrivate: false },
+        member: { userId },
+      },
       select: { createdAt: true, group: true },
       orderBy: [{ createdAt: 'asc' }, { groupId: 'asc' }],
     });
@@ -237,7 +260,10 @@ export class GroupsService {
   }
 
   async requests(id: string) {
-    const group = await this.prisma.group.findFirst({ where: { id, archivedAt: null }, select: { id: true } });
+    const group = await this.prisma.group.findFirst({
+      where: { id, archivedAt: null },
+      select: { id: true },
+    });
     if (!group) throw new NotFoundException('Group not found');
     return this.prisma.groupJoinRequest.findMany({
       where: { groupId: id },
@@ -296,16 +322,21 @@ export class GroupsService {
   async leave(id: string, userId: string) {
     return this.prisma.$transaction(
       async (tx) => {
+        await lockOwnerMemberships(tx);
         const group = await tx.group.findFirst({
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
         const member = await tx.member.findUnique({
           where: { userId },
-          select: { id: true },
+          select: { id: true, user: { select: { isSuperAdmin: true } } },
         });
         if (!member)
           throw new ForbiddenException('A member profile is required');
+        if (member.user.isSuperAdmin)
+          throw new ForbiddenException(
+            'The account owner cannot leave a group',
+          );
         const where = { groupId: id, memberId: member.id };
         const [membership, request] = await Promise.all([
           tx.groupMember.deleteMany({ where }),
@@ -313,7 +344,9 @@ export class GroupsService {
         ]);
         if (!membership.count && !request.count)
           throw new NotFoundException(
-            group.isPrivate ? 'Group not found' : 'Membership or request not found',
+            group.isPrivate
+              ? 'Group not found'
+              : 'Membership or request not found',
           );
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -386,11 +419,22 @@ export class GroupsService {
   ) {
     return this.prisma.$transaction(
       async (tx) => {
+        await lockOwnerMemberships(tx);
         const group = await tx.group.findFirst({
           where: { id, archivedAt: null },
         });
         if (!group) throw new NotFoundException('Group not found');
         const where = { groupId: id, memberId };
+        if (!requestOnly) {
+          const member = await tx.member.findUnique({
+            where: { id: memberId },
+            select: { user: { select: { isSuperAdmin: true } } },
+          });
+          if (member?.user.isSuperAdmin)
+            throw new ForbiddenException(
+              'The account owner cannot be removed from a group',
+            );
+        }
         const result = requestOnly
           ? await tx.groupJoinRequest.deleteMany({ where })
           : await tx.groupMember.deleteMany({ where });

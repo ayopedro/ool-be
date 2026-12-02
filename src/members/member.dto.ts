@@ -119,15 +119,48 @@ export class UpdateMemberDto {
   gender?: MemberGender;
 }
 
-export class UpdateOwnMemberDto extends UpdateMemberDto {
+export class UpdateMemberDatesDto {
   @ApiPropertyOptional({
     nullable: true,
     format: 'date',
-    description: 'A valid past or current date.',
+    description:
+      'A valid past or current date. Members cannot change it once set.',
   })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   dateOfBirth?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    format: 'date',
+    description:
+      'A valid past or current date. Members cannot change it once set.',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  weddingDate?: string | null;
+}
+
+export class UpdateOwnMemberDto extends UpdateMemberDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    format: 'date',
+    description:
+      'A valid past or current date. Members cannot change it once set.',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  dateOfBirth?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    format: 'date',
+    description:
+      'A valid past or current date. Members cannot change it once set.',
+  })
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  weddingDate?: string | null;
 
   @ApiPropertyOptional({
     deprecated: true,
@@ -137,15 +170,6 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   ageVisible?: boolean;
-
-  @ApiPropertyOptional({
-    nullable: true,
-    format: 'date',
-    description: 'Wedding date. A valid past or current date; null clears it.',
-  })
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  weddingDate?: string | null;
 
   @ApiPropertyOptional({
     description:

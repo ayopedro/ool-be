@@ -12,11 +12,16 @@ import { PrismaService } from '../database/prisma.service';
 import { ageBandFor, parseDateOfBirth } from './member-age';
 import { celebrationStartDate, upcomingCelebrations } from './celebrations';
 import {
+  addOwnerToCommunities,
+  lockOwnerMemberships,
+} from './owner-memberships';
+import {
   CelebrationQueryDto,
   MemberQueryDto,
   type MemberSort,
   MemberStatus,
   UpdateMemberDto,
+  UpdateMemberDatesDto,
   UpdateOwnMemberDto,
 } from './member.dto';
 
@@ -393,15 +398,71 @@ export class MemberService {
         throw new BadRequestException(
           'First and last names are required to create a profile',
         );
-      await this.prisma.member.upsert({
-        where: { userId },
-        create: { ...data, userId, firstName, lastName },
-        update: { ...data, firstName, lastName },
-      });
-      return this.own(userId);
+      await this.prisma.$transaction(
+        async (tx) => {
+          await lockOwnerMemberships(tx);
+          const record = await tx.member.upsert({
+            where: { userId },
+            create: { ...data, userId, firstName, lastName },
+            update: {},
+            select: { id: true },
+          });
+          await addOwnerToCommunities(tx, userId);
+          await this.updateOwnFields(record.id, data, tx);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } else {
+      await this.updateOwnFields(member.id, data);
     }
-    await this.update(member.id, dto);
     return this.own(userId);
+  }
+
+  private async updateOwnFields(
+    id: string,
+    data: ReturnType<MemberService['updateData']>,
+    client: Pick<Prisma.TransactionClient, 'member'> = this.prisma,
+  ) {
+    const checks: Prisma.MemberWhereInput[] = [];
+    for (const field of ['dateOfBirth', 'weddingDate'] as const) {
+      if (data[field] !== undefined) {
+        checks.push({
+          OR: [
+            { [field]: null },
+            ...(data[field] ? [{ [field]: data[field] }] : []),
+          ],
+        });
+      }
+    }
+    const updated = await client.member.updateMany({
+      where: { id, AND: checks },
+      data,
+    });
+    if (!updated.count)
+      throw new ConflictException(
+        'Date of birth and wedding date cannot be changed once set. Contact an admin for corrections.',
+      );
+  }
+
+  async adminDates(id: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { id },
+      select: { dateOfBirth: true, weddingDate: true },
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    return {
+      dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+      weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
+    };
+  }
+
+  async updateDates(id: string, dto: UpdateMemberDatesDto) {
+    const updated = await this.prisma.member.updateMany({
+      where: { id },
+      data: this.updateData(dto),
+    });
+    if (!updated.count) throw new NotFoundException('Member profile not found');
+    return this.adminDates(id);
   }
 
   private updateData(dto: UpdateOwnMemberDto) {

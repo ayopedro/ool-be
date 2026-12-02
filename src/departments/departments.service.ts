@@ -14,6 +14,10 @@ import {
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
+import {
+  addOwnersToCommunity,
+  lockOwnerMemberships,
+} from '../members/owner-memberships';
 import { randomUUID } from 'node:crypto';
 import type {
   CreateDepartmentDto,
@@ -218,67 +222,76 @@ export class DepartmentsService {
 
   async create(dto: CreateDepartmentDto) {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        const { leaderUserId, leaderMemberId, ...details } = dto;
-        if (leaderMemberId) {
-          const id = randomUUID();
-          await tx.department.create({
-            data: {
-              ...details,
-              isPublic: true,
-              leaderUserId: null,
-              leaderName: '',
-              id,
+      return await this.prisma.$transaction(
+        async (tx) => {
+          await lockOwnerMemberships(tx);
+          const { leaderUserId, leaderMemberId, ...details } = dto;
+          if (leaderMemberId) {
+            const id = randomUUID();
+            await tx.department.create({
+              data: {
+                ...details,
+                isPublic: true,
+                leaderUserId: null,
+                leaderName: '',
+                id,
+              },
+            });
+            await addOwnersToCommunity(tx, 'department', id);
+            const department = await tx.department.update({
+              where: { id },
+              data: await this.assignLeader(tx, id, leaderMemberId),
+              select: departmentFields,
+            });
+            return presentDepartment(department);
+          }
+          if (!leaderUserId) {
+            // The leader can be chosen later from the department's members.
+            const department = await tx.department.create({
+              data: {
+                ...details,
+                isPublic: true,
+                leaderUserId: null,
+                leaderName: '',
+                id: randomUUID(),
+              },
+              select: departmentFields,
+            });
+            await addOwnersToCommunity(tx, 'department', department.id);
+            return presentDepartment(department);
+          }
+          await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leaderUserId} FOR UPDATE`;
+          const user = await tx.user.findFirst({
+            where: {
+              id: leaderUserId,
+              roles: { some: { name: 'admin' } },
+              isActive: true,
+              isSuspended: false,
             },
+            select: { member: { select: { firstName: true, lastName: true } } },
           });
-          const department = await tx.department.update({
-            where: { id },
-            data: await this.assignLeader(tx, id, leaderMemberId),
-            select: departmentFields,
-          });
-          return presentDepartment(department);
-        }
-        if (!leaderUserId) {
-          // The leader can be chosen later from the department's members.
+          if (!user)
+            throw new BadRequestException(
+              'Leader must be an active admin user',
+            );
+          const leaderName = user.member
+            ? `${user.member.firstName} ${user.member.lastName}`
+            : 'Department leader';
           const department = await tx.department.create({
             data: {
               ...details,
               isPublic: true,
-              leaderUserId: null,
-              leaderName: '',
+              leaderUserId,
+              leaderName,
               id: randomUUID(),
             },
             select: departmentFields,
           });
+          await addOwnersToCommunity(tx, 'department', department.id);
           return presentDepartment(department);
-        }
-        await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leaderUserId} FOR UPDATE`;
-        const user = await tx.user.findFirst({
-          where: {
-            id: leaderUserId,
-            roles: { some: { name: 'admin' } },
-            isActive: true,
-            isSuspended: false,
-          },
-          select: { member: { select: { firstName: true, lastName: true } } },
-        });
-        if (!user)
-          throw new BadRequestException('Leader must be an active admin user');
-        const leaderName = user.member
-          ? `${user.member.firstName} ${user.member.lastName}`
-          : 'Department leader';
-        const department = await tx.department.create({
-          data: {
-            ...details,
-            isPublic: true,
-            leaderUserId,
-            leaderName,
-            id: randomUUID(),
-          },
-          select: departmentFields,
-        });
-        return presentDepartment(department);
-      });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
     } catch (error) {
       this.throwKnownError(error);
     }
@@ -396,7 +409,16 @@ export class DepartmentsService {
   async removeMember(id: string, memberId: string) {
     try {
       return await this.prisma.$transaction(async (tx) => {
+        await lockOwnerMemberships(tx);
         await this.lockDepartment(tx, id, true);
+        const member = await tx.member.findUnique({
+          where: { id: memberId },
+          select: { user: { select: { isSuperAdmin: true } } },
+        });
+        if (member?.user.isSuperAdmin)
+          throw new ForbiddenException(
+            'The account owner cannot be removed from a department',
+          );
         const membership = await tx.departmentMembership.deleteMany({
           where: { departmentId: id, memberId },
         });
