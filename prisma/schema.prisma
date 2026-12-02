@@ -501,9 +501,9 @@ model Fellowship {
   onlineMeetingUrl   String?
   venueName          String?
   address            String?
-  leaderMemberId     String
+  leaderMemberId     String?
   createdAt          DateTime                      @default(now())
-  leader             Member                        @relation("FellowshipLeader", fields: [leaderMemberId], references: [id], onDelete: Restrict)
+  leader             Member?                       @relation("FellowshipLeader", fields: [leaderMemberId], references: [id], onDelete: Restrict)
   memberships        FellowshipMembership[]
   membershipRequests FellowshipMembershipRequest[]
   posts              FellowshipPost[]

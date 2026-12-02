@@ -116,7 +116,11 @@ Creating a fellowship with `POST /fellowships` requires the `admin` role and
 the `fellowships:create` scope. The migration registers the scope without
 granting it to existing profiles. An access manager with this scope can add it
 to an admin permission profile and assign the profile; super admins have all
-scopes. `GET /auth/me` returns the current role and effective scopes.
+scopes. `GET /auth/me` returns the current role and effective scopes. A
+fellowship may be created without a leader; its creator is not automatically
+assigned. Admins with `fellowships:manage` can update its details and leader
+using `PUT /fellowships/:id`. When a leader is changed, the former leader
+remains a member. Fellowship managers can handle requests when no leader is set.
 
 Sunday bulletins are public: `GET /bulletins` lists `{id, sundayDate, title,
 createdAt}` newest Sunday first, and `GET /bulletins/:id/pdf` views the PDF

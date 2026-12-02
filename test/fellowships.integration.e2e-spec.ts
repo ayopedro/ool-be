@@ -19,6 +19,7 @@ import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 for (const [method, types] of Object.entries({
   list: [FellowshipDirectoryQueryDto, Object],
   create: [CreateFellowshipDto, Object],
+  update: [String, CreateFellowshipDto, Object],
   posts: [String, FellowshipDirectoryQueryDto],
   replies: [String, String, FellowshipDirectoryQueryDto],
   createPost: [String, CreateFellowshipPostDto, Object],
@@ -42,11 +43,16 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
   let leaderId: string;
   let applicantId: string;
   let outsiderId: string;
+  let newMemberId: string;
+  let newMemberUserId: string;
   let applicantMemberId: string;
+  let leaderMemberId: string;
+  let outsiderMemberId: string;
   let fellowshipId: string;
   let secondId: string;
+  let unledId: string;
   let slug: string;
-  const emails = ['leader', 'applicant', 'outsider'].map(
+  const emails = ['leader', 'applicant', 'outsider', 'new-member'].map(
     (name) => `${name}-${suffix}@example.test`,
   );
   const roleName = `fellowship-test-${suffix}`;
@@ -102,8 +108,12 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
         prisma.user.create({
           data: {
             email,
-            roles: { connect: { id: index === 1 ? role.id : adminRole.id } },
-            permissionProfileId: index === 1 ? null : profile.id,
+            roles: {
+              connect: {
+                id: index === 1 || index === 3 ? role.id : adminRole.id,
+              },
+            },
+            permissionProfileId: index === 1 || index === 3 ? null : profile.id,
             emailVerified: true,
             member: { create: { firstName: `User${index}`, lastName: 'Test' } },
           },
@@ -113,6 +123,10 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     );
     [leaderId, applicantId, outsiderId] = users.map((user) => user.id);
     applicantMemberId = users[1].member!.id;
+    leaderMemberId = users[0].member!.id;
+    outsiderMemberId = users[2].member!.id;
+    newMemberUserId = users[3].id;
+    newMemberId = users[3].member!.id;
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(PrismaService)
       .useValue(prisma)
@@ -126,7 +140,9 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
   afterAll(async () => {
     if (prisma) {
       await prisma.fellowship.deleteMany({
-        where: { id: { in: [fellowshipId, secondId].filter(Boolean) } },
+        where: {
+          id: { in: [fellowshipId, secondId, unledId].filter(Boolean) },
+        },
       });
       await prisma.user.deleteMany({ where: { email: { in: emails } } });
       await prisma.permissionProfile.deleteMany({
@@ -142,7 +158,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
   it('enforces membership approval, isolation, public wall reads and address privacy', async () => {
     await request(app.getHttpServer())
       .post('/fellowships')
-      .send(body)
+      .send({ ...body, leaderMemberId })
       .expect(401);
     await request(app.getHttpServer())
       .post('/fellowships')
@@ -162,7 +178,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     const created = await request(app.getHttpServer())
       .post('/fellowships')
       .set('Authorization', bearer(leaderId))
-      .send(body)
+      .send({ ...body, leaderMemberId })
       .expect(201);
     fellowshipId = created.body.data.id;
     slug = created.body.data.slug;
@@ -182,6 +198,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
         onlineMeetingUrl: undefined,
         address: undefined,
         venueName: undefined,
+        leaderMemberId: outsiderMemberId,
       })
       .expect(201);
     secondId = other.body.data.id;
@@ -470,5 +487,119 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     } while (cursor && replies.length <= replyIds.length);
     expect(cursor).toBeNull();
     expect(replies).toEqual(replyIds);
+  });
+
+  it('creates without a leader and restricts editing to fellowship managers', async () => {
+    const created = await request(app.getHttpServer())
+      .post('/fellowships')
+      .set('Authorization', bearer(leaderId))
+      .send({ ...body, name: `Unled ${suffix}` })
+      .expect(201);
+    unledId = created.body.data.id;
+    expect(created.body.data).toMatchObject({
+      leader: null,
+      leaderName: null,
+      memberCount: 0,
+      currentUserMembershipState: 'NONE',
+    });
+    const pending = await request(app.getHttpServer())
+      .post(`/fellowships/${unledId}/membership-requests`)
+      .set('Authorization', bearer(newMemberUserId))
+      .expect(201);
+    expect(pending.body.data.status).toBe('PENDING');
+
+    await request(app.getHttpServer())
+      .put(`/fellowships/${unledId}`)
+      .set('Authorization', bearer(leaderId))
+      .send({ ...body, leaderMemberId: applicantMemberId })
+      .expect(403);
+    await request(app.getHttpServer())
+      .put(`/fellowships/${fellowshipId}`)
+      .set('Authorization', bearer(leaderId))
+      .send({ ...body, leaderMemberId })
+      .expect(403);
+
+    const scope = await prisma.scope.upsert({
+      where: { name: 'fellowships:manage' },
+      create: { name: 'fellowships:manage' },
+      update: {},
+    });
+    const managerProfile = await prisma.permissionProfile.create({
+      data: {
+        name: `fellowship-manager-${suffix}`,
+        scopes: { connect: { id: scope.id } },
+      },
+    });
+    await prisma.user.update({
+      where: { id: leaderId },
+      data: { permissionProfileId: managerProfile.id },
+    });
+    try {
+      await request(app.getHttpServer())
+        .post(
+          `/fellowships/${unledId}/membership-requests/${newMemberId}/approve`,
+        )
+        .set('Authorization', bearer(leaderId))
+        .expect(201);
+      await request(app.getHttpServer())
+        .put(`/fellowships/${unledId}`)
+        .set('Authorization', bearer(leaderId))
+        .send({ ...body, leaderMemberId: randomUUID() })
+        .expect(404);
+      await request(app.getHttpServer())
+        .put(`/fellowships/${unledId}`)
+        .set('Authorization', bearer(leaderId))
+        .send({ ...body, leaderMemberId: applicantMemberId })
+        .expect(409);
+      const saved = await request(app.getHttpServer())
+        .put(`/fellowships/${unledId}`)
+        .set('Authorization', bearer(leaderId))
+        .send({
+          ...body,
+          name: `Updated ${suffix}`,
+          meetingMode: 'IN_PERSON',
+          onlineMeetingUrl: undefined,
+          leaderMemberId,
+        })
+        .expect(200);
+      expect(saved.body.data).toMatchObject({
+        name: `Updated ${suffix}`,
+        leader: { memberId: leaderMemberId },
+        memberCount: 2,
+        onlineMeetingUrl: null,
+      });
+      const cleared = await request(app.getHttpServer())
+        .put(`/fellowships/${unledId}`)
+        .set('Authorization', bearer(leaderId))
+        .send({
+          ...body,
+          meetingMode: 'ONLINE',
+          venueName: undefined,
+          address: undefined,
+          leaderMemberId: null,
+        })
+        .expect(200);
+      expect(cleared.body.data).toMatchObject({
+        leader: null,
+        leaderName: null,
+        memberCount: 2,
+      });
+      expect(
+        await prisma.fellowship.findUniqueOrThrow({ where: { id: unledId } }),
+      ).toMatchObject({ leaderMemberId: null, address: null, venueName: null });
+      const audit = await prisma.auditEvent.findFirst({
+        where: { action: 'fellowship_update', targetId: unledId },
+        orderBy: { createdAt: 'desc' },
+      });
+      expect(audit?.targetLabel).toBe(body.name);
+    } finally {
+      await prisma.user.update({
+        where: { id: leaderId },
+        data: { permissionProfileId: null },
+      });
+      await prisma.permissionProfile.delete({
+        where: { id: managerProfile.id },
+      });
+    }
   });
 });

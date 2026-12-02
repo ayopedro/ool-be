@@ -127,7 +127,7 @@ export const SCOPE_CATALOG = {
     category: 'Fellowships',
     label: 'Manage fellowships',
     description:
-      'Approve or decline requests to join any fellowship and delete posts on fellowship walls, for example when a leader is away.',
+      'Edit fellowship details and leaders, manage join requests and delete posts on fellowship walls.',
   },
   'manuals:manage': {
     category: 'Fellowships',

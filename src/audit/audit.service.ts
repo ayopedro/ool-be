@@ -35,6 +35,7 @@ export type AuditAction =
   | 'department_member_add'
   | 'department_member_remove'
   | 'fellowship_create'
+  | 'fellowship_update'
   | 'fellowship_membership_request'
   | 'fellowship_membership_approve'
   | 'fellowship_membership_reject'

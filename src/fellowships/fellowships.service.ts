@@ -93,26 +93,77 @@ export class FellowshipsService {
           },
           select: { id: true },
         })
-      : await this.prisma.member.findUnique({
-          where: { userId },
-          select: { id: true },
-        });
-    if (!member)
-      throw leaderMemberId
-        ? new NotFoundException('Leader not found')
-        : new ForbiddenException('A member profile is required');
+      : null;
+    if (leaderMemberId && !member)
+      throw new NotFoundException('Leader not found');
 
     const slug = `${this.slugify(dto.name)}-${randomUUID().slice(0, 8)}`;
     const fellowship = await this.prisma.$transaction(async (tx) => {
       const created = await tx.fellowship.create({
-        data: { ...fields, slug, leaderMemberId: member.id },
+        data: { ...fields, slug, leaderMemberId: member?.id ?? null },
       });
-      await tx.fellowshipMembership.create({
-        data: { fellowshipId: created.id, memberId: member.id },
-      });
+      if (member)
+        await tx.fellowshipMembership.create({
+          data: { fellowshipId: created.id, memberId: member.id },
+        });
       return created;
     });
     return this.get(fellowship.id, userId);
+  }
+
+  async update(id: string, dto: CreateFellowshipDto, userId: string) {
+    await this.prisma.$transaction(
+      async (tx) => {
+        const current = await tx.fellowship.findUnique({
+          where: { id },
+          select: { leaderMemberId: true },
+        });
+        if (!current) throw new NotFoundException('Fellowship not found');
+        if (
+          dto.leaderMemberId &&
+          dto.leaderMemberId !== current.leaderMemberId
+        ) {
+          const leader = await tx.member.findFirst({
+            where: {
+              id: dto.leaderMemberId,
+              user: { isActive: true, isSuspended: false },
+            },
+            select: { id: true },
+          });
+          if (!leader) throw new NotFoundException('Leader not found');
+          const other = await this.otherFellowship(tx, leader.id, id);
+          if (other)
+            throw new ConflictException(
+              `This member is already part of ${other}. Members belong to one house fellowship.`,
+            );
+          await tx.fellowshipMembership.upsert({
+            where: {
+              fellowshipId_memberId: { fellowshipId: id, memberId: leader.id },
+            },
+            create: { fellowshipId: id, memberId: leader.id },
+            update: {},
+          });
+          await tx.fellowshipMembershipRequest.deleteMany({
+            where: { memberId: leader.id },
+          });
+        }
+        await tx.fellowship.update({
+          where: { id },
+          data: {
+            ...dto,
+            leaderMemberId: dto.leaderMemberId ?? null,
+            onlineMeetingUrl:
+              dto.meetingMode === 'IN_PERSON' ? null : dto.onlineMeetingUrl,
+            venueName:
+              dto.meetingMode === 'ONLINE' ? null : (dto.venueName ?? null),
+            address:
+              dto.meetingMode === 'ONLINE' ? null : (dto.address ?? null),
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+    return this.get(id, userId);
   }
 
   async meetingLocation(id: string) {
@@ -280,7 +331,7 @@ export class FellowshipsService {
         select: { firstName: true, lastName: true },
       }),
     ]);
-    if (!fellowship || !requester) return;
+    if (!fellowship?.leader || !requester) return;
     await this.notifications.membership({
       recipientUserId: fellowship.leader.userId,
       title: 'New membership request',
@@ -589,7 +640,7 @@ export class FellowshipsService {
     if (
       !asManager &&
       post.author.userId !== userId &&
-      post.fellowship.leader.userId !== userId
+      post.fellowship.leader?.userId !== userId
     )
       throw new ForbiddenException();
     await this.prisma.fellowshipPost.deleteMany({
@@ -662,8 +713,9 @@ export class FellowshipsService {
   }
 
   private present(item: FellowshipRecord, state: MembershipState | null) {
-    const leaderName =
-      `${item.leader.firstName} ${item.leader.lastName}`.trim();
+    const leaderName = item.leader
+      ? `${item.leader.firstName} ${item.leader.lastName}`.trim()
+      : null;
     return {
       id: item.id,
       slug: item.slug,
@@ -676,11 +728,13 @@ export class FellowshipsService {
       meetingMode: item.meetingMode,
       onlineMeetingUrl: item.onlineMeetingUrl,
       venueName: item.venueName,
-      leader: {
-        id: item.leader.userId,
-        memberId: item.leader.id,
-        displayName: leaderName,
-      },
+      leader: item.leader
+        ? {
+            id: item.leader.userId,
+            memberId: item.leader.id,
+            displayName: leaderName,
+          }
+        : null,
       leaderName,
       memberCount: item._count.memberships,
       currentUserMembershipState: state,

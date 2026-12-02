@@ -6,6 +6,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -82,6 +83,7 @@ const fellowshipSchema = {
     venueName: { type: 'string' as const, nullable: true },
     leader: {
       type: 'object' as const,
+      nullable: true,
       required: ['id', 'memberId', 'displayName'],
       properties: {
         id: { type: 'string' as const },
@@ -89,7 +91,7 @@ const fellowshipSchema = {
         displayName: { type: 'string' as const },
       },
     },
-    leaderName: { type: 'string' as const },
+    leaderName: { type: 'string' as const, nullable: true },
     memberCount: { type: 'integer' as const },
     currentUserMembershipState: {
       type: 'string' as const,
@@ -154,6 +156,25 @@ export class FellowshipsController {
   @AdminScopes('fellowships:create')
   create(@Body() dto: CreateFellowshipDto, @Req() request: RequestWithUser) {
     return this.fellowships.create(dto, request.user.id);
+  }
+
+  @Put(':id')
+  @Audit('fellowship_update')
+  @ApiEnvelope(200, fellowshipSchema)
+  @ApiErrors(400, 401, 403, 404, 409)
+  @ApiOperation({
+    summary: 'Update a fellowship',
+    description: 'Requires the admin role and fellowships:manage scope.',
+  })
+  @AdminScopes('fellowships:manage')
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateFellowshipDto,
+    @Req() request: RequestWithUser,
+  ) {
+    const updated = await this.fellowships.update(id, dto, request.user.id);
+    request.auditTarget = updated.name;
+    return updated;
   }
 
   @Get(':id/membership-requests')

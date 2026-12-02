@@ -109,11 +109,12 @@ export class CreateFellowshipDto {
 
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'Who leads it. Defaults to the admin creating it.',
+    nullable: true,
+    description: 'The member who leads the fellowship, if assigned.',
   })
   @IsOptional()
   @IsUUID()
-  leaderMemberId?: string;
+  leaderMemberId?: string | null;
 }
 
 export class CreateFellowshipPostDto {
