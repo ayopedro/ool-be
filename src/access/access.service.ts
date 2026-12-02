@@ -326,10 +326,14 @@ export class AccessService implements OnApplicationBootstrap {
       if (!target) throw new NotFoundException('User not found');
       if (
         !target.roles.length ||
-        target.roles.some((role) => !['admin', 'member'].includes(role.name))
+        target.roles.some(
+          (role) => !['admin', 'member', 'worker'].includes(role.name),
+        )
       )
         throw new ConflictException('Unsupported user role');
       const names = [...new Set(dto.roles ?? (dto.role ? [dto.role] : []))];
+      if (names.includes('worker') && !names.includes('member'))
+        names.push('member');
       const wantsAdmin = names.includes('admin');
       if (target.isSuperAdmin && !wantsAdmin)
         throw new ForbiddenException('Cannot demote the super admin');

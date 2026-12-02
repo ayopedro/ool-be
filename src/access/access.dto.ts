@@ -85,7 +85,7 @@ export class PermissionProfileDto {
 export class AssignRoleDto {
   @ApiPropertyOptional({
     type: 'array',
-    items: { type: 'string', enum: ['member', 'admin'] },
+    items: { type: 'string', enum: ['member', 'worker', 'admin'] },
     uniqueItems: true,
     description:
       'The full set of roles to hold. Required unless the legacy `role` is sent.',
@@ -94,16 +94,16 @@ export class AssignRoleDto {
   @IsArray()
   @ArrayNotEmpty()
   @ArrayUnique()
-  @IsIn(['member', 'admin'], { each: true })
-  roles?: ('member' | 'admin')[];
+  @IsIn(['member', 'worker', 'admin'], { each: true })
+  roles?: ('member' | 'worker' | 'admin')[];
 
   @ApiPropertyOptional({
-    enum: ['member', 'admin'],
+    enum: ['member', 'worker', 'admin'],
     description: 'Legacy single role; ignored when `roles` is sent.',
   })
   @ValidateIf((dto: AssignRoleDto) => dto.roles === undefined)
-  @IsIn(['member', 'admin'])
-  role?: 'member' | 'admin';
+  @IsIn(['member', 'worker', 'admin'])
+  role?: 'member' | 'worker' | 'admin';
 
   @ApiPropertyOptional({
     format: 'uuid',

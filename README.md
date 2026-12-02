@@ -86,21 +86,24 @@ backend request traces. Browser and backend signals are distinguished by
 
 ## Directory and features
 
-The directory seed inserts the original five groups and three public departments
-by slug. Re-running it does not overwrite existing records, unarchive them, or
-change their visibility. Existing departments are private by default; only the
-new seed records are marked public. Departments with matching slugs are left
-unchanged. Stop group writes while running the seed: if an existing group without
+The directory seed inserts the original five groups and three departments
+by slug. Re-running it does not overwrite existing records or unarchive them.
+Stop group writes while running the seed: if an existing group without
 a slug has the exact name of a seed group, seeding stops before making changes.
 Review each reported UUID, including archived records. If it is the intended
 group, assign its legacy slug to it after checking that slug is unused; otherwise
 rename the unrelated group. Resolve every conflict and rerun the seed. No
-existing group is automatically matched, modified, or unarchived. Public department
-visibility can be managed using `isPublic` on the authorized department create
-and update APIs. Public directory routes are `GET /groups`, `GET /groups/:id`
+existing group is automatically matched, modified, or unarchived. All active
+departments are visible in the public directory; their walls and membership
+details remain restricted. The migration makes existing departments public.
+Public directory routes are `GET /groups`, `GET /groups/:id`
 (UUID or slug), `GET /departments/public`, and
 `GET /departments/public/:slug`. Archived records are excluded. Public
 departments expose their configured `leaderName`, not member details.
+Workers can request to join departments and private groups and create or edit
+rotas for teams they belong to. They cannot delete rotas or manage team members,
+posts or events by virtue of the worker role. Access managers assign worker
+alongside the member role; admin access and its scopes remain separate.
 Creating a department requires `leaderUserId` instead of `leaderName`. Call
 `GET /departments/eligible-leaders` with the `departments:create` scope to list
 active, unsuspended admin users as `{ id, name }`. Accounts without a member

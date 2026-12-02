@@ -96,7 +96,7 @@ export class DepartmentsService {
 
   listPublic() {
     return this.prisma.department.findMany({
-      where: { isPublic: true, archived: false },
+      where: { archived: false },
       select: publicDepartmentFields,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
@@ -104,7 +104,7 @@ export class DepartmentsService {
 
   async getPublic(slug: string) {
     const department = await this.prisma.department.findFirst({
-      where: { slug, isPublic: true, archived: false },
+      where: { slug, archived: false },
       select: publicDepartmentFields,
     });
     if (!department) throw new NotFoundException('Department not found');
@@ -216,7 +216,13 @@ export class DepartmentsService {
         if (leaderMemberId) {
           const id = randomUUID();
           await tx.department.create({
-            data: { ...details, leaderUserId: null, leaderName: '', id },
+            data: {
+              ...details,
+              isPublic: true,
+              leaderUserId: null,
+              leaderName: '',
+              id,
+            },
           });
           const department = await tx.department.update({
             where: { id },
@@ -230,6 +236,7 @@ export class DepartmentsService {
           const department = await tx.department.create({
             data: {
               ...details,
+              isPublic: true,
               leaderUserId: null,
               leaderName: '',
               id: randomUUID(),
@@ -254,7 +261,13 @@ export class DepartmentsService {
           ? `${user.member.firstName} ${user.member.lastName}`
           : 'Department leader';
         const department = await tx.department.create({
-          data: { ...details, leaderUserId, leaderName, id: randomUUID() },
+          data: {
+            ...details,
+            isPublic: true,
+            leaderUserId,
+            leaderName,
+            id: randomUUID(),
+          },
           select: departmentFields,
         });
         return presentDepartment(department);
@@ -282,7 +295,7 @@ export class DepartmentsService {
               : await this.assignLeader(tx, id, leaderMemberId);
         const department = await tx.department.update({
           where: { id },
-          data: { ...details, ...leader },
+          data: { ...details, isPublic: true, ...leader },
           select: departmentFields,
         });
         return presentDepartment(department);
@@ -442,13 +455,22 @@ export class DepartmentsService {
   }
 
   /** The department's leader, or an admin who edits departments: they plan its rota. */
-  async requireRosterManager(user: AuthenticatedUser, id: string) {
+  async requireRosterManager(
+    user: AuthenticatedUser,
+    id: string,
+    allowWorker = false,
+  ) {
     const department = await this.prisma.department.findFirst({
       where: { id, archived: false },
       select: {
         id: true,
         leaderUserId: true,
         leader: { select: { member: { select: { userId: true } } } },
+        memberships: {
+          where: { member: { userId: user.id } },
+          select: { memberId: true },
+          take: 1,
+        },
       },
     });
     if (!department) throw new NotFoundException('Department not found');
@@ -457,7 +479,12 @@ export class DepartmentsService {
       department.leader?.member.userId === user.id;
     const isAdmin =
       hasRole(user, 'admin') && hasScope(user, 'departments:edit');
-    if (!isLeader && !isAdmin) throw new ForbiddenException();
+    const isWorkerMember =
+      allowWorker &&
+      hasRole(user, 'worker') &&
+      department.memberships.length > 0;
+    if (!isLeader && !isAdmin && !isWorkerMember)
+      throw new ForbiddenException();
     return department;
   }
 
@@ -479,11 +506,15 @@ export class DepartmentsService {
     return Boolean(department);
   }
 
-  /** Ask to join a public department. The leader is told. */
+  /** Workers can ask to join any active department. The leader is told. */
   async requestToJoin(user: AuthenticatedUser, id: string) {
+    if (!hasRole(user, 'worker'))
+      throw new ForbiddenException(
+        'Only workers can request to join a department',
+      );
     const member = await this.memberFor(user.id);
     const department = await this.prisma.department.findFirst({
-      where: { id, archived: false, isPublic: true },
+      where: { id, archived: false },
       select: {
         name: true,
         leaderUserId: true,

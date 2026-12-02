@@ -199,6 +199,21 @@ export class GroupsService {
       throw new ForbiddenException();
   }
 
+  async requireRosterManager(id: string, user: AuthenticatedUser) {
+    if (hasRole(user, 'worker')) {
+      const membership = await this.prisma.groupMember.findFirst({
+        where: {
+          groupId: id,
+          group: { archivedAt: null },
+          member: { userId: user.id },
+        },
+        select: { memberId: true },
+      });
+      if (membership) return;
+    }
+    await this.requireManager(id, user);
+  }
+
   async requests(id: string) {
     await this.get(id);
     return this.prisma.groupJoinRequest.findMany({
@@ -211,7 +226,7 @@ export class GroupsService {
     });
   }
 
-  async join(id: string, userId: string) {
+  async join(id: string, user: AuthenticatedUser) {
     return this.prisma.$transaction(
       async (tx) => {
         const group = await tx.group.findFirst({
@@ -221,8 +236,12 @@ export class GroupsService {
         // Groups saved without a type take requests, like closed groups.
         if (group.access === 'information-only')
           throw new ConflictException('This group does not accept members');
+        if (group.access !== 'open' && !hasRole(user, 'worker'))
+          throw new ForbiddenException(
+            'Only workers can request to join a private group',
+          );
         const member = await tx.member.findUnique({
-          where: { userId },
+          where: { userId: user.id },
           select: { id: true },
         });
         if (!member)

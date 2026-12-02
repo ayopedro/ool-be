@@ -67,6 +67,7 @@ describe('access management', () => {
       description: null,
       scopes: [{ id: 'scope', name: 'events:read' }],
     });
+
     tx.permissionProfile.create.mockResolvedValue({
       id: 'profile',
       scopes: [],
@@ -76,6 +77,27 @@ describe('access management', () => {
       roles: [{ name: 'admin' }],
       permissionProfile: { id: 'profile', name: 'Events' },
     });
+  });
+
+  it('assigns the member role alongside worker, including when worker is the only requested role', async () => {
+    tx.user.update.mockResolvedValue({
+      id: 'target',
+      roles: [{ name: 'member' }, { name: 'worker' }],
+      permissionProfile: null,
+    });
+    await service.assign(manager.id, 'target', { roles: ['worker'] });
+    expect(tx.role.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { name: { in: ['worker', 'member'] } },
+      }),
+    );
+    expect(tx.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          roles: { set: [{ id: 'worker' }, { id: 'member' }] },
+        }),
+      }),
+    );
   });
 
   it('lists members alphabetically when no search is given', async () => {

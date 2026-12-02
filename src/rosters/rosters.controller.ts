@@ -54,7 +54,7 @@ export class RostersController {
   @ApiOperation({
     summary: 'Save a department’s rota for a month',
     description:
-      'For the department leader and admins who edit departments. With notify, everyone on it is told their duties.',
+      'For workers in the department, its leader and admins who edit departments. With notify, everyone on it is told their duties.',
   })
   @ApiErrors(400, 401, 403, 404)
   async saveDepartment(
@@ -63,7 +63,7 @@ export class RostersController {
     @Param('month') month: string,
     @Body() dto: SaveRosterDto,
   ) {
-    await this.departments.requireRosterManager(request.user, id);
+    await this.departments.requireRosterManager(request.user, id, true);
     return this.rosters.save(
       { kind: 'department', id },
       month,
@@ -109,7 +109,7 @@ export class RostersController {
   @ApiOperation({
     summary: 'Save a group’s rota for a month',
     description:
-      'For the group leader and admins who manage group members. With notify, everyone on it is told their duties.',
+      'For workers in the group, its leader and admins who manage group members. With notify, everyone on it is told their duties.',
   })
   @ApiErrors(400, 401, 403, 404)
   async saveGroup(
@@ -118,7 +118,7 @@ export class RostersController {
     @Param('month') month: string,
     @Body() dto: SaveRosterDto,
   ) {
-    await this.groups.requireManager(id, request.user);
+    await this.groups.requireRosterManager(id, request.user);
     return this.rosters.save(
       { kind: 'group', id },
       month,
