@@ -15,6 +15,32 @@ import {
 import type { NotificationsQueryDto } from './notifications.dto';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 
+/**
+ * From 6pm in the UK, tomorrow's date (YYYY-MM-DD): events without a start time are reminded
+ * the evening before. Null earlier in the day.
+ */
+export function eveningBefore(now: Date) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Europe/London',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(now)
+      .map((part) => [part.type, part.value]),
+  );
+  if (Number(parts.hour) < 18) return null;
+  const today = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+  );
+  return new Date(today + 86_400_000).toISOString().slice(0, 10);
+}
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -25,16 +51,20 @@ export class NotificationsService {
     return {
       userId,
       AND: [
-        { OR: [
-          { fellowshipId: null },
-          { fellowship: { memberships: { some: { member: { userId } } } } },
-        ] },
-        { OR: [
-          { groupId: null },
-          { group: { isPrivate: false } },
-          { group: { members: { some: { member: { userId } } } } },
-          { group: { leaderMember: { userId } } },
-        ] },
+        {
+          OR: [
+            { fellowshipId: null },
+            { fellowship: { memberships: { some: { member: { userId } } } } },
+          ],
+        },
+        {
+          OR: [
+            { groupId: null },
+            { group: { isPrivate: false } },
+            { group: { members: { some: { member: { userId } } } } },
+            { group: { leaderMember: { userId } } },
+          ],
+        },
       ],
     };
   }
@@ -729,12 +759,19 @@ export class NotificationsService {
   @Cron(CronExpression.EVERY_MINUTE)
   async sendDueEventReminders() {
     const now = new Date();
+    const evening = eveningBefore(now);
     const events = await this.prisma.event.findMany({
       where: {
-        startsAt: {
-          gt: now,
-          lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
-        },
+        // Timed events a day ahead; events without a time from 6pm the evening before.
+        OR: [
+          {
+            startsAt: {
+              gt: now,
+              lte: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+            },
+          },
+          ...(evening ? [{ startsAt: null, date: evening }] : []),
+        ],
         sendReminder: true,
         status: 'PUBLISHED',
         // Repeating events (like weekly services) would remind people every week.
@@ -760,12 +797,12 @@ export class NotificationsService {
       await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${eventId} FOR UPDATE`;
       const event = await tx.event.findUnique({ where: { id: eventId } });
       const now = Date.now();
-      if (
-        !event?.startsAt ||
-        event.startsAt.getTime() <= now ||
-        event.startsAt.getTime() > now + 24 * 60 * 60 * 1000
-      )
-        return;
+      if (!event) return;
+      const due = event.startsAt
+        ? event.startsAt.getTime() > now &&
+          event.startsAt.getTime() <= now + 24 * 60 * 60 * 1000
+        : event.date === eveningBefore(new Date(now));
+      if (!due) return;
       const claimed = await tx.eventReminder.createMany({
         data: [{ eventId }],
         skipDuplicates: true,

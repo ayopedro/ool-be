@@ -1,10 +1,12 @@
-import type { EventRepeat } from '../generated/prisma/client';
+import type { EventRepeat, Prisma } from '../generated/prisma/client';
 
 export type RepeatRule = {
   date: string;
   repeat: EventRepeat | null;
   repeatUntil: string | null;
   skipDates: string[];
+  /** Last day of a one-off event that spans several days. */
+  endDate?: string | null;
 };
 
 const DAY_MS = 86_400_000;
@@ -60,6 +62,7 @@ export function withReplacements<T extends RepeatRule>(
     date: rule.date,
     repeat: rule.repeat,
     repeatUntil: rule.repeatUntil,
+    endDate: rule.endDate ?? null,
     skipDates: [
       ...rule.skipDates,
       ...(rule.replacements ?? []).map((item) => item.date),
@@ -75,7 +78,15 @@ export function occurrences(rule: RepeatRule, from: string, to: string) {
       : to;
   const dates: string[] = [];
   if (!rule.repeat) {
-    if (rule.date >= from && rule.date <= to) dates.push(rule.date);
+    // A one-off event is on every day from its date to its last day.
+    const last =
+      rule.endDate && rule.endDate > rule.date ? rule.endDate : rule.date;
+    for (
+      let date = rule.date > from ? rule.date : from;
+      date <= last && date <= to;
+      date = addDays(date, 1)
+    )
+      dates.push(date);
   } else if (rule.repeat === 'MONTHLY') {
     const day = weekday(rule.date);
     const n = weekOfMonth(rule.date);
@@ -104,7 +115,10 @@ export function occurrences(rule: RepeatRule, from: string, to: string) {
   return dates.filter((date) => !skipped.has(date));
 }
 
-/** The next date an event happens on, from `today`, or null when it has finished. */
+/**
+ * The next date an event happens on, from `today`, or null when it has finished. A multi-day
+ * event still running gives today.
+ */
 export function nextOccurrence(rule: RepeatRule, today: string) {
   return occurrences(rule, today, addDays(today, 400))[0] ?? null;
 }
@@ -143,4 +157,18 @@ export function localTime(instant: Date, timeZone: string) {
   } catch {
     return null;
   }
+}
+
+/** Events still on from `day`: one-off events that start or end then or later, and repeating ones not yet finished. */
+export function stillOn(day: string): Prisma.EventWhereInput[] {
+  return [
+    {
+      repeat: null,
+      OR: [{ date: { gte: day } }, { endDate: { gte: day } }],
+    },
+    {
+      repeat: { not: null },
+      OR: [{ repeatUntil: null }, { repeatUntil: { gte: day } }],
+    },
+  ];
 }

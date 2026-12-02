@@ -63,8 +63,11 @@ export class DashboardService {
       this.prisma.event.findMany({
         where: {
           status: 'PUBLISHED',
-          date: { gte: today, lte: fortnight },
-          OR: [{ groupId: null }, { group: { isPrivate: false } }],
+          date: { lte: fortnight },
+          AND: [
+            { OR: [{ date: { gte: today } }, { endDate: { gte: today } }] },
+            { OR: [{ groupId: null }, { group: { isPrivate: false } }] },
+          ],
         },
         orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
         take: 5,
@@ -157,7 +160,10 @@ export class DashboardService {
           id: event.id,
           action: event.action,
           actor: actors?.get(event.userId) ?? 'Someone',
-          target: event.privateGroup && !canManagePrivateGroups(user) ? null : event.targetLabel,
+          target:
+            event.privateGroup && !canManagePrivateGroups(user)
+              ? null
+              : event.targetLabel,
           createdAt: event.createdAt,
         })) ?? null,
       announcements,

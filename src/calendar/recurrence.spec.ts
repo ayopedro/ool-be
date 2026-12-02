@@ -4,15 +4,30 @@ import { nextOccurrence, occurrences, rrule } from './recurrence';
 const rule = (
   date: string,
   repeat: 'WEEKLY' | 'FORTNIGHTLY' | 'MONTHLY' | null,
-  extra: { repeatUntil?: string; skipDates?: string[] } = {},
+  extra: { repeatUntil?: string; skipDates?: string[]; endDate?: string } = {},
 ) => ({
   date,
   repeat,
   repeatUntil: extra.repeatUntil ?? null,
   skipDates: extra.skipDates ?? [],
+  endDate: extra.endDate ?? null,
 });
 
 describe('occurrences', () => {
+  it('puts an event over several days on each of its days, and keeps it next while it runs', () => {
+    const convention = rule('2026-12-14', null, { endDate: '2026-12-16' });
+    expect(occurrences(convention, '2026-12-01', '2026-12-31')).toEqual([
+      '2026-12-14',
+      '2026-12-15',
+      '2026-12-16',
+    ]);
+    expect(occurrences(convention, '2026-12-15', '2026-12-15')).toEqual([
+      '2026-12-15',
+    ]);
+    expect(nextOccurrence(convention, '2026-12-15')).toBe('2026-12-15');
+    expect(nextOccurrence(convention, '2026-12-17')).toBeNull();
+  });
+
   it('returns a one-off event only inside the range', () => {
     expect(
       occurrences(rule('2026-12-06', null), '2026-12-01', '2026-12-31'),

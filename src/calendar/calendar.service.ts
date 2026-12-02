@@ -19,6 +19,7 @@ import {
   localTime,
   occurrences,
   rrule,
+  stillOn,
   withReplacements,
 } from './recurrence';
 
@@ -206,7 +207,11 @@ export class CalendarService {
   private happeningBetween(from: string, to: string): Prisma.EventWhereInput {
     return {
       OR: [
-        { repeat: null, date: { gte: from, lte: to } },
+        {
+          repeat: null,
+          date: { lte: to },
+          OR: [{ date: { gte: from } }, { endDate: { gte: from } }],
+        },
         {
           repeat: { not: null },
           date: { lte: to },
@@ -235,7 +240,8 @@ export class CalendarService {
 
   private isPrivate(event: HostedEvent) {
     return Boolean(
-      (event.departmentId || event.groupId) && (!event.showOnWebsite || event.group?.isPrivate),
+      (event.departmentId || event.groupId) &&
+      (!event.showOnWebsite || event.group?.isPrivate),
     );
   }
 
@@ -457,7 +463,15 @@ export class CalendarService {
       date: event.date,
       time,
       timezone: event.startTimezone ?? TIMEZONE,
-      durationMinutes: event.durationMinutes ?? 60,
+      endDate: event.repeat ? null : event.endDate,
+      durationMinutes:
+        event.durationMinutes ??
+        // Starts at a time and runs over several days: until the end of its last day.
+        (time && event.endDate && !event.repeat
+          ? daysBetween(event.date, event.endDate) * 1440 +
+            1440 -
+            (Number(time.slice(0, 2)) * 60 + Number(time.slice(3)))
+          : 60),
       description: [
         host ? `Hosted by ${host.name}` : null,
         event.replaces ? `Instead of the usual ${event.replaces.title}` : null,
@@ -480,13 +494,7 @@ export class CalendarService {
         AND: [
           this.visibleEvents(context),
           {
-            OR: [
-              { repeat: null, date: { gte: since } },
-              {
-                repeat: { not: null },
-                OR: [{ repeatUntil: null }, { repeatUntil: { gte: since } }],
-              },
-            ],
+            OR: stillOn(since),
           },
         ],
       },

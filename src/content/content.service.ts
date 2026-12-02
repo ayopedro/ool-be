@@ -13,8 +13,10 @@ import {
 } from './content.dto';
 import { validateEventStart } from './event-start';
 import {
+  daysBetween,
   nextOccurrence,
   occurrences,
+  stillOn,
   withReplacements,
 } from '../calendar/recurrence';
 import type {
@@ -67,6 +69,62 @@ function repeatFields(
     skipDates: [...new Set(skipDates ?? [])].sort(),
   };
 }
+/** The longest a single event can run: a month. */
+const MAX_SPAN_DAYS = 31;
+
+/** The local date (YYYY-MM-DD) of an instant in a timezone. */
+function localDay(instant: Date, timeZone: string) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(instant);
+}
+
+/**
+ * Keeps an event's span consistent. A timed event with a length ends when that length runs
+ * out, so its last day is worked out from it; otherwise the last day is the one given.
+ * Repeating events last a day at most.
+ */
+function spanFields(event: {
+  date: string;
+  repeat: Event['repeat'];
+  start: Date | null;
+  timezone: string | null;
+  durationMinutes: number | null;
+  endDate: string | null;
+}) {
+  const { date, repeat, start, timezone, durationMinutes } = event;
+  if (repeat) {
+    if (event.endDate && event.endDate > date)
+      throw new BadRequestException(
+        'A repeating event can’t span several days',
+      );
+    if (durationMinutes && durationMinutes > 1440)
+      throw new BadRequestException(
+        'A repeating event can’t last longer than a day',
+      );
+    return { endDate: null, durationMinutes };
+  }
+  let endDate = event.endDate;
+  if (start && timezone && durationMinutes)
+    endDate = localDay(
+      new Date(start.getTime() + durationMinutes * 60_000),
+      timezone,
+    );
+  if (endDate && endDate < date)
+    throw new BadRequestException('An event can’t end before it starts');
+  if (endDate && daysBetween(date, endDate) > MAX_SPAN_DAYS)
+    throw new BadRequestException(
+      `An event can last ${MAX_SPAN_DAYS} days at most`,
+    );
+  return {
+    endDate: endDate && endDate > date ? endDate : null,
+    durationMinutes,
+  };
+}
+
 import { NotificationsService } from '../notifications/notifications.service';
 
 /**
@@ -113,7 +171,10 @@ export class ContentService {
         OR: [
           { departmentId: null, groupId: null },
           { showOnWebsite: true, department: { archived: false } },
-          { showOnWebsite: true, group: { archivedAt: null, isPrivate: false } },
+          {
+            showOnWebsite: true,
+            group: { archivedAt: null, isPrivate: false },
+          },
         ],
       },
       include: HOST,
@@ -161,7 +222,7 @@ export class ContentService {
     return this.prisma.event.findUniqueOrThrow({ where: { id } });
   }
 
-  createEvent(
+  async createEvent(
     dto: CreateEventRequestDto & { departmentId?: string; groupId?: string },
     status: EventStatus = 'PUBLISHED',
   ) {
@@ -173,14 +234,30 @@ export class ContentService {
       repeatUntil,
       skipDates,
       replacesEventId,
+      endDate,
+      durationMinutes,
       ...fields
     } = dto;
     const start = startsAt == null ? null : new Date(startsAt);
     validateEventStart(dto.date, start, startTimezone ?? null, startsAt);
+    const repeating = repeatFields(
+      dto.date,
+      repeat ?? null,
+      repeatUntil,
+      skipDates,
+    );
     const data = {
       ...fields,
       status,
-      ...repeatFields(dto.date, repeat ?? null, repeatUntil, skipDates),
+      ...repeating,
+      ...spanFields({
+        date: dto.date,
+        repeat: repeating.repeat,
+        start,
+        timezone: startTimezone ?? null,
+        durationMinutes: durationMinutes ?? null,
+        endDate: endDate ?? null,
+      }),
       startsAt: start,
       startTimezone: startTimezone ?? null,
     };
@@ -217,6 +294,8 @@ export class ContentService {
       repeatUntil,
       skipDates,
       replacesEventId,
+      endDate,
+      durationMinutes,
       ...fields
     } = dto;
     if ((startsAt === undefined) !== (startTimezone === undefined)) {
@@ -261,6 +340,17 @@ export class ContentService {
           data: {
             ...fields,
             ...repeating,
+            ...spanFields({
+              date: dto.date ?? current.date,
+              repeat: repeating.repeat,
+              start,
+              timezone,
+              durationMinutes:
+                durationMinutes === undefined
+                  ? current.durationMinutes
+                  : durationMinutes,
+              endDate: endDate === undefined ? current.endDate : endDate,
+            }),
             replacesEventId: replaces,
             startsAt: start,
             startTimezone: timezone,
@@ -277,13 +367,7 @@ export class ContentService {
     const events = await this.prisma.event.findMany({
       where: {
         ...scope,
-        OR: [
-          { repeat: null, date: { gte: from } },
-          {
-            repeat: { not: null },
-            OR: [{ repeatUntil: null }, { repeatUntil: { gte: from } }],
-          },
-        ],
+        OR: stillOn(from),
       },
       orderBy: [{ date: 'asc' }, { id: 'asc' }],
     });
@@ -303,6 +387,8 @@ export class ContentService {
       ...scope,
       createAnnouncement: false,
       replacesEventId: null,
+      // Our own departments and groups: always a parish event.
+      level: 'PARISH',
     });
     return withNextDate(event);
   }
@@ -322,7 +408,11 @@ export class ContentService {
     });
     if (!owned) throw new NotFoundException('Event not found');
     return withNextDate(
-      await this.updateEvent(id, { ...dto, replacesEventId: undefined }),
+      await this.updateEvent(id, {
+        ...dto,
+        replacesEventId: undefined,
+        level: undefined,
+      }),
     );
   }
 

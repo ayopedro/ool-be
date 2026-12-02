@@ -9,6 +9,8 @@ export type IcsEvent = {
   time: string | null;
   timezone: string;
   durationMinutes: number;
+  /** Last day of an all-day event that spans several days. */
+  endDate?: string | null;
   description?: string | null;
   location?: string | null;
   url?: string | null;
@@ -47,6 +49,13 @@ export function fold(line: string) {
 
 const compactDate = (day: string) => day.replaceAll('-', '');
 
+function nextDay(day: string) {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date + 1))
+    .toISOString()
+    .slice(0, 10);
+}
+
 function stamp(now: Date) {
   return now
     .toISOString()
@@ -68,7 +77,10 @@ function eventLines(event: IcsEvent, now: Date) {
       );
   } else {
     lines.push(`DTSTART;VALUE=DATE:${compactDate(event.date)}`);
-    lines.push('DURATION:P1D');
+    if (event.endDate && event.endDate > event.date)
+      // The end of an all-day event is the day after its last day.
+      lines.push(`DTEND;VALUE=DATE:${compactDate(nextDay(event.endDate))}`);
+    else lines.push('DURATION:P1D');
     if (event.exdates?.length)
       lines.push(
         `EXDATE;VALUE=DATE:${event.exdates.map(compactDate).join(',')}`,
