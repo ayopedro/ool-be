@@ -10,7 +10,7 @@ export interface AuthenticatedUser {
   isSuperAdmin?: boolean;
   availableScopes?: { name: string }[];
   roles: { name: string; scopes: { name: string }[] }[];
-  permissionProfile?: { scopes: { name: string }[] } | null;
+  permissionProfiles?: { scopes: { name: string }[] }[];
   member: {
     id?: string;
     firstName: string;
@@ -64,8 +64,12 @@ export function effectiveScopes(user: AuthenticatedUser): { name: string }[] {
     }
     return scopes;
   }
-  if (hasRole(user, 'admin') && user.permissionProfile)
-    return user.permissionProfile.scopes;
+  if (hasRole(user, 'admin') && user.permissionProfiles?.length) {
+    const scopes = new Map<string, { name: string }>();
+    for (const profile of user.permissionProfiles)
+      for (const scope of profile.scopes) scopes.set(scope.name, scope);
+    return [...scopes.values()];
+  }
   const union = new Map<string, { name: string }>();
   for (const role of user.roles) {
     for (const scope of role.scopes) {

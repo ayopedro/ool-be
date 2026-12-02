@@ -105,7 +105,7 @@ export const userAccess = object({
   role: text,
   roles: array(text),
   isSuperAdmin: { type: 'boolean' },
-  permissionProfile: { ...scope, nullable: true },
+  permissionProfiles: array(scope),
 });
 export const accountLookup = object({
   id,
@@ -114,10 +114,7 @@ export const accountLookup = object({
   lastName: nullableText,
   role: { type: 'string', enum: ['member', 'worker', 'admin'] },
   roles: array({ type: 'string', enum: ['member', 'worker', 'admin'] }),
-  permissionProfile: {
-    ...nullableText,
-    description: 'Name of the assigned admin permission profile.',
-  },
+  permissionProfiles: array(text),
 });
 export const idResult = object({ id });
 

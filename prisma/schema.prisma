@@ -333,8 +333,7 @@ model User {
   googleSubject               String?                      @unique
   tokenVersion                Int                          @default(0)
   roles                       Role[]
-  permissionProfileId         String?
-  permissionProfile           PermissionProfile?           @relation(fields: [permissionProfileId], references: [id], onDelete: Restrict)
+  permissionProfiles          PermissionProfile[]
   member                      Member?
   notifications               Notification[]
   notificationTypeMutes       NotificationTypeMute[]
@@ -353,7 +352,6 @@ model User {
   askedQuestions              AskedQuestion[]              @relation("QuestionAsker")
   answeredQuestions           AskedQuestion[]              @relation("QuestionAnswerer")
 
-  @@index([permissionProfileId])
   @@map("users")
 }
 

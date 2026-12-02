@@ -307,8 +307,8 @@ export class NewcomersService {
           OR: [
             { isSuperAdmin: true },
             {
-              permissionProfile: {
-                scopes: { some: { name: NEWCOMERS_SCOPE } },
+              permissionProfiles: {
+                some: { scopes: { some: { name: NEWCOMERS_SCOPE } } },
               },
             },
           ],
@@ -558,7 +558,9 @@ export class NewcomersService {
         OR: [
           { isSuperAdmin: true },
           {
-            permissionProfile: { scopes: { some: { name: NEWCOMERS_SCOPE } } },
+            permissionProfiles: {
+              some: { scopes: { some: { name: NEWCOMERS_SCOPE } } },
+            },
           },
         ],
       },

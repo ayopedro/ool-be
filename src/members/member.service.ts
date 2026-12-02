@@ -592,7 +592,7 @@ export class MemberService {
           isActive: false,
           isSuspended: false,
           deletedAt: new Date(),
-          permissionProfileId: null,
+          permissionProfiles: { set: [] },
           roles: { set: [] },
           tokenVersion: { increment: 1 },
         },

@@ -111,7 +111,7 @@ describe('GroupWallService access', () => {
     const admin = {
       id: 'user-2',
       roles: [{ name: 'admin', scopes: [{ name: 'groups:members:write' }] }],
-      permissionProfile: { scopes: [{ name: 'groups:members:write' }] },
+      permissionProfiles: [{ scopes: [{ name: 'groups:members:write' }] }],
     } as unknown as AuthenticatedUser;
     await expect(
       service({ id: 'g1', access: 'closed', members: [] }).access(admin, 'y'),

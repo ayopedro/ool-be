@@ -47,11 +47,11 @@ describe('testimony HTTP authorization and validation', () => {
     },
     admin: {
       roles: [{ name: 'admin', scopes: [] }],
-      permissionProfile: { scopes: [{ name: 'testimonies:moderate' }] },
+      permissionProfiles: [{ scopes: [{ name: 'testimonies:moderate' }] }],
     },
     unscoped: {
       roles: [{ name: 'admin', scopes: [{ name: 'testimonies:moderate' }] }],
-      permissionProfile: { scopes: [] },
+      permissionProfiles: [{ scopes: [] }],
     },
   };
   const secret = 'test-secret';

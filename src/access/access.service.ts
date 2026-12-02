@@ -19,8 +19,10 @@ import {
 import type {
   AccountLookupQueryDto,
   AssignRoleDto,
+  AccountTypeMembersQueryDto,
   PermissionProfileDto,
 } from './access.dto';
+import { AccountType } from './access.dto';
 import {
   describeScope,
   isKnownScope,
@@ -55,9 +57,8 @@ const userSelection = {
   emailVerified: true,
   tokenVersion: true,
   isSuperAdmin: true,
-  permissionProfileId: true,
   roles: { select: { name: true, scopes: { select: { name: true } } } },
-  permissionProfile: { select: { scopes: { select: { name: true } } } },
+  permissionProfiles: { select: { id: true, scopes: { select: { name: true } } } },
   member: { select: { firstName: true, lastName: true } },
 } as const;
 const profileSelection = {
@@ -149,7 +150,7 @@ export class AccessService implements OnApplicationBootstrap {
           email: true,
           member: { select: { firstName: true, lastName: true } },
           roles: { select: { name: true } },
-          permissionProfile: { select: { name: true } },
+          permissionProfiles: { select: { name: true } },
         },
         orderBy: term
           ? [{ email: 'asc' }, { id: 'asc' }]
@@ -164,14 +165,59 @@ export class AccessService implements OnApplicationBootstrap {
       this.prisma.user.count({ where }),
     ]);
     return {
-      data: users.map(({ id, email, member, roles, permissionProfile }) => ({
+      data: users.map(({ id, email, member, roles, permissionProfiles }) => ({
         id,
         email,
         firstName: member?.firstName ?? null,
         lastName: member?.lastName ?? null,
         role: roleNames({ roles })[0],
         roles: roleNames({ roles }),
-        permissionProfile: permissionProfile?.name ?? null,
+        permissionProfiles: permissionProfiles.map(({ name }) => name),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+      totalPages: Math.ceil(total / query.pageSize),
+    };
+  }
+
+  async accountTypeCounts() {
+    const [member, worker, admin] = await Promise.all(
+      Object.values(AccountType).map((name) =>
+        this.prisma.user.count({ where: { roles: { some: { name } } } }),
+      ),
+    );
+    return { member, worker, admin };
+  }
+
+  async accountTypeUsers(
+    type: AccountType,
+    query: AccountTypeMembersQueryDto,
+  ) {
+    const where: Prisma.UserWhereInput = { roles: { some: { name: type } } };
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true,
+          member: { select: { firstName: true, lastName: true } },
+          permissionProfiles: { select: { name: true }, orderBy: { name: 'asc' } },
+        },
+        orderBy: [
+          { member: { firstName: 'asc' } },
+          { member: { lastName: 'asc' } },
+          { id: 'asc' },
+        ],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return {
+      data: users.map(({ id, member, permissionProfiles }) => ({
+        id,
+        name: [member?.firstName, member?.lastName].filter(Boolean).join(' ') || 'Name not provided',
+        permissionProfiles: permissionProfiles.map(({ name }) => name),
       })),
       total,
       page: query.page,
@@ -187,7 +233,7 @@ export class AccessService implements OnApplicationBootstrap {
         id: true,
         isSuperAdmin: true,
         roles: { select: { name: true } },
-        permissionProfile: { select: { id: true, name: true } },
+        permissionProfiles: { select: { id: true, name: true } },
       },
     });
     if (!user) throw new NotFoundException('User not found');
@@ -196,7 +242,7 @@ export class AccessService implements OnApplicationBootstrap {
       role: roleNames(user)[0],
       roles: roleNames(user),
       isSuperAdmin: user.isSuperAdmin,
-      permissionProfile: user.permissionProfile,
+      permissionProfiles: user.permissionProfiles,
     };
   }
 
@@ -278,7 +324,7 @@ export class AccessService implements OnApplicationBootstrap {
         select: profileSelection,
       });
       if (!profile) throw new NotFoundException('Profile not found');
-      if (manager.permissionProfileId === id)
+      if (manager.permissionProfiles.some((profile) => profile.id === id))
         throw new ForbiddenException('Cannot edit your own profile');
       const scopes = await this.requestedScopes(tx, dto.scopeIds);
       this.assertCanManage(manager, [...profile.scopes, ...scopes]);
@@ -303,10 +349,10 @@ export class AccessService implements OnApplicationBootstrap {
         select: profileSelection,
       });
       if (!profile) throw new NotFoundException('Profile not found');
-      if (manager.permissionProfileId === id)
+      if (manager.permissionProfiles.some((profile) => profile.id === id))
         throw new ForbiddenException('Cannot delete your own profile');
       this.assertCanManage(manager, profile.scopes);
-      if (await tx.user.count({ where: { permissionProfileId: id } })) {
+      if (await tx.user.count({ where: { permissionProfiles: { some: { id } } } })) {
         throw new ConflictException('Profile is assigned to users');
       }
       await tx.permissionProfile.delete({ where: { id } });
@@ -325,22 +371,22 @@ export class AccessService implements OnApplicationBootstrap {
       });
       if (!target) throw new NotFoundException('User not found');
       if (
-        !target.roles.length ||
+        target.roles.length !== 1 ||
         target.roles.some(
           (role) => !['admin', 'member', 'worker'].includes(role.name),
         )
       )
         throw new ConflictException('Unsupported user role');
       const names = [...new Set(dto.roles ?? (dto.role ? [dto.role] : []))];
-      if (names.includes('worker') && !names.includes('member'))
-        names.push('member');
+      if (names.length !== 1)
+        throw new BadRequestException('Choose exactly one account type');
       const wantsAdmin = names.includes('admin');
       if (target.isSuperAdmin && !wantsAdmin)
         throw new ForbiddenException('Cannot demote the super admin');
       this.assertCanManage(
         manager,
         target.isSuperAdmin
-          ? (target.permissionProfile?.scopes ?? [])
+          ? target.permissionProfiles.flatMap((profile) => profile.scopes)
           : effectiveScopes(target),
       );
       const roles = await tx.role.findMany({
@@ -349,20 +395,28 @@ export class AccessService implements OnApplicationBootstrap {
       });
       if (!names.length || roles.length !== names.length)
         throw new ConflictException('System role not found');
-      let profileId: string | null = null;
+      const profileIds = dto.permissionProfileIds ??
+        (dto.permissionProfileId ? [dto.permissionProfileId] : []);
+      if (dto.permissionProfileIds && dto.permissionProfileId)
+        throw new BadRequestException('Use permissionProfileIds');
+      let profiles: {
+        id: string;
+        name: string;
+        scopes: { id: string; name: string }[];
+      }[] = [];
       if (wantsAdmin) {
-        if (!dto.permissionProfileId)
-          throw new BadRequestException('Admin requires a permission profile');
-        const profile = await tx.permissionProfile.findUnique({
-          where: { id: dto.permissionProfileId },
-          select: profileSelection,
+        if (!profileIds.length && !target.isSuperAdmin)
+          throw new BadRequestException('Admin requires at least one permission profile');
+        profiles = await tx.permissionProfile.findMany({
+          where: { id: { in: profileIds } },
+          select: { id: true, name: true, scopes: { select: { id: true, name: true } } },
         });
-        if (!profile) throw new NotFoundException('Profile not found');
-        this.assertCanManage(manager, profile.scopes);
-        profileId = profile.id;
+        if (profiles.length !== profileIds.length)
+          throw new NotFoundException('Permission profile not found');
+        this.assertCanManage(manager, profiles.flatMap((profile) => profile.scopes));
       } else {
-        if (dto.permissionProfileId)
-          throw new BadRequestException('Members cannot have an admin profile');
+        if (profileIds.length)
+          throw new BadRequestException('Only admins can have permission profiles');
         this.assertCanManage(
           manager,
           roles.flatMap((role) => role.scopes),
@@ -389,13 +443,13 @@ export class AccessService implements OnApplicationBootstrap {
         where: { id: userId },
         data: {
           roles: { set: roles.map(({ id }) => ({ id })) },
-          permissionProfileId: profileId,
+          permissionProfiles: { set: profiles.map(({ id }) => ({ id })) },
         },
         select: {
           id: true,
           isSuperAdmin: true,
           roles: { select: { name: true } },
-          permissionProfile: { select: { id: true, name: true } },
+          permissionProfiles: { select: { id: true, name: true } },
         },
       });
       return {
@@ -403,7 +457,7 @@ export class AccessService implements OnApplicationBootstrap {
         role: roleNames(user)[0],
         roles: roleNames(user),
         isSuperAdmin: user.isSuperAdmin,
-        permissionProfile: user.permissionProfile,
+        permissionProfiles: user.permissionProfiles,
       };
     });
   }

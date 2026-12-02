@@ -14,7 +14,7 @@ const user: AuthenticatedUser = {
   tokenVersion: 0,
   isSuperAdmin: true,
   roles: [{ name: 'admin', scopes: [{ name: 'counselling:read' }] }],
-  permissionProfile: null,
+  permissionProfiles: [],
   availableScopes: [{ name: 'events:write' }, { name: 'counselling:read' }],
   member: null,
 };
@@ -40,7 +40,7 @@ describe('super admin permissions', () => {
   it('requires an admin role for super privileges', () => {
     const authorized = {
       ...user,
-      permissionProfile: { scopes: [{ name: 'counselling:read' }] },
+      permissionProfiles: [{ scopes: [{ name: 'counselling:read' }] }],
     };
     expect(hasScope(authorized, 'counselling:read')).toBe(true);
     expect(presentUser(authorized).scopes).toContain('counselling:read');
@@ -48,5 +48,22 @@ describe('super admin permissions', () => {
     expect(hasScope(member, 'future:scope')).toBe(false);
     expect(hasScope(member, 'counselling:read')).toBe(false);
     expect(presentUser(member).isSuperAdmin).toBe(false);
+  });
+
+  it('unions scopes from every permission profile assigned to an admin', () => {
+    const admin: AuthenticatedUser = {
+      ...user,
+      isSuperAdmin: false,
+      roles: [{ name: 'admin', scopes: [] }],
+      permissionProfiles: [
+        { scopes: [{ name: 'events:read' }, { name: 'groups:read' }] },
+        { scopes: [{ name: 'groups:read' }, { name: 'members:read' }] },
+      ],
+    };
+    expect(effectiveScopes(admin).map(({ name }) => name).sort()).toEqual([
+      'events:read',
+      'groups:read',
+      'members:read',
+    ]);
   });
 });
