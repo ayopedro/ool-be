@@ -23,7 +23,7 @@ async function seed() {
     );
   }
 
-  for (const name of ['member', 'admin']) {
+  for (const name of ['member', 'worker', 'admin']) {
     await prisma.role.upsert({
       where: { name },
       update: {},

@@ -7,7 +7,10 @@ import { DepartmentsService } from './departments.service';
 
 const user = {
   id: 'user-1',
-  roles: [{ name: 'member', scopes: [] }],
+  roles: [
+    { name: 'member', scopes: [] },
+    { name: 'worker', scopes: [] },
+  ],
 } as unknown as AuthenticatedUser;
 
 function setup(department: Record<string, unknown> | null) {
@@ -31,6 +34,14 @@ function setup(department: Record<string, unknown> | null) {
 }
 
 describe('department join requests', () => {
+  it('rejects requests from non-workers', async () => {
+    const { service, upsert } = setup(null);
+    const member = { ...user, roles: [{ name: 'member', scopes: [] }] };
+    await expect(service.requestToJoin(member, 'd1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(upsert).not.toHaveBeenCalled();
+  });
   it('records the request and tells the leader', async () => {
     const { service, membership, upsert } = setup({
       name: 'Choir',

@@ -123,7 +123,7 @@ export class GroupsController {
   })
   @ApiErrors(403, 404, 409)
   join(@Param('id') id: string, @Req() req: RequestWithUser) {
-    return this.groups.join(id, req.user.id);
+    return this.groups.join(id, req.user);
   }
 
   @Delete(':id/join')

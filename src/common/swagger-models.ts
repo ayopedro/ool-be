@@ -112,8 +112,8 @@ export const accountLookup = object({
   email: text,
   firstName: nullableText,
   lastName: nullableText,
-  role: { type: 'string', enum: ['member', 'admin'] },
-  roles: array({ type: 'string', enum: ['member', 'admin'] }),
+  role: { type: 'string', enum: ['member', 'worker', 'admin'] },
+  roles: array({ type: 'string', enum: ['member', 'worker', 'admin'] }),
   permissionProfile: {
     ...nullableText,
     description: 'Name of the assigned admin permission profile.',
