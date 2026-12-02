@@ -20,7 +20,13 @@ import {
 
 const REPLY_PREVIEW_LIMIT = 3;
 const author = {
-  select: { id: true, userId: true, firstName: true, lastName: true },
+  select: {
+    id: true,
+    userId: true,
+    firstName: true,
+    lastName: true,
+    photoUrl: true,
+  },
 } as const;
 type PostRecord = Prisma.DepartmentPostGetPayload<{
   include: { author: typeof author };
@@ -88,6 +94,7 @@ export class DepartmentWallService {
       author: {
         id: post.author.id,
         name: `${post.author.firstName} ${post.author.lastName}`.trim(),
+        photoUrl: post.author.photoUrl,
       },
       isOwner: post.author.userId === viewerUserId,
       canDelete: canModerate || post.author.userId === viewerUserId,

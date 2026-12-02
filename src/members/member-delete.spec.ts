@@ -23,12 +23,10 @@ function setup(
   const tx = new Proxy(
     {
       member: {
-        findUnique: vi
-          .fn()
-          .mockResolvedValue({
-            ...member,
-            user: { ...member.user, passwordHash },
-          }),
+        findUnique: vi.fn().mockResolvedValue({
+          ...member,
+          user: { ...member.user, passwordHash },
+        }),
         update: memberUpdate,
       },
       user: { update: userUpdate },

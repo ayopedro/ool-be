@@ -53,6 +53,7 @@ type FeedAuthor = {
   id: string | null;
   memberId?: string;
   displayName: string | null;
+  photoUrl?: string | null;
 };
 type FeedItem = {
   id: string;
@@ -63,6 +64,9 @@ type FeedItem = {
   author: FeedAuthor | null;
   isOwner: boolean;
   title?: string;
+  /** Announcements with a picture. */
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   fellowshipId?: string;
   fellowshipName?: string;
   recipientName?: string;
@@ -138,7 +142,14 @@ export class FeedService {
                 ...idWhere(FeedType.ANNOUNCEMENT),
                 ...(cursor ? this.announcementCursorWhere(cursor) : {}),
               },
-              select: { id: true, title: true, body: true, publishedAt: true },
+              select: {
+                id: true,
+                title: true,
+                body: true,
+                publishedAt: true,
+                imageUrl: true,
+                imageAlt: true,
+              },
               orderBy: [
                 { publishedAt: { sort: 'desc', nulls: 'last' } },
                 { id: 'desc' },
@@ -185,6 +196,7 @@ export class FeedService {
                     userId: true,
                     firstName: true,
                     lastName: true,
+                    photoUrl: true,
                   },
                 },
               },
@@ -212,6 +224,7 @@ export class FeedService {
                     userId: true,
                     firstName: true,
                     lastName: true,
+                    photoUrl: true,
                   },
                 },
                 fellowship: { select: { id: true, name: true } },
@@ -230,6 +243,8 @@ export class FeedService {
         createdAt: item.publishedAt,
         text: item.body,
         title: item.title,
+        imageUrl: item.imageUrl,
+        imageAlt: item.imageAlt,
         author: null,
         isOwner: false,
       })),
@@ -256,6 +271,7 @@ export class FeedService {
           memberId: item.author.id,
           displayName:
             `${item.author.firstName} ${item.author.lastName}`.trim(),
+          photoUrl: item.author.photoUrl,
         },
         isOwner: item.author.userId === userId,
       })),
@@ -270,6 +286,7 @@ export class FeedService {
           memberId: item.author.id,
           displayName:
             `${item.author.firstName} ${item.author.lastName}`.trim(),
+          photoUrl: item.author.photoUrl,
         },
         fellowshipId: item.fellowship.id,
         fellowshipName: item.fellowship.name,
@@ -389,6 +406,7 @@ export class FeedService {
             userId: true,
             firstName: true,
             lastName: true,
+            photoUrl: true,
           },
         },
       },
@@ -412,6 +430,7 @@ export class FeedService {
         id: post.author.userId,
         memberId: post.author.id,
         displayName: `${post.author.firstName} ${post.author.lastName}`.trim(),
+        photoUrl: post.author.photoUrl,
       },
       isOwner: true,
       reactionCounts: emptyReactionCounts(),
@@ -548,7 +567,7 @@ export class FeedService {
       body: string;
       createdAt: Date;
       memberId: string;
-      member: { firstName: string; lastName: string };
+      member: { firstName: string; lastName: string; photoUrl?: string | null };
     },
     viewerMemberId: string,
     canModerate: boolean,
@@ -567,6 +586,7 @@ export class FeedService {
         id: comment.memberId,
         displayName:
           `${comment.member.firstName} ${comment.member.lastName}`.trim(),
+        photoUrl: comment.member.photoUrl ?? null,
       },
       isOwner: comment.memberId === viewerMemberId,
       canDelete: canModerate || comment.memberId === viewerMemberId,
@@ -611,7 +631,7 @@ export class FeedService {
         body: true,
         createdAt: true,
         memberId: true,
-        member: { select: { firstName: true, lastName: true } },
+        member: { select: { firstName: true, lastName: true, photoUrl: true } },
       },
     });
     const isPostOwner = visible.author?.userId === userId;
@@ -664,7 +684,7 @@ export class FeedService {
         body: true,
         createdAt: true,
         memberId: true,
-        member: { select: { firstName: true, lastName: true } },
+        member: { select: { firstName: true, lastName: true, photoUrl: true } },
       },
     });
     if (

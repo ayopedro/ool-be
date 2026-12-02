@@ -8,10 +8,14 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Post,
   Query,
   Req,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
@@ -34,11 +38,16 @@ import {
   UpdateSuspensionDto,
 } from './member.dto';
 import { MemberService } from './member.service';
+import { MAX_IMAGE_BYTES, UploadService } from '../uploads/upload.service';
+import { FileInterceptor } from '@nestjs/platform-express';
 
 @ApiTags('Members')
 @Controller('members')
 export class MemberController {
-  constructor(private readonly members: MemberService) {}
+  constructor(
+    private readonly members: MemberService,
+    private readonly uploads: UploadService,
+  ) {}
 
   @Get()
   @ApiEnvelope(200, memberPage(member))
@@ -93,6 +102,54 @@ export class MemberController {
   @ApiOperation({ summary: 'Update the current member profile' })
   updateOwn(@Req() request: RequestWithUser, @Body() dto: UpdateOwnMemberDto) {
     return this.members.updateOwn(request.user.id, dto);
+  }
+
+  @Post('me/photo')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary: 'Add or change your profile photo',
+    description:
+      'One JPEG, PNG or WebP image up to 5 MiB. It is cropped square and resized to 512px. Signed-in members see it.',
+  })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    required: true,
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: { file: { type: 'string', format: 'binary' } },
+    },
+  })
+  @ApiEnvelope(201, {
+    type: 'object',
+    required: ['photoUrl'],
+    properties: { photoUrl: { type: 'string' } },
+  })
+  @ApiErrors(400, 404)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
+    }),
+  )
+  async setPhoto(
+    @Req() request: RequestWithUser,
+    @UploadedFile() file: { buffer: Buffer } | undefined,
+  ) {
+    const { url } = await this.uploads.photo(file, 'images/photos');
+    const previous = await this.members.setPhoto(request.user.id, url);
+    await this.uploads.remove(previous);
+    return { photoUrl: url };
+  }
+
+  @Delete('me/photo')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Remove your profile photo' })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(404)
+  async removePhoto(@Req() request: RequestWithUser) {
+    const previous = await this.members.setPhoto(request.user.id, null);
+    await this.uploads.remove(previous);
+    return null;
   }
 
   @Delete('me')

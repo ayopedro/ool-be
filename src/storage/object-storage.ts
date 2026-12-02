@@ -1,5 +1,6 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -100,6 +101,23 @@ export class ObjectStorage {
     if (!result.Body)
       throw new ServiceUnavailableException('Stored file is unavailable');
     return result.Body.transformToByteArray();
+  }
+
+  async delete(key: string): Promise<void> {
+    const { client, bucket } = this.connect();
+    await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+  }
+
+  /** The key of an object from its public URL, or null if it isn't one of ours. */
+  keyFromUrl(url: string): string | null {
+    try {
+      const base = httpsUrl('STORAGE_PUBLIC_BASE_URL')
+        .toString()
+        .replace(/\/+$/, '');
+      return url.startsWith(`${base}/`) ? url.slice(base.length + 1) : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Public URL for an object, from STORAGE_PUBLIC_BASE_URL (the bucket's public domain). */

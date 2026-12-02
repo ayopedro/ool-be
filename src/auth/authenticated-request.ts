@@ -11,7 +11,12 @@ export interface AuthenticatedUser {
   availableScopes?: { name: string }[];
   roles: { name: string; scopes: { name: string }[] }[];
   permissionProfile?: { scopes: { name: string }[] } | null;
-  member: { id?: string; firstName: string; lastName: string } | null;
+  member: {
+    id?: string;
+    firstName: string;
+    lastName: string;
+    photoUrl?: string | null;
+  } | null;
 }
 
 export interface AuthenticatedRequest extends Request {

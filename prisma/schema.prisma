@@ -371,6 +371,8 @@ model Member {
   celebrationsVisible  Boolean                       @default(false)
   emailVisible         Boolean                       @default(true)
   phoneVisible         Boolean                       @default(true)
+  /// Their profile photo in the storage bucket, if they've added one. Members-only.
+  photoUrl             String?
   /// Secret for the member's personal calendar subscription link. Reset to revoke.
   calendarToken        String?                       @unique
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -441,46 +443,45 @@ enum ManualType {
   SUNDAY_SCHOOL
 }
 
+/// Manual lessons are now written in the content editor (Sanity). These are the lessons from
+/// before the move; they still show until they've been copied across.
 model ManualLesson {
-  id            String         @id @default(uuid())
-  type          ManualType
-  title         String
-  content       String
-  startYear     Int
-  position      Int
-  createdAt     DateTime       @default(now())
-  updatedAt     DateTime       @updatedAt
-  quizQuestions QuizQuestion[]
-  quizAttempts  QuizAttempt[]
+  id        String     @id @default(uuid())
+  type      ManualType
+  title     String
+  content   String
+  startYear Int
+  position  Int
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
 
   @@index([type, startYear, position, createdAt, id])
   @@map("manual_lessons")
 }
 
 model QuizQuestion {
-  id           String       @id @default(uuid())
+  id           String   @id @default(uuid())
+  /// The lesson's id: a Sanity document id (lessons copied from Oasis Connect keep theirs).
   lessonId     String
   position     Int
   prompt       String
   options      String[]
   correctIndex Int
   explanation  String?
-  lesson       ManualLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
 
   @@index([lessonId, position])
   @@map("quiz_questions")
 }
 
 model QuizAttempt {
-  id        String       @id @default(uuid())
+  id        String   @id @default(uuid())
   lessonId  String
   userId    String
   score     Int
   total     Int
   answers   Int[]
-  createdAt DateTime     @default(now())
-  lesson    ManualLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  user      User         @relation("QuizAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  user      User     @relation("QuizAttemptUser", fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([lessonId, userId, createdAt])
   @@index([userId, createdAt])
