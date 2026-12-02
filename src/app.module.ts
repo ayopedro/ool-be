@@ -80,6 +80,7 @@ import { RecognitionFeedbackService } from './recognition-feedback/recognition-f
 import { FeedModule } from './feed/feed.module';
 import { HomepageSettingsController } from './homepage/homepage-settings.controller';
 import { HomepageSettingsService } from './homepage/homepage-settings.service';
+import { ShareImageService } from './homepage/share-image.service';
 import { LivestreamSettingsController } from './livestream/livestream-settings.controller';
 import { ChurchSettingsController } from './church-settings/church-settings.controller';
 import { GroupWallController } from './groups/group-wall.controller';
@@ -197,6 +198,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     NewcomersService,
     AccountInvitesService,
     HomepageSettingsService,
+    ShareImageService,
     BulletinService,
     ObjectStorage,
     TelemetryLifecycle,
