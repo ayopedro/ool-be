@@ -97,6 +97,53 @@ describe('announcement publication', () => {
   });
 });
 
+describe('event announcement drafts', () => {
+  it.each([
+    ['https://example.test/event.jpg', 'People worshipping'],
+    [null, null],
+  ])('copies the event image and description into the draft', async (imageUrl, imageAlt) => {
+    const event = {
+      id: 'event',
+      title: 'Gathering',
+      description: 'Meet together',
+      date: '2027-01-02',
+      location: 'Hall',
+      imageUrl,
+      imageAlt,
+    };
+    const createAnnouncement = vi.fn().mockImplementation(({ data }) =>
+      Promise.resolve({ id: 'announcement', ...data }),
+    );
+    const tx = {
+      event: { create: vi.fn().mockResolvedValue(event) },
+      announcement: { create: createAnnouncement },
+    };
+    const prisma = {
+      $transaction: (callback: (tx: unknown) => unknown) => callback(tx),
+    } as unknown as PrismaService;
+    const service = new ContentService(prisma, {} as NotificationsService);
+
+    await service.createEvent({
+      title: event.title,
+      date: event.date,
+      times: '10am',
+      createAnnouncement: true,
+    });
+
+    expect(createAnnouncement).toHaveBeenCalledWith({
+      data: {
+        title: event.title,
+        body: event.description,
+        date: event.date,
+        location: event.location,
+        eventId: event.id,
+        imageUrl,
+        imageAlt,
+      },
+    });
+  });
+});
+
 describe('special events replacing regular ones', () => {
   const sunday = {
     id: '11111111-1111-4111-8111-111111111111',
@@ -131,6 +178,31 @@ describe('special events replacing regular ones', () => {
     times: '10am',
     replacesEventId: sunday.id,
   };
+
+  it('only considers published replacement dates when calculating the next public service', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    const findUnique = vi.fn().mockResolvedValue(null);
+    const content = new ContentService(
+      { event: { findMany, findUnique } } as unknown as PrismaService,
+      {} as NotificationsService,
+    );
+    await content.events();
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          replacements: { where: { status: 'PUBLISHED' }, select: { date: true } },
+        }),
+      }),
+    );
+    await expect(content.event('missing')).rejects.toBeInstanceOf(NotFoundException);
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({
+          replacements: { where: { status: 'PUBLISHED' }, select: { date: true } },
+        }),
+      }),
+    );
+  });
 
   it('links a one-off event to the regular event it replaces on that date', async () => {
     const { content, create } = service();

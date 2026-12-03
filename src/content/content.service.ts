@@ -31,7 +31,7 @@ const HOST = {
   department: { select: { name: true, slug: true } },
   group: { select: { name: true, slug: true, isPrivate: true } },
   replaces: { select: { id: true, title: true } },
-  replacements: { select: { date: true } },
+  replacements: { where: { status: 'PUBLISHED' }, select: { date: true } },
 } as const;
 
 /** A department's or a group's own events. */
@@ -278,6 +278,8 @@ export class ContentService {
               body: event.description ?? '',
               date: event.date,
               location: event.location,
+              imageUrl: event.imageUrl,
+              imageAlt: event.imageAlt,
               eventId: event.id,
             },
           })

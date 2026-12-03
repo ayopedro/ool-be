@@ -118,7 +118,7 @@ describe.skipIf(!databaseUrl)(
           data: {
             email: email('admin'),
             roles: { connect: { id: adminRole.id } },
-            permissionProfileId: full.id,
+            permissionProfiles: { connect: { id: full.id } },
             emailVerified: true,
           },
         }),
@@ -126,7 +126,7 @@ describe.skipIf(!databaseUrl)(
           data: {
             email: email('event'),
             roles: { connect: { id: adminRole.id } },
-            permissionProfileId: eventOnly.id,
+            permissionProfiles: { connect: { id: eventOnly.id } },
             emailVerified: true,
           },
         }),
@@ -186,6 +186,8 @@ describe.skipIf(!databaseUrl)(
         date: '2027-01-02',
         times: '10am',
         location: 'Hall',
+        imageUrl: 'https://example.test/event.jpg',
+        imageAlt: 'People worshipping',
         createAnnouncement: true,
       };
       const server = app.getHttpServer();
@@ -343,7 +345,8 @@ describe.skipIf(!databaseUrl)(
         location: input.location,
         eventId,
         status: 'DRAFT',
-        imageUrl: null,
+        imageUrl: input.imageUrl,
+        imageAlt: input.imageAlt,
         publishedAt: null,
       });
       expect(
