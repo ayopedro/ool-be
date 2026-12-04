@@ -1,9 +1,10 @@
 import { Type } from 'class-transformer';
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsIn,
   IsInt,
+  Matches,
   IsOptional,
   IsString,
   Max,
@@ -43,4 +44,20 @@ export class NotificationsQueryDto {
 export class NotificationMuteDto {
   @IsBoolean()
   muted: boolean;
+}
+
+/** Expo push tokens look like ExponentPushToken[xxxxxxxx] (or ExpoPushToken[…]). */
+export const EXPO_PUSH_TOKEN = /^Expo(nent)?PushToken\[[A-Za-z0-9_-]{1,200}\]$/;
+
+export class PushDeviceTokenDto {
+  @ApiProperty({ example: 'ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]' })
+  @IsString()
+  @Matches(EXPO_PUSH_TOKEN, { message: 'token must be an Expo push token' })
+  token: string;
+}
+
+export class PushDeviceDto extends PushDeviceTokenDto {
+  @ApiProperty({ enum: ['ios', 'android'] })
+  @IsIn(['ios', 'android'])
+  platform: 'ios' | 'android';
 }

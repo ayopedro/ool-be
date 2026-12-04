@@ -41,32 +41,39 @@ export function eveningBefore(now: Date) {
   return new Date(today + 86_400_000).toISOString().slice(0, 10);
 }
 
+/** The notifications a person may see: private fellowship and group ones only while they belong. */
+export function notificationVisibleTo(
+  userId: string,
+): Prisma.NotificationWhereInput {
+  return {
+    userId,
+    AND: [
+      {
+        OR: [
+          { fellowshipId: null },
+          { fellowship: { memberships: { some: { member: { userId } } } } },
+        ],
+      },
+      {
+        OR: [
+          { groupId: null },
+          { group: { isPrivate: false } },
+          { group: { members: { some: { member: { userId } } } } },
+          { group: { leaderMember: { userId } } },
+        ],
+      },
+    ],
+  };
+}
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
   constructor(private readonly prisma: PrismaService) {}
 
-  private visibleTo(userId: string): Prisma.NotificationWhereInput {
-    return {
-      userId,
-      AND: [
-        {
-          OR: [
-            { fellowshipId: null },
-            { fellowship: { memberships: { some: { member: { userId } } } } },
-          ],
-        },
-        {
-          OR: [
-            { groupId: null },
-            { group: { isPrivate: false } },
-            { group: { members: { some: { member: { userId } } } } },
-            { group: { leaderMember: { userId } } },
-          ],
-        },
-      ],
-    };
+  private visibleTo(userId: string) {
+    return notificationVisibleTo(userId);
   }
 
   private present(notification: Notification) {

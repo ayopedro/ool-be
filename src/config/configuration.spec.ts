@@ -72,6 +72,7 @@ describe('configuration', () => {
         sanityDataset: '',
         sanityReadToken: '',
       },
+      push: { expoAccessToken: undefined },
       bible: { appKey: undefined, bibleId: undefined, timeZone: 'UTC' },
       messaging: {
         provider: 'sendgrid',

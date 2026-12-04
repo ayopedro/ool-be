@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  Delete,
+  HttpCode,
   Get,
   Param,
   ParseEnumPipe,
@@ -22,13 +24,48 @@ import { NotificationType } from '../generated/prisma/client';
 import {
   NotificationMuteDto,
   NotificationsQueryDto,
+  PushDeviceDto,
+  PushDeviceTokenDto,
 } from './notifications.dto';
 import { NotificationsService } from './notifications.service';
+import { PushService } from './push.service';
 
 @ApiTags('Notifications')
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly push: PushService,
+  ) {}
+
+  @Put('devices')
+  @HttpCode(204)
+  @ApiErrors(400)
+  @ApiOperation({
+    summary: 'Register this phone for push notifications',
+    description:
+      'Called by the mobile app after sign-in. A token already registered to someone else moves to the caller.',
+  })
+  async registerDevice(
+    @Req() request: RequestWithUser,
+    @Body() dto: PushDeviceDto,
+  ) {
+    await this.push.register(request.user.id, dto.token, dto.platform);
+  }
+
+  @Delete('devices')
+  @HttpCode(204)
+  @ApiErrors(400)
+  @ApiOperation({
+    summary: 'Stop push notifications to this phone',
+    description: 'Called by the mobile app before signing out.',
+  })
+  async unregisterDevice(
+    @Req() request: RequestWithUser,
+    @Body() dto: PushDeviceTokenDto,
+  ) {
+    await this.push.unregister(request.user.id, dto.token);
+  }
 
   @Get()
   @ApiEnvelope(200, page(notification))
