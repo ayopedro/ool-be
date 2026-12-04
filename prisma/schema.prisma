@@ -338,6 +338,7 @@ model User {
   notifications               Notification[]
   notificationTypeMutes       NotificationTypeMute[]
   notificationFellowshipMutes NotificationFellowshipMute[]
+  pushDevices                 PushDevice[]
   ledDepartments              Department[]                 @relation("DepartmentLeaderUser")
   prayerSupports              PrayerSupport[]
   accountInvites              AccountInvite[]
@@ -730,6 +731,9 @@ model Notification {
   groupId      String?
   createdAt    DateTime               @default(now())
   readAt       DateTime?
+  /// When it was last sent to the person's phones. Earlier than createdAt when an upsert
+  /// refreshed the notification, so it gets pushed again.
+  pushedAt     DateTime?
   user         User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
   fellowship   Fellowship?            @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
   group        Group?                 @relation(fields: [groupId], references: [id], onDelete: Cascade)
@@ -737,6 +741,20 @@ model Notification {
   @@unique([userId, type, targetId])
   @@index([userId, createdAt, id])
   @@map("notifications")
+}
+
+/// A phone with the mobile app installed, signed in as the user. The token is an Expo push token.
+model PushDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  token      String   @unique
+  platform   String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_devices")
 }
 
 model NotificationTypeMute {

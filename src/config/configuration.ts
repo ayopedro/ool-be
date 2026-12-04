@@ -19,6 +19,7 @@ export function configuration() {
       codeSecret: env.require('AUTH_CODE_SECRET'),
       googleClientId: env('GOOGLE_CLIENT_ID'),
     },
+    push: { expoAccessToken: env('EXPO_ACCESS_TOKEN') || undefined },
     newsletter: {
       frontendUrl: env('FRONTEND_URL', ''),
       tokenSecret: env('NEWSLETTER_TOKEN_SECRET', ''),
