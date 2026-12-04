@@ -158,23 +158,19 @@ export class GroupsService {
         const { leaderMemberId, ...details } = data;
         let leaderName: string | undefined;
         if (leaderMemberId) {
+          // Only members can lead the group.
           const leader = await tx.member.findFirst({
             where: {
               id: leaderMemberId,
               user: { isActive: true, isSuspended: false },
+              groups: { some: { groupId: id } },
             },
             select: { firstName: true, lastName: true },
           });
           if (!leader)
-            throw new BadRequestException('Choose an active member to lead');
-          // The leader belongs to the group they lead.
-          await tx.groupMember.createMany({
-            data: [{ groupId: id, memberId: leaderMemberId }],
-            skipDuplicates: true,
-          });
-          await tx.groupJoinRequest.deleteMany({
-            where: { groupId: id, memberId: leaderMemberId },
-          });
+            throw new BadRequestException(
+              'Only a member of the group can lead it. Add them to the group first.',
+            );
           leaderName = `${leader.firstName} ${leader.lastName}`;
         }
         return tx.group.update({
@@ -428,6 +424,11 @@ export class GroupsService {
             'The account owner cannot leave a group',
           );
         const where = { groupId: id, memberId: member.id };
+        // Only members lead: leaving the group ends leading it.
+        await tx.group.updateMany({
+          where: { id, leaderMemberId: member.id },
+          data: { leaderMemberId: null },
+        });
         const [membership, request] = await Promise.all([
           tx.groupMember.deleteMany({ where }),
           tx.groupJoinRequest.deleteMany({ where }),
@@ -525,6 +526,12 @@ export class GroupsService {
               'The account owner cannot be removed from a group',
             );
         }
+        // Only members lead: removing the leader ends their leading it.
+        if (!requestOnly)
+          await tx.group.updateMany({
+            where: { id, leaderMemberId: memberId },
+            data: { leaderMemberId: null },
+          });
         const result = requestOnly
           ? await tx.groupJoinRequest.deleteMany({ where })
           : await tx.groupMember.deleteMany({ where });

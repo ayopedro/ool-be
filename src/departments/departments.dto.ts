@@ -48,7 +48,7 @@ export class CreateDepartmentDto {
     format: 'uuid',
     nullable: true,
     description:
-      'An active, unsuspended admin user. Leave it out to choose a leader from the department’s members later.',
+      'Not accepted: a new department has no members, and only members can lead. Choose the leader from its members afterwards.',
   })
   @IsOptional()
   @IsUUID()
@@ -58,7 +58,7 @@ export class CreateDepartmentDto {
     format: 'uuid',
     nullable: true,
     description:
-      'Any active member to lead it. They join the department and get its leader’s permissions. Takes the place of leaderUserId.',
+      'Not accepted when creating: only members can lead, so choose the leader once members have been added.',
   })
   @IsOptional()
   @IsUUID()
@@ -110,6 +110,12 @@ export class UpdateDepartmentDto extends PartialType(
   @MaxLength(200)
   leaderName?: string;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'One of the department’s members, to lead it with the leader’s permissions. Members only. Null for no leader.',
+  })
   @IsOptional()
   @IsUUID()
   leaderMemberId?: string | null;
