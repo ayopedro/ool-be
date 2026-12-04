@@ -95,6 +95,7 @@ export class QuizController {
     return this.quizzes.forMember(request.user, lessonId);
   }
 
+  @Audit('lesson_quiz_attempt')
   @Post('lessons/:lessonId/attempts')
   @ApiOperation({
     summary: 'Submit answers. They are graded and your score is saved.',

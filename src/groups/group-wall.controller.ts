@@ -87,6 +87,7 @@ export class GroupWallController {
     );
   }
 
+  @Audit('group_event_delete')
   @Delete(':group/events/:eventId')
   @HttpCode(200)
   @ApiOperation({ summary: 'Delete a group’s event' })
@@ -127,6 +128,7 @@ export class GroupWallController {
     return this.walls.posts(request.user, group, query.cursor, query.limit);
   }
 
+  @Audit('group_post_create')
   @Post(':group/posts')
   @ApiOperation({
     summary: 'Post on a group wall',
@@ -154,6 +156,7 @@ export class GroupWallController {
     return this.walls.replies(request.user, group, postId, query.cursor);
   }
 
+  @Audit('group_reply_create')
   @Post(':group/posts/:postId/replies')
   @ApiOperation({ summary: 'Reply to a group wall post' })
   @ApiErrors(400, 401, 403, 404)

@@ -229,6 +229,7 @@ export class DepartmentsController {
     return this.content.updateScopedEvent({ departmentId: id }, eventId, dto);
   }
 
+  @Audit('department_event_delete')
   @Delete(':id/events/:eventId')
   @HttpCode(200)
   @ApiOperation({ summary: 'Delete a department’s event' })
@@ -243,6 +244,7 @@ export class DepartmentsController {
     return null;
   }
 
+  @Audit('department_join_request')
   @Post(':id/join')
   @ApiErrors(400, 403, 404, 409)
   @ApiOperation({
@@ -256,6 +258,7 @@ export class DepartmentsController {
     return this.departments.requestToJoin(req.user, id);
   }
 
+  @Audit('department_join_cancel')
   @Delete(':id/join')
   @HttpCode(200)
   @ApiErrors(400, 403)
@@ -293,6 +296,7 @@ export class DepartmentsController {
     return this.departments.approveRequest(req.user, id, memberId);
   }
 
+  @Audit('department_request_decline')
   @Delete(':id/requests/:memberId')
   @HttpCode(200)
   @ApiErrors(400, 403, 404)

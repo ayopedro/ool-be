@@ -194,6 +194,7 @@ export class QuestionBankController {
     return this.questions.publish(request.user, id, dto);
   }
 
+  @Audit('question_status_update')
   @Put(':id/status')
   @ApiOperation({ summary: 'Archive a question, or bring it back' })
   @ApiEnvelope(200, staffQuestion)

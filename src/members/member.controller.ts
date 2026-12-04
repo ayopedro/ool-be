@@ -109,6 +109,7 @@ export class MemberController {
     return this.members.updateOwn(request.user.id, dto);
   }
 
+  @Audit('profile_photo_update')
   @Post('me/photo')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @ApiOperation({
@@ -146,6 +147,7 @@ export class MemberController {
     return { photoUrl: url };
   }
 
+  @Audit('profile_photo_remove')
   @Delete('me/photo')
   @HttpCode(200)
   @ApiOperation({ summary: 'Remove your profile photo' })
@@ -157,6 +159,7 @@ export class MemberController {
     return null;
   }
 
+  @Audit('onboarding_complete')
   @Post('me/onboarding')
   @HttpCode(200)
   @ApiOperation({ summary: 'Finish (or skip) the welcome step' })

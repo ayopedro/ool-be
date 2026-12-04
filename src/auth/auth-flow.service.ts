@@ -63,6 +63,7 @@ export class AuthFlowService {
         tokenVersion: true,
       },
     });
+    let created = false;
     if (!user) {
       try {
         user = await this.prisma.user.create({
@@ -81,6 +82,7 @@ export class AuthFlowService {
             tokenVersion: true,
           },
         });
+        created = true;
       } catch (error) {
         if (
           !(error instanceof Prisma.PrismaClientKnownRequestError) ||
@@ -102,6 +104,8 @@ export class AuthFlowService {
       }
     }
 
+    if (created && user)
+      await this.audit.record('signup', user.id, { privateGroup: false });
     const eligible =
       user && !user.isActive && !user.passwordHash && !user.googleSubject;
     await this.queueChallenge(
@@ -143,12 +147,15 @@ export class AuthFlowService {
         tokenVersion: true,
       },
     });
-    await this.queueChallenge(
+    const eligible =
       user?.isActive && user.emailVerified && user.passwordHash
         ? user
-        : undefined,
-      AUTH_PURPOSE.PASSWORD_RESET,
-    );
+        : undefined;
+    await this.queueChallenge(eligible, AUTH_PURPOSE.PASSWORD_RESET);
+    if (eligible)
+      void this.audit.record('password_reset_request', eligible.id, {
+        privateGroup: false,
+      });
   }
 
   async verifyCode(dto: VerifyCodeDto, purpose: AuthPurpose) {
@@ -182,7 +189,16 @@ export class AuthFlowService {
       user.tokenVersion,
       AppUtilities.hashOpaqueToken(continuation),
     );
-    if (!claimed) throw new UnauthorizedException('Invalid or expired code');
+    if (!claimed) {
+      void this.audit.record('code_failed', user.id, {
+        label:
+          purpose === AUTH_PURPOSE.VERIFY_EMAIL
+            ? 'Email verification code'
+            : 'Password reset code',
+        privateGroup: false,
+      });
+      throw new UnauthorizedException('Invalid or expired code');
+    }
     if (purpose === AUTH_PURPOSE.VERIFY_EMAIL) {
       const updated = await this.prisma.user.updateMany({
         where: { id: user.id, tokenVersion: user.tokenVersion },
@@ -190,6 +206,9 @@ export class AuthFlowService {
       });
       if (updated.count !== 1)
         throw new UnauthorizedException('Invalid or expired code');
+      await this.audit.record('email_verified', user.id, {
+        privateGroup: false,
+      });
     }
     const needsContinuation =
       purpose === AUTH_PURPOSE.PASSWORD_RESET ||
@@ -242,8 +261,12 @@ export class AuthFlowService {
     });
     if (updated.count !== 1)
       throw new UnauthorizedException('Invalid or expired token');
-    if (purpose === AUTH_PURPOSE.PASSWORD_RESET)
-      await this.audit.record('password_reset', continuation.userId);
+    await this.audit.record(
+      purpose === AUTH_PURPOSE.PASSWORD_RESET
+        ? 'password_reset'
+        : 'signup_complete',
+      continuation.userId,
+    );
   }
 
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {

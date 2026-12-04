@@ -10,6 +10,8 @@ describe('AuditService', () => {
     const create = vi.fn().mockResolvedValue({});
     const findMany = vi.fn().mockResolvedValue([]);
     const userFindMany = vi.fn().mockResolvedValue([]);
+    const findFirst = vi.fn().mockResolvedValue(null);
+    const groupFindFirst = vi.fn().mockResolvedValue(null);
     const error = vi.fn();
     const module = await Test.createTestingModule({
       providers: [
@@ -22,8 +24,8 @@ describe('AuditService', () => {
         {
           provide: PrismaService,
           useValue: {
-            auditEvent: { create, findMany },
-            group: { findFirst: vi.fn().mockResolvedValue(null) },
+            auditEvent: { create, findMany, findFirst },
+            group: { findFirst: groupFindFirst },
             user: { findMany: userFindMany },
           },
         },
@@ -35,6 +37,8 @@ describe('AuditService', () => {
       create,
       findMany,
       userFindMany,
+      findFirst,
+      groupFindFirst,
       error,
     };
   }
@@ -56,8 +60,9 @@ describe('AuditService', () => {
   it('lists in stable order and rejects invalid pagination', async () => {
     const { audit, findMany } = await setup();
     await audit.list(10, 20);
+    // Page visits are left out of the full log unless asked for.
     expect(findMany).toHaveBeenCalledWith({
-      where: undefined,
+      where: { action: { notIn: ['page_view'] } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 10,
       skip: 20,
@@ -129,5 +134,35 @@ describe('AuditService', () => {
     expect(create).toHaveBeenCalledWith({
       data: { action: 'group_delete', userId: 'u1', targetId: 'g1', targetLabel: 'Private group', privateGroup: true },
     });
+  });
+
+  it("shows one person's trail, page visits included", async () => {
+    const { audit, findMany } = await setup();
+    const person = '11111111-1111-4111-8111-111111111111';
+    await audit.list(10, 0, undefined, undefined, person);
+    expect(findMany.mock.calls[0][0].where).toEqual({ userId: person });
+    await audit.list(10, 0, 'page_view');
+    expect(findMany.mock.calls[1][0].where).toEqual({ action: 'page_view' });
+    await expect(audit.list(10, 0, undefined, undefined, 'not-a-uuid')).rejects.toThrow(BadRequestException);
+  });
+
+  it('notes a page visit once every ten minutes, path only, and hides private groups', async () => {
+    const { audit, create, findFirst, groupFindFirst } = await setup();
+    await audit.visit('u1', '/portal/departments?tab=mine#top');
+    expect(create).toHaveBeenCalledWith({
+      data: { action: 'page_view', userId: 'u1', targetLabel: '/portal/departments' },
+    });
+    create.mockClear();
+    findFirst.mockResolvedValueOnce({ id: 'recent' });
+    await audit.visit('u1', '/portal/departments');
+    expect(create).not.toHaveBeenCalled();
+    groupFindFirst.mockResolvedValueOnce({ id: 'g1' });
+    await audit.visit('u1', '/portal/groups/secret');
+    expect(create).toHaveBeenCalledWith({
+      data: { action: 'page_view', userId: 'u1', targetLabel: '/portal/groups/secret', privateGroup: true },
+    });
+    for (const path of ['portal', 'https://example.com/x', '/a b', 42]) {
+      await expect(audit.visit('u1', path)).rejects.toThrow(BadRequestException);
+    }
   });
 });

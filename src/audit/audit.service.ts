@@ -86,7 +86,58 @@ export type AuditAction =
   | 'bulletin_create'
   | 'bulletin_replace'
   | 'roster_save'
-  | 'roster_delete';
+  | 'roster_delete'
+  // Getting in: where people get stuck.
+  | 'signup'
+  | 'signup_google'
+  | 'email_verified'
+  | 'signup_complete'
+  | 'login_failed'
+  | 'code_failed'
+  | 'password_reset_request'
+  // What members do once they're in.
+  | 'page_view'
+  | 'onboarding_complete'
+  | 'profile_photo_update'
+  | 'profile_photo_remove'
+  | 'member_email_preferences_update'
+  | 'calendar_feed_reset'
+  | 'department_join_request'
+  | 'department_join_cancel'
+  | 'department_request_decline'
+  | 'department_post_create'
+  | 'department_reply_create'
+  | 'department_event_delete'
+  | 'group_post_create'
+  | 'group_reply_create'
+  | 'group_event_delete'
+  | 'feed_comment_create'
+  | 'feed_reaction'
+  | 'feed_reaction_remove'
+  | 'comment_reaction'
+  | 'comment_reaction_remove'
+  | 'testimony_reaction'
+  | 'testimony_reaction_remove'
+  | 'prayer_pray'
+  | 'prayer_unpray'
+  | 'help_offer_create'
+  | 'help_offer_update'
+  | 'help_offer_close'
+  | 'help_offer_interest'
+  | 'help_offer_withdraw'
+  | 'help_request_create'
+  | 'help_offer_review'
+  | 'help_request_review'
+  | 'question_status_update'
+  | 'trivia_answer'
+  | 'lesson_quiz_attempt'
+  | 'newcomer_note_add'
+  | 'newsletter_send'
+  | 'newsletter_retry'
+  | 'newsletter_cancel';
+
+/** Frequent, low-signal events: shown when you look at one person or ask for them by name. */
+export const BACKGROUND_ACTIONS = ['page_view'];
 
 /**
  * A name that says who it was without spelling it out in full: "Ada B.".
@@ -108,6 +159,18 @@ export function maskedName(
 }
 
 const ACTION = /^[a-z_]{1,64}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A page in the app: a path only, no query string or fragment. */
+const PAGE = /^\/[A-Za-z0-9\-._~/%:@]{0,199}$/;
+const safeDecode = (value: string) => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+/** The same page again within this long is the same visit. */
+const VISIT_WINDOW_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class AuditService {
@@ -124,12 +187,16 @@ export class AuditService {
     const targetId = target?.id?.slice(0, 100);
     const targetLabel = target?.label?.trim().slice(0, 200);
     try {
-      const group = targetId && target?.privateGroup === undefined
-        ? await this.prisma.group.findFirst({
-            where: { isPrivate: true, OR: [{ id: targetId }, { slug: targetId }] },
-            select: { id: true },
-          })
-        : null;
+      const group =
+        targetId && target?.privateGroup === undefined
+          ? await this.prisma.group.findFirst({
+              where: {
+                isPrivate: true,
+                OR: [{ id: targetId }, { slug: targetId }],
+              },
+              select: { id: true },
+            })
+          : null;
       await this.prisma.auditEvent.create({
         data: {
           action,
@@ -147,9 +214,47 @@ export class AuditService {
     }
   }
 
-  async list(limit: number, offset: number, action?: string, user?: AuthenticatedUser) {
+  /** Notes that someone opened a page, once per page every ten minutes. */
+  async visit(userId: string, path: unknown) {
+    if (typeof path !== 'string') throw new BadRequestException('Invalid page');
+    const page = path.split(/[?#]/)[0];
+    if (!PAGE.test(page)) throw new BadRequestException('Invalid page');
+    const recent = await this.prisma.auditEvent.findFirst({
+      where: {
+        userId,
+        action: 'page_view',
+        targetLabel: page,
+        createdAt: { gte: new Date(Date.now() - VISIT_WINDOW_MS) },
+      },
+      select: { id: true },
+    });
+    if (recent) return;
+    // A private group's page names the group: hidden like other private group activity.
+    const slug = /\/groups\/([^/]+)/.exec(page)?.[1];
+    const privateGroup = slug
+      ? Boolean(
+          await this.prisma.group.findFirst({
+            where: {
+              isPrivate: true,
+              OR: [{ slug: safeDecode(slug) }, { id: slug }],
+            },
+            select: { id: true },
+          }),
+        )
+      : false;
+    await this.record('page_view', userId, { label: page, privateGroup });
+  }
+
+  async list(
+    limit: number,
+    offset: number,
+    action?: string,
+    user?: AuthenticatedUser,
+    userId?: string,
+  ) {
     if (
       (action !== undefined && !ACTION.test(action)) ||
+      (userId !== undefined && !UUID.test(userId)) ||
       limit < 1 ||
       limit > 100 ||
       !Number.isSafeInteger(limit) ||
@@ -160,7 +265,15 @@ export class AuditService {
       throw new BadRequestException('Invalid audit query');
     }
     const events = await this.prisma.auditEvent.findMany({
-      where: action ? { action } : undefined,
+      where: {
+        ...(userId ? { userId } : {}),
+        // Page visits fill the log quickly: shown for one person, or when asked for.
+        ...(action
+          ? { action }
+          : userId
+            ? {}
+            : { action: { notIn: BACKGROUND_ACTIONS } }),
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
       skip: offset,
@@ -179,7 +292,9 @@ export class AuditService {
     const canSeePrivate = canManagePrivateGroups(user);
     return events.map(({ privateGroup, ...event }) => ({
       ...event,
-      ...(privateGroup && !canSeePrivate ? { targetId: null, targetLabel: null } : {}),
+      ...(privateGroup && !canSeePrivate
+        ? { targetId: null, targetLabel: null }
+        : {}),
       actor: maskedName(byId.get(event.userId) ?? null),
     }));
   }

@@ -38,6 +38,7 @@ export class MemberEmailsController {
     return this.emails.preferences(request.user.id);
   }
 
+  @Audit('member_email_preferences_update')
   @Put('preferences')
   @ApiBearerAuth('access-token')
   @Header('Cache-Control', 'no-store')

@@ -54,6 +54,7 @@ export class TestimoniesController {
     return this.testimonies.wall(request.user.id, query);
   }
 
+  @Audit('testimony_reaction')
   @Put(':id/reaction')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'React to an approved testimony' })
@@ -67,6 +68,7 @@ export class TestimoniesController {
     return this.testimonies.setReaction(request.user.id, id, dto.reaction);
   }
 
+  @Audit('testimony_reaction_remove')
   @Delete(':id/reaction')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Remove my reaction from a testimony' })

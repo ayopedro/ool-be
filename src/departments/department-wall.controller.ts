@@ -86,6 +86,7 @@ export class DepartmentWallController {
     );
   }
 
+  @Audit('department_post_create')
   @Post(':department/posts')
   @ApiOperation({
     summary: 'Post on a department wall',
@@ -113,6 +114,7 @@ export class DepartmentWallController {
     return this.walls.replies(request.user, department, postId, query.cursor);
   }
 
+  @Audit('department_reply_create')
   @Post(':department/posts/:postId/replies')
   @ApiOperation({ summary: 'Reply to a department wall post' })
   @ApiErrors(400, 401, 403, 404)

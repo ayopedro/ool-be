@@ -132,7 +132,27 @@ export class DepartmentsService {
       select: departmentFields,
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
-    return departments.map(presentDepartment);
+    if (
+      !hasRole(user, 'admin') ||
+      !hasScope(user, 'departments:manage-members')
+    )
+      return departments.map(presentDepartment);
+    // Admins who approve requests see how many are waiting on each department.
+    const waiting = await this.requestCounts(departments.map((row) => row.id));
+    return departments.map((row) => ({
+      ...presentDepartment(row),
+      pendingRequests: waiting.get(row.id) ?? 0,
+    }));
+  }
+
+  private async requestCounts(ids: string[]) {
+    if (!ids.length) return new Map<string, number>();
+    const rows = await this.prisma.departmentJoinRequest.groupBy({
+      by: ['departmentId'],
+      where: { departmentId: { in: ids } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((row) => [row.departmentId, row._count._all]));
   }
 
   async mine(user: AuthenticatedUser) {
@@ -563,11 +583,14 @@ export class DepartmentsService {
       create: { departmentId: id, memberId: member.id },
       update: {},
     });
+    // The leader and the admins who approve requests (the account owner among them), so a
+    // request isn't missed when the leader is away.
     const leaderUserId =
       department.leader?.member.userId ?? department.leaderUserId;
-    const recipients = leaderUserId
-      ? [leaderUserId]
-      : await this.departmentAdmins();
+    const recipients = new Set([
+      ...(leaderUserId ? [leaderUserId] : []),
+      ...(await this.departmentAdmins()),
+    ]);
     for (const recipientUserId of recipients) {
       if (recipientUserId === user.id) continue;
       await this.notifications?.membership({
@@ -581,7 +604,7 @@ export class DepartmentsService {
     return { departmentId: id, status: 'pending' as const };
   }
 
-  /** Admins who can approve department requests, for departments without a leader. */
+  /** Admins who can approve department requests: the account owner and member managers. */
   private async departmentAdmins() {
     const users = await this.prisma.user.findMany({
       where: {
@@ -592,12 +615,16 @@ export class DepartmentsService {
           { isSuperAdmin: true },
           {
             permissionProfile: {
-              scopes: { some: { name: 'departments:edit' } },
+              scopes: { some: { name: 'departments:manage-members' } },
             },
           },
           {
             permissionProfile: null,
-            roles: { some: { scopes: { some: { name: 'departments:edit' } } } },
+            roles: {
+              some: {
+                scopes: { some: { name: 'departments:manage-members' } },
+              },
+            },
           },
         ],
       },

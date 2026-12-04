@@ -153,6 +153,7 @@ export class FeedController {
     );
   }
 
+  @Audit('feed_reaction')
   @Put('items/:type/:sourceId/reaction')
   @ApiParam({ name: 'type', enum: FeedType })
   @ApiEnvelope(200, nullData)
@@ -167,6 +168,7 @@ export class FeedController {
     return this.feed.setReaction(request.user.id, type, sourceId, dto.reaction);
   }
 
+  @Audit('feed_reaction_remove')
   @Delete('items/:type/:sourceId/reaction')
   @ApiParam({ name: 'type', enum: FeedType })
   @ApiEnvelope(200, nullData)
@@ -203,6 +205,7 @@ export class FeedController {
     );
   }
 
+  @Audit('feed_comment_create')
   @Post('items/:type/:sourceId/comments')
   @ApiParam({ name: 'type', enum: FeedType })
   @ApiErrors(400, 401, 403, 404)
@@ -216,6 +219,7 @@ export class FeedController {
     return this.feed.createComment(request.user.id, type, sourceId, dto.body);
   }
 
+  @Audit('comment_reaction')
   @Put('comments/:commentId/reaction')
   @ApiEnvelope(200, nullData)
   @ApiErrors(400, 401, 403, 404)
@@ -232,6 +236,7 @@ export class FeedController {
     );
   }
 
+  @Audit('comment_reaction_remove')
   @Delete('comments/:commentId/reaction')
   @ApiEnvelope(200, nullData)
   @ApiErrors(400, 401, 403, 404)

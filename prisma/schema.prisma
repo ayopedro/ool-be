@@ -876,6 +876,7 @@ model AuditEvent {
   createdAt    DateTime @default(now())
 
   @@index([createdAt, id])
+  @@index([userId, createdAt])
   @@map("audit_events")
 }
 

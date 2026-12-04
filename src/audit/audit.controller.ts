@@ -26,7 +26,12 @@ export class AuditController {
   @ApiQuery({
     name: 'limit',
     required: false,
-    schema: { type: 'integer', minimum: 1, maximum: 100, default: DEFAULT_PAGE_SIZE },
+    schema: {
+      type: 'integer',
+      minimum: 1,
+      maximum: 100,
+      default: DEFAULT_PAGE_SIZE,
+    },
   })
   @ApiQuery({
     name: 'offset',
@@ -39,10 +44,16 @@ export class AuditController {
     schema: { type: 'string', pattern: '^[a-z_]{1,64}$' },
     description: 'Only this action, e.g. event_create.',
   })
+  @ApiQuery({
+    name: 'userId',
+    required: false,
+    schema: { type: 'string', format: 'uuid' },
+    description: 'Only what this person did, including the pages they opened.',
+  })
   @ApiOperation({
     summary: 'List audit events',
     description:
-      'Newest first. Each event names who did it as first name and last initial.',
+      'Newest first. Each event names who did it as first name and last initial. Page visits are left out unless you ask for one person or for page_view.',
   })
   list(
     @Query('limit', new DefaultValuePipe(DEFAULT_PAGE_SIZE), ParseIntPipe)
@@ -50,6 +61,7 @@ export class AuditController {
     @Query('offset', new DefaultValuePipe(0), ParseIntPipe)
     offset: number | undefined,
     @Query('action') action: string | undefined,
+    @Query('userId') userId: string | undefined,
     @Req() request: RequestWithUser,
   ) {
     return this.audit.list(
@@ -57,6 +69,7 @@ export class AuditController {
       offset ?? 0,
       action || undefined,
       request.user,
+      userId || undefined,
     );
   }
 
