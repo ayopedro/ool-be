@@ -88,7 +88,7 @@ export class UpdateGroupDto extends PartialType(CreateGroupDto, {
     format: 'uuid',
     nullable: true,
     description:
-      'The member who leads the group. They join it if they aren’t in it, and can then moderate its wall, approve join requests and manage its events.',
+      'One of the group’s members, to lead it: they can moderate its wall, approve join requests and manage its events. Members only.',
   })
   @IsOptional()
   @IsUUID()

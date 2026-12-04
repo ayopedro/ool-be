@@ -46,13 +46,15 @@ function setup(
 }
 
 describe('department leaders', () => {
-  it('makes any active member the leader, with the leader’s permissions', async () => {
+  it('makes one of its members the leader, with the leader’s permissions', async () => {
     const { departments, tx } = setup();
     await departments.update('d1', { leaderMemberId: 'm1' });
-    expect(tx.departmentMembership.createMany).toHaveBeenCalledWith({
-      data: [{ departmentId: 'd1', memberId: 'm1' }],
-      skipDuplicates: true,
+    // Only someone already in the department qualifies; nobody is added to it.
+    expect(tx.member.findFirst.mock.calls[0][0].where).toMatchObject({
+      id: 'm1',
+      departments: { some: { departmentId: 'd1' } },
     });
+    expect(tx.departmentMembership.createMany).not.toHaveBeenCalled();
     expect(tx.department.update.mock.calls[0][0].data).toMatchObject({
       leaderMemberId: 'm1',
       leaderUserId: 'u1',
@@ -71,28 +73,29 @@ describe('department leaders', () => {
     expect(tx.departmentMembership.createMany).not.toHaveBeenCalled();
   });
 
-  it('won’t make an inactive or unknown member the leader', async () => {
+  it('won’t make a non-member, inactive or unknown member the leader', async () => {
     const { departments } = setup(null);
     await expect(
       departments.update('d1', { leaderMemberId: 'm9' }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('can name the leader when creating a department', async () => {
+  it('creates a department without a leader, and refuses one up front', async () => {
     const { departments, tx } = setup();
-    await departments.create({
+    const details = {
       slug: 'media',
       name: 'Media',
       tagline: 'Sound and screens',
       description: 'We run the sound.',
-      leaderMemberId: 'm1',
-    } as never);
+    };
+    await expect(
+      departments.create({ ...details, leaderMemberId: 'm1' } as never),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.department.create).not.toHaveBeenCalled();
+    await departments.create(details as never);
     expect(tx.department.create.mock.calls[0][0].data).toMatchObject({
       leaderUserId: null,
-    });
-    expect(tx.department.update.mock.calls[0][0].data).toMatchObject({
-      leaderMemberId: 'm1',
-      leaderUserId: 'u1',
+      leaderName: '',
     });
   });
 });

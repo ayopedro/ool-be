@@ -209,8 +209,8 @@ export class DepartmentsService {
   }
 
   /**
-   * Makes a member the department's leader: they join it if they haven't, and their account is
-   * linked so they get the leader's permissions (wall, events, rota, requests).
+   * Makes one of the department's members its leader. Their account is linked so they get the
+   * leader's permissions (wall, events, rota, requests). Only members can lead.
    */
   private async assignLeader(
     tx: Prisma.TransactionClient,
@@ -221,18 +221,14 @@ export class DepartmentsService {
       where: {
         id: memberId,
         user: { isActive: true, isSuspended: false, deletedAt: null },
+        departments: { some: { departmentId } },
       },
       select: { id: true, userId: true, firstName: true, lastName: true },
     });
     if (!member)
-      throw new BadRequestException('Choose an active member to lead it');
-    await tx.departmentMembership.createMany({
-      data: [{ departmentId, memberId }],
-      skipDuplicates: true,
-    });
-    await tx.departmentJoinRequest.deleteMany({
-      where: { departmentId, memberId },
-    });
+      throw new BadRequestException(
+        'Only a member of the department can lead it. Add them to the department first.',
+      );
     return {
       leaderMemberId: member.id,
       leaderUserId: member.userId,
@@ -246,63 +242,18 @@ export class DepartmentsService {
         async (tx) => {
           await lockOwnerMemberships(tx);
           const { leaderUserId, leaderMemberId, ...details } = dto;
-          if (leaderMemberId) {
-            const id = randomUUID();
-            await tx.department.create({
-              data: {
-                ...details,
-                isPublic: true,
-                leaderUserId: null,
-                leaderName: '',
-                id,
-              },
-            });
-            await addOwnersToCommunity(tx, 'department', id);
-            const department = await tx.department.update({
-              where: { id },
-              data: await this.assignLeader(tx, id, leaderMemberId),
-              select: departmentFields,
-            });
-            return presentDepartment(department);
-          }
-          if (!leaderUserId) {
-            // The leader can be chosen later from the department's members.
-            const department = await tx.department.create({
-              data: {
-                ...details,
-                isPublic: true,
-                leaderUserId: null,
-                leaderName: '',
-                id: randomUUID(),
-              },
-              select: departmentFields,
-            });
-            await addOwnersToCommunity(tx, 'department', department.id);
-            return presentDepartment(department);
-          }
-          await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${leaderUserId} FOR UPDATE`;
-          const user = await tx.user.findFirst({
-            where: {
-              id: leaderUserId,
-              roles: { some: { name: 'admin' } },
-              isActive: true,
-              isSuspended: false,
-            },
-            select: { member: { select: { firstName: true, lastName: true } } },
-          });
-          if (!user)
+          // Only members can lead, and a new department has none yet: the leader is chosen
+          // from its members once they've been added.
+          if (leaderUserId || leaderMemberId)
             throw new BadRequestException(
-              'Leader must be an active admin user',
+              'A new department has no members yet. Add members, then choose its leader from them.',
             );
-          const leaderName = user.member
-            ? `${user.member.firstName} ${user.member.lastName}`
-            : 'Department leader';
           const department = await tx.department.create({
             data: {
               ...details,
               isPublic: true,
-              leaderUserId,
-              leaderName,
+              leaderUserId: null,
+              leaderName: '',
               id: randomUUID(),
             },
             select: departmentFields,
@@ -439,6 +390,11 @@ export class DepartmentsService {
           throw new ForbiddenException(
             'The account owner cannot be removed from a department',
           );
+        // Only members lead: removing the leader ends their leading it.
+        await tx.department.updateMany({
+          where: { id, leaderMemberId: memberId },
+          data: { leaderMemberId: null, leaderUserId: null, leaderName: '' },
+        });
         const membership = await tx.departmentMembership.deleteMany({
           where: { departmentId: id, memberId },
         });
