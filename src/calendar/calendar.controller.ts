@@ -23,6 +23,7 @@ import { DepartmentsService } from '../departments/departments.service';
 import { GroupWallService } from '../groups/group-wall.service';
 import { CalendarQueryDto } from './calendar.dto';
 import { CalendarService } from './calendar.service';
+import { Audit } from '../audit/audit-action.decorator';
 
 function sendCalendar(response: Response, body: string, cache: string) {
   response.set({
@@ -108,6 +109,7 @@ export class CalendarController {
     return this.calendar.feedToken(request.user.id);
   }
 
+  @Audit('calendar_feed_reset')
   @Post('feed/reset')
   @HttpCode(200)
   @ApiBearerAuth('access-token')

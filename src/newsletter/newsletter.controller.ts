@@ -22,6 +22,7 @@ import {
   RetryNewsletterDto,
   SubscribeDto,
 } from './newsletter.dto';
+import { Audit } from '../audit/audit-action.decorator';
 
 @ApiTags('Newsletter')
 @Controller('newsletter')
@@ -64,6 +65,7 @@ export class NewsletterController {
     return this.newsletter.unsubscribe(dto.token);
   }
 
+  @Audit('newsletter_send')
   @Post('send')
   @ApiOperation({
     summary: 'Start a newsletter campaign',
@@ -93,6 +95,7 @@ export class NewsletterController {
     return this.campaigns.status(id);
   }
 
+  @Audit('newsletter_retry')
   @Post('campaigns/:id/retry')
   @ApiOperation({
     summary: 'Retry uncertain newsletter deliveries',
@@ -113,6 +116,7 @@ export class NewsletterController {
     return this.campaigns.retry(id, dto);
   }
 
+  @Audit('newsletter_cancel')
   @Post('campaigns/:id/cancel')
   @ApiOperation({
     summary: 'Irreversibly cancel remaining newsletter deliveries',

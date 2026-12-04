@@ -216,7 +216,7 @@ describe('authentication audit events', () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('records successful password and Google login and logout, but not failures', async () => {
+  it('records sign-ins, logouts and why a known account failed to sign in', async () => {
     appEnvironment = 'production';
     const user = {
       id: 'user-1',
@@ -233,7 +233,14 @@ describe('authentication audit events', () => {
     await expect(
       auth.login({ email: user.email, password: 'wrong-password' }),
     ).rejects.toThrow();
-    expect(record).not.toHaveBeenCalled();
+    expect(record.mock.calls).toEqual([
+      [
+        'login_failed',
+        user.id,
+        { label: 'Wrong password', privateGroup: false },
+      ],
+    ]);
+    record.mockClear();
     updateMany.mockResolvedValueOnce({ count: 0 });
     await expect(
       auth.login({ email: user.email, password: 'correct-password' }),
@@ -258,7 +265,7 @@ describe('authentication audit events', () => {
     ]);
   });
 
-  it('records successful password changes and resets, not signup or failed updates', async () => {
+  it('records password changes, resets and finished sign-ups, not failed updates', async () => {
     findUnique.mockResolvedValue({
       passwordHash: await argon2.hash('old-password'),
     });
@@ -286,6 +293,7 @@ describe('authentication audit events', () => {
     );
     expect(record.mock.calls).toEqual([
       ['password_change', 'user-1'],
+      ['signup_complete', 'user-1'],
       ['password_reset', 'user-1'],
     ]);
   });

@@ -10,6 +10,24 @@ import { addDays, ukNow } from '../common/uk-time';
 import { daysAgo, weeklyCounts } from './dashboard-buckets';
 import { canManagePrivateGroups } from '../groups/group-visibility';
 
+/** Left out of the overview's latest updates. */
+const QUIET_ACTIONS = [
+  'login',
+  'login_failed',
+  'code_failed',
+  'page_view',
+  'feed_reaction',
+  'feed_reaction_remove',
+  'comment_reaction',
+  'comment_reaction_remove',
+  'testimony_reaction',
+  'testimony_reaction_remove',
+  'prayer_pray',
+  'prayer_unpray',
+  'trivia_answer',
+  'calendar_feed_reset',
+];
+
 const WEEKS = 8;
 /** Days shown on the daily active members chart. */
 const ACTIVE_DAYS = 30;
@@ -82,8 +100,9 @@ export class DashboardService {
       this.members.celebrations({ days: 7 }, now),
       can('audit:read')
         ? this.prisma.auditEvent.findMany({
-            // Sign-ins have their own chart; here they'd drown out everything else.
-            where: { action: { not: 'login' } },
+            // Sign-ins have their own chart, and page visits, reactions and failed attempts
+            // would drown out everything else; the full audit log has them.
+            where: { action: { notIn: QUIET_ACTIONS } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             take: 12,
             select: {
@@ -337,6 +356,26 @@ export class DashboardService {
               label: 'Private feedback this week',
               count,
               href: '/portal/feedback',
+            }))
+        : Promise.resolve(null),
+      can('departments:manage-members')
+        ? this.prisma.departmentJoinRequest
+            .count({ where: { department: { archived: false } } })
+            .then((count) => ({
+              key: 'department-requests',
+              label: 'Requests to join departments',
+              count,
+              href: '/admin/departments',
+            }))
+        : Promise.resolve(null),
+      can('groups:members:write')
+        ? this.prisma.groupJoinRequest
+            .count({ where: { group: { archivedAt: null } } })
+            .then((count) => ({
+              key: 'group-requests',
+              label: 'Requests to join groups',
+              count,
+              href: '/admin/groups',
             }))
         : Promise.resolve(null),
       isSuperAdmin

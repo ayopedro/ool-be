@@ -21,6 +21,7 @@ import { array, object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import { CreatePrayerRequestDto, ListPrayerRequestsDto } from './prayer.dto';
 import { PrayerService } from './prayer.service';
+import { Audit } from '../audit/audit-action.decorator';
 
 const access = object({
   canView: { type: 'boolean' },
@@ -87,6 +88,7 @@ export class PrayerController {
     return this.service.list(request.user, query);
   }
 
+  @Audit('prayer_pray')
   @Put(':id/prayed')
   @ApiOperation({ summary: 'Mark that you prayed for a request' })
   @ApiEnvelope(
@@ -104,6 +106,7 @@ export class PrayerController {
     return this.service.setPrayed(request.user, id, true);
   }
 
+  @Audit('prayer_unpray')
   @Delete(':id/prayed')
   @ApiOperation({ summary: 'Remove your prayed mark' })
   @ApiEnvelope(

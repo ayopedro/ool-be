@@ -56,11 +56,28 @@ export class GroupsService {
     });
   }
 
-  list(user?: AuthenticatedUser) {
-    return this.prisma.group.findMany({
+  async list(user?: AuthenticatedUser) {
+    const groups = await this.prisma.group.findMany({
       where: { archivedAt: null, ...visibleGroups(user) },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
     });
+    if (
+      !user ||
+      !hasRole(user, 'admin') ||
+      !hasScope(user, 'groups:members:write')
+    )
+      return groups;
+    // Admins who approve requests see how many are waiting on each group.
+    const rows = await this.prisma.groupJoinRequest.groupBy({
+      by: ['groupId'],
+      where: { groupId: { in: groups.map((group) => group.id) } },
+      _count: { _all: true },
+    });
+    const waiting = new Map(rows.map((row) => [row.groupId, row._count._all]));
+    return groups.map((group) => ({
+      ...group,
+      pendingRequests: waiting.get(group.id) ?? 0,
+    }));
   }
 
   async get(id: string, user?: AuthenticatedUser) {
@@ -278,6 +295,73 @@ export class GroupsService {
   }
 
   async join(id: string, user: AuthenticatedUser) {
+    const result = await this.joinOrRequest(id, user);
+    if (result.status === 'pending') await this.notifyRequest(id, user.id);
+    return result;
+  }
+
+  /**
+   * Tells the group's leader and the admins who approve requests (the account owner among
+   * them) that someone asked to join. Never throws.
+   */
+  private async notifyRequest(groupId: string, requesterUserId: string) {
+    if (!this.notifications) return;
+    try {
+      const [group, requester, admins] = await Promise.all([
+        this.prisma.group.findUnique({
+          where: { id: groupId },
+          select: { name: true, leaderMember: { select: { userId: true } } },
+        }),
+        this.prisma.member.findUnique({
+          where: { userId: requesterUserId },
+          select: { firstName: true, lastName: true },
+        }),
+        this.prisma.user.findMany({
+          where: {
+            isActive: true,
+            isSuspended: false,
+            roles: { some: { name: 'admin' } },
+            OR: [
+              { isSuperAdmin: true },
+              {
+                permissionProfile: {
+                  scopes: { some: { name: 'groups:members:write' } },
+                },
+              },
+              {
+                permissionProfile: null,
+                roles: {
+                  some: {
+                    scopes: { some: { name: 'groups:members:write' } },
+                  },
+                },
+              },
+            ],
+          },
+          select: { id: true },
+          take: 20,
+        }),
+      ]);
+      if (!group || !requester) return;
+      const recipients = new Set([
+        ...(group.leaderMember ? [group.leaderMember.userId] : []),
+        ...admins.map((admin) => admin.id),
+      ]);
+      recipients.delete(requesterUserId);
+      for (const recipientUserId of recipients)
+        await this.notifications.membership({
+          recipientUserId,
+          title: 'New request to join',
+          body: `${requester.firstName} ${requester.lastName} would like to join ${group.name}.`,
+          kind: 'GROUP',
+          id: groupId,
+        });
+    } catch {
+      // A missed notification must not undo the request.
+    }
+  }
+
+  private joinOrRequest(id: string, user: AuthenticatedUser) {
     return this.prisma.$transaction(
       async (tx) => {
         const group = await tx.group.findFirst({

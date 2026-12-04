@@ -56,6 +56,7 @@ function auditTarget(request: AuthenticatedRequest, result: unknown) {
   return {
     id:
       text(request.params?.id) ??
+      text(request.params?.sourceId) ??
       text(Object.values(request.params ?? {})[0]) ??
       text(body.id),
     label: request.auditTarget ?? text(body.name) ?? text(body.title),

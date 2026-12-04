@@ -119,6 +119,7 @@ export class NewcomersController {
     return this.newcomers.update(id, dto);
   }
 
+  @Audit('newcomer_note_add')
   @Post('admin/:id/notes')
   @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')

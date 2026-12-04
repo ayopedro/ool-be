@@ -96,6 +96,7 @@ export class TriviaController {
     return this.trivia.today(request.user.id);
   }
 
+  @Audit('trivia_answer')
   @Post('today')
   @ApiOperation({
     summary: 'Answer today’s question',

@@ -19,6 +19,10 @@ import { presentUser, type AuthenticatedUser } from './authenticated-request';
 import { AuthTokenStore } from './auth-token.store';
 import { AuditService } from '../audit/audit.service';
 import { ukNow } from '../common/uk-time';
+import {
+  addOwnerToCommunities,
+  lockOwnerMemberships,
+} from '../members/owner-memberships';
 import { isDisposableEmail } from './disposable-email';
 import type { LoginDto } from './login.dto';
 import {
@@ -85,6 +89,23 @@ export class AuthService implements OnModuleInit {
       !valid ||
       this.isBlockedEmail(user.email)
     ) {
+      // Why it failed, for admins helping someone who's stuck. Not awaited, so a known email
+      // takes no longer to refuse than an unknown one.
+      if (user)
+        void this.audit.record('login_failed', user.id, {
+          label: !user.emailVerified
+            ? 'Email not verified yet'
+            : !user.passwordHash
+              ? 'No password set (signs in with Google, or sign-up not finished)'
+              : !user.isActive
+                ? 'Account not active'
+                : user.isSuspended
+                  ? 'Account suspended'
+                  : !valid
+                    ? 'Wrong password'
+                    : 'Email address not accepted',
+          privateGroup: false,
+        });
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -178,6 +199,9 @@ export class AuthService implements OnModuleInit {
         }
         throw new UnauthorizedException('Unable to sign in with Google');
       }
+      await this.audit.record('signup_google', user.id, {
+        privateGroup: false,
+      });
     }
     if (
       !user.isActive ||
@@ -205,6 +229,21 @@ export class AuthService implements OnModuleInit {
       });
     } catch {
       // Statistics only.
+    }
+  }
+
+  /** The account owner belongs to every group and department, including ones added since. */
+  private async joinEverything(userId: string) {
+    try {
+      await this.prisma.$transaction(
+        async (tx) => {
+          await lockOwnerMemberships(tx);
+          await addOwnerToCommunities(tx, userId);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch {
+      // Tried again at the next sign-in; never blocks signing in.
     }
   }
 
@@ -240,6 +279,7 @@ export class AuthService implements OnModuleInit {
     }
     await this.audit.record('login', user.id);
     await this.markActive(user.id);
+    if (user.isSuperAdmin) await this.joinEverything(user.id);
     return {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,

@@ -39,6 +39,7 @@ import {
 } from './help-bank.dto';
 import { HELP_BANK_MODERATE_SCOPE } from './help-bank-policy';
 import { HelpBankService } from './help-bank.service';
+import { Audit } from '../audit/audit-action.decorator';
 
 const uuid = { type: 'string', format: 'uuid' } as const;
 const text = { type: 'string' } as const;
@@ -170,6 +171,7 @@ export class HelpBankController {
     return this.service.uploadPhoto(request.user, file);
   }
 
+  @Audit('help_offer_create')
   @Post('offers')
   @UseGuards(ThrottlerGuard)
   @ApiOperation({
@@ -182,6 +184,7 @@ export class HelpBankController {
     return this.service.createOffer(request.user, dto);
   }
 
+  @Audit('help_offer_update')
   @Put('offers/:id')
   @ApiOperation({ summary: 'Edit your offer. It goes back for review.' })
   @ApiEnvelope(200, offerResult)
@@ -194,6 +197,7 @@ export class HelpBankController {
     return this.service.updateOffer(request.user, id, dto);
   }
 
+  @Audit('help_offer_close')
   @Post('offers/:id/close')
   @ApiOperation({
     summary:
@@ -208,6 +212,7 @@ export class HelpBankController {
     return this.service.closeOffer(request.user, id);
   }
 
+  @Audit('help_offer_interest')
   @Put('offers/:id/interest')
   @ApiOperation({
     summary: 'Show interest in an offer',
@@ -224,6 +229,7 @@ export class HelpBankController {
     return this.service.setInterest(request.user, id, true, dto);
   }
 
+  @Audit('help_offer_withdraw')
   @Delete('offers/:id/interest')
   @ApiOperation({ summary: 'Withdraw your interest' })
   @ApiEnvelope(200, interestResult)
@@ -235,6 +241,7 @@ export class HelpBankController {
     return this.service.setInterest(request.user, id, false);
   }
 
+  @Audit('help_request_create')
   @Post('requests')
   @UseGuards(ThrottlerGuard)
   @ApiOperation({
@@ -283,6 +290,7 @@ export class HelpBankController {
     return this.service.reviewOffers(request.user, query);
   }
 
+  @Audit('help_offer_review')
   @Patch('review/offers/:id')
   @ApiOperation({
     summary: 'Approve, request changes to, or decline an offer',
@@ -318,6 +326,7 @@ export class HelpBankController {
     return this.service.reviewRequests(request.user, query);
   }
 
+  @Audit('help_request_review')
   @Patch('review/requests/:id')
   @ApiOperation({
     summary: 'Update a help request status',

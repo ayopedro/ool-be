@@ -1,28 +1,21 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
+import type { MemberGender } from '../src/generated/prisma/enums';
 import { env } from '../src/config/env';
 import { departments, groups } from './directory-seed';
 import { randomUUID } from 'node:crypto';
 import { SCOPE_NAMES } from '../src/auth/scope-catalog';
+import {
+  addOwnerToCommunities,
+  lockOwnerMemberships,
+} from '../src/members/owner-memberships';
 
 const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: env.require('DATABASE_URL') }),
 });
 
 async function seed() {
-  const unsluggedGroups = await prisma.group.findMany({
-    where: { slug: null, name: { in: groups.map((group) => group.name) } },
-    select: { id: true, name: true },
-  });
-  if (unsluggedGroups.length) {
-    throw new Error(
-      `Reconcile existing groups before seeding: ${unsluggedGroups
-        .map(({ id, name }) => `${name} (${id})`)
-        .join(', ')}. See README.md for recovery instructions.`,
-    );
-  }
-
   for (const name of ['member', 'worker', 'admin']) {
     await prisma.role.upsert({
       where: { name },
@@ -37,24 +30,50 @@ async function seed() {
       create: { name },
     });
   }
+  // Only add what's missing, matched by slug or name: never change what the church has edited.
   for (const group of groups) {
-    await prisma.group.upsert({
-      where: { slug: group.slug },
-      update: {},
-      create: { ...group, leader: '' },
+    const existing = await prisma.group.findFirst({
+      where: { OR: [{ slug: group.slug }, { name: group.name }] },
+      select: { id: true },
     });
+    if (!existing)
+      await prisma.group.create({
+        data: {
+          ...group,
+          gender: group.gender as MemberGender | undefined,
+          leader: '',
+        },
+      });
   }
   for (const department of departments) {
-    await prisma.department.upsert({
-      where: { slug: department.slug },
-      update: {},
-      create: {
-        ...department,
-        id: randomUUID(),
-        leaderName: '',
-        isPublic: true,
-      },
+    const existing = await prisma.department.findFirst({
+      where: { OR: [{ slug: department.slug }, { name: department.name }] },
+      select: { id: true },
     });
+    if (!existing)
+      await prisma.department.create({
+        data: {
+          ...department,
+          id: randomUUID(),
+          leaderName: '',
+          isPublic: true,
+        },
+      });
+  }
+
+  // The account owner belongs to every group, department and fellowship, including new ones.
+  const owners = await prisma.user.findMany({
+    where: { isSuperAdmin: true, member: { isNot: null } },
+    select: { id: true },
+  });
+  for (const owner of owners) {
+    await prisma.$transaction(
+      async (tx) => {
+        await lockOwnerMemberships(tx);
+        await addOwnerToCommunities(tx, owner.id);
+      },
+      { isolationLevel: 'Serializable' },
+    );
   }
 }
 
