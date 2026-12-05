@@ -40,6 +40,7 @@ const userSchema = {
     'isSuperAdmin',
     'scopes',
     'profile',
+    'termsAccepted',
   ],
   properties: {
     id: { type: 'string' as const },
@@ -48,6 +49,7 @@ const userSchema = {
     roles: { type: 'array' as const, items: { type: 'string' as const } },
     isSuperAdmin: { type: 'boolean' as const },
     scopes: { type: 'array' as const, items: { type: 'string' as const } },
+    termsAccepted: { type: 'boolean' as const },
     profile: {
       type: 'object' as const,
       nullable: true,
@@ -196,6 +198,20 @@ export class AuthController {
   @ApiErrors(401)
   me(@Req() request: RequestWithUser) {
     return presentUser(request.user);
+  }
+
+  @Post('terms')
+  @ApiOperation({ summary: 'Agree to the current terms of use' })
+  @ApiBearerAuth('access-token')
+  @ApiEnvelope(200, {
+    type: 'object' as const,
+    required: ['termsAccepted'],
+    properties: { termsAccepted: { type: 'boolean' as const } },
+  })
+  @ApiErrors(401)
+  @HttpCode(200)
+  acceptTerms(@Req() request: RequestWithUser) {
+    return this.flows.acceptTerms(request.user.id);
   }
 
   @Post('google')

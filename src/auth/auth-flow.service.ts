@@ -26,6 +26,7 @@ import type {
   SignupDto,
   VerifyCodeDto,
 } from './auth.dto';
+import { termsAccepted } from './terms';
 
 @Injectable()
 export class AuthFlowService {
@@ -70,6 +71,7 @@ export class AuthFlowService {
           data: {
             email,
             isActive: false,
+            ...(dto.acceptTerms ? termsAccepted() : {}),
             roles: { connect: { name: 'member' } },
             member: { create: { firstName, lastName } },
           },
@@ -108,10 +110,25 @@ export class AuthFlowService {
       await this.audit.record('signup', user.id, { privateGroup: false });
     const eligible =
       user && !user.isActive && !user.passwordHash && !user.googleSubject;
+    // Signing up again before finishing: keep their latest agreement.
+    if (eligible && user && !created && dto.acceptTerms)
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: termsAccepted(),
+      });
     await this.queueChallenge(
       eligible && user ? user : undefined,
       AUTH_PURPOSE.VERIFY_EMAIL,
     );
+  }
+
+  /** Record that a signed-in person agreed to the current terms of use. */
+  async acceptTerms(userId: string): Promise<{ termsAccepted: true }> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: termsAccepted(),
+    });
+    return { termsAccepted: true };
   }
 
   async requestVerification(dto: EmailDto): Promise<void> {

@@ -332,6 +332,9 @@ model User {
   lastLogin                   DateTime?
   googleSubject               String?                      @unique
   tokenVersion                Int                          @default(0)
+  /// The version of the terms of use they last agreed to (see TERMS_VERSION).
+  termsVersion                String?
+  termsAcceptedAt             DateTime?
   roles                       Role[]
   permissionProfiles          PermissionProfile[]
   member                      Member?

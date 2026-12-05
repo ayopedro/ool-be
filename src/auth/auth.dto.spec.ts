@@ -19,6 +19,23 @@ describe('signup and password validation', () => {
     ).toEqual(['firstName', 'lastName']);
   });
 
+  it('takes an optional true or false for agreeing to the terms', () => {
+    const signup = Object.assign(new SignupDto(), {
+      email: 'person@example.test',
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+    });
+    expect(validateSync(signup)).toHaveLength(0);
+    expect(validateSync(Object.assign(signup, { acceptTerms: true }))).toEqual(
+      [],
+    );
+    expect(
+      validateSync(Object.assign(signup, { acceptTerms: 'yes' })).map(
+        (error) => error.property,
+      ),
+    ).toEqual(['acceptTerms']);
+  });
+
   it.each([
     'short1a',
     'no digits here',

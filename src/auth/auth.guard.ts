@@ -98,6 +98,7 @@ export class AuthGuard implements CanActivate {
         emailVerified: true,
         isSuspended: true,
         tokenVersion: true,
+        termsVersion: true,
         isSuperAdmin: true,
         roles: { select: { name: true, scopes: { select: { name: true } } } },
         permissionProfiles: { select: { scopes: { select: { name: true } } } },
