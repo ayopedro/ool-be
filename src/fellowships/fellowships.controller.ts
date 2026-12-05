@@ -268,8 +268,14 @@ export class FellowshipsController {
   posts(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FellowshipDirectoryQueryDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.fellowships.posts(id, query.cursor, query.limit);
+    return this.fellowships.posts(
+      id,
+      query.cursor,
+      query.limit,
+      request.user?.id,
+    );
   }
 
   @Post(':id/posts')
@@ -323,8 +329,15 @@ export class FellowshipsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Query() query: FellowshipDirectoryQueryDto,
+    @Req() request: AuthenticatedRequest,
   ) {
-    return this.fellowships.replies(id, postId, query.cursor, query.limit);
+    return this.fellowships.replies(
+      id,
+      postId,
+      query.cursor,
+      query.limit,
+      request.user?.id,
+    );
   }
 
   @Post(':id/posts/:postId/replies')

@@ -20,6 +20,7 @@ import {
   addOwnersToCommunity,
   lockOwnerMemberships,
 } from '../members/owner-memberships';
+import { notBlockedBy } from '../safety/blocks';
 
 const fellowshipInclude = {
   leader: {
@@ -464,6 +465,8 @@ export class FellowshipsService {
     fellowshipId: string,
     cursorToken?: string,
     requestedLimit?: number,
+    /** The signed-in viewer, whose blocks are left out. */
+    viewerId?: string,
   ) {
     await this.ensureFellowshipExists(fellowshipId);
     const cursor = cursorToken
@@ -472,6 +475,7 @@ export class FellowshipsService {
     const where: Prisma.FellowshipPostWhereInput = {
       fellowshipId,
       parentId: null,
+      author: notBlockedBy(viewerId),
     };
     if (cursor) {
       const createdAt = new Date(cursor.createdAt);
@@ -498,7 +502,13 @@ export class FellowshipsService {
     const page = roots.slice(0, limit);
     const replyPages = await Promise.all(
       page.map((post) =>
-        this.replyPage(fellowshipId, post.id, undefined, REPLY_PREVIEW_LIMIT),
+        this.replyPage(
+          fellowshipId,
+          post.id,
+          undefined,
+          REPLY_PREVIEW_LIMIT,
+          viewerId,
+        ),
       ),
     );
 
@@ -522,6 +532,7 @@ export class FellowshipsService {
     postId: string,
     cursorToken?: string,
     requestedLimit?: number,
+    viewerId?: string,
   ) {
     const parent = await this.prisma.fellowshipPost.findFirst({
       where: { id: postId, fellowshipId, parentId: null },
@@ -533,6 +544,7 @@ export class FellowshipsService {
       postId,
       cursorToken,
       requestedLimit ?? DEFAULT_PAGE_SIZE,
+      viewerId,
     );
   }
 
@@ -541,6 +553,7 @@ export class FellowshipsService {
     postId: string,
     cursorToken: string | undefined,
     limit: number,
+    viewerId?: string,
   ) {
     const cursor = cursorToken
       ? this.decodeCursor<PostCursor>(cursorToken, 'createdAt')
@@ -548,6 +561,7 @@ export class FellowshipsService {
     const where: Prisma.FellowshipPostWhereInput = {
       fellowshipId,
       parentId: postId,
+      author: notBlockedBy(viewerId),
     };
     if (cursor) {
       const createdAt = new Date(cursor.createdAt);
