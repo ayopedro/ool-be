@@ -5,6 +5,7 @@ import {
   presentUser,
   type AuthenticatedUser,
 } from './authenticated-request';
+import { TERMS_VERSION } from './terms';
 
 const user: AuthenticatedUser = {
   id: 'bootstrap',
@@ -60,10 +61,22 @@ describe('super admin permissions', () => {
         { scopes: [{ name: 'groups:read' }, { name: 'members:read' }] },
       ],
     };
-    expect(effectiveScopes(admin).map(({ name }) => name).sort()).toEqual([
-      'events:read',
-      'groups:read',
-      'members:read',
-    ]);
+    expect(
+      effectiveScopes(admin)
+        .map(({ name }) => name)
+        .sort(),
+    ).toEqual(['events:read', 'groups:read', 'members:read']);
+  });
+});
+
+describe('terms of use', () => {
+  it('is accepted only for the current version', () => {
+    expect(presentUser(user).termsAccepted).toBe(false);
+    expect(
+      presentUser({ ...user, termsVersion: TERMS_VERSION }).termsAccepted,
+    ).toBe(true);
+    expect(
+      presentUser({ ...user, termsVersion: '2000-01-01' }).termsAccepted,
+    ).toBe(false);
   });
 });

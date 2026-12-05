@@ -1,5 +1,6 @@
 import type { Request } from 'express';
 import { expandScopes, scopesGranting } from './scope-catalog';
+import { TERMS_VERSION } from './terms';
 
 export interface AuthenticatedUser {
   id: string;
@@ -7,6 +8,8 @@ export interface AuthenticatedUser {
   isActive: boolean;
   emailVerified: boolean;
   tokenVersion: number;
+  /** The terms version they last agreed to, if any. */
+  termsVersion?: string | null;
   isSuperAdmin?: boolean;
   availableScopes?: { name: string }[];
   roles: { name: string; scopes: { name: string }[] }[];
@@ -103,5 +106,7 @@ export function presentUser(user: AuthenticatedUser) {
     isSuperAdmin: user.isSuperAdmin === true && hasRole(user, 'admin'),
     scopes: expandScopes(effectiveScopes(user).map((scope) => scope.name)),
     profile: user.member,
+    /** False until they agree to the current terms of use. */
+    termsAccepted: user.termsVersion === TERMS_VERSION,
   };
 }

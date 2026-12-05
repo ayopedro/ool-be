@@ -1,5 +1,7 @@
 import {
+  IsBoolean,
   IsEmail,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
@@ -29,6 +31,11 @@ export class SignupDto extends EmailDto {
   @MinLength(1)
   @MaxLength(30)
   lastName: string;
+
+  /** True when they ticked "I agree to the terms of use" on the form. */
+  @IsOptional()
+  @IsBoolean()
+  acceptTerms?: boolean;
 }
 
 export class VerifyCodeDto extends EmailDto {
