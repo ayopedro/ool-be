@@ -17,6 +17,7 @@ import {
   departmentWallAccess,
   encodeWallCursor,
 } from '../departments/department-wall-access';
+import { notBlockedBy } from '../safety/blocks';
 
 const REPLY_PREVIEW_LIMIT = 3;
 const author = {
@@ -67,7 +68,8 @@ export class GroupWallService {
       !group.members.length &&
       !isLeader &&
       !(isAdmin && (hasScope(user, 'groups:members:read') || canEdit))
-    ) throw new NotFoundException('Group not found');
+    )
+      throw new NotFoundException('Group not found');
     const access = departmentWallAccess({
       isMember: group.members.length > 0,
       isLeader,
@@ -160,6 +162,7 @@ export class GroupWallService {
       where: {
         groupId: access.groupId,
         parentId: null,
+        author: notBlockedBy(user.id),
         ...this.cursorWhere(cursor, 'older'),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -204,7 +207,11 @@ export class GroupWallService {
     cursor: string | undefined,
     limit: number,
   ) {
-    const where = { groupId: access.groupId, parentId: postId };
+    const where = {
+      groupId: access.groupId,
+      parentId: postId,
+      author: notBlockedBy(user.id),
+    };
     const [records, total] = await Promise.all([
       this.prisma.groupPost.findMany({
         where: { ...where, ...this.cursorWhere(cursor, 'newer') },

@@ -7,6 +7,7 @@ import {
 import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
+import { notBlockedBy } from '../safety/blocks';
 import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CommentQueryDto,
@@ -127,7 +128,7 @@ export class FeedService {
       only.item?.type === type ? { id: only.item.sourceId } : {};
     const authorWhere = onlyMine
       ? { author: { userId, user: activeUser } }
-      : { author: { user: activeUser } };
+      : { author: { user: activeUser, ...notBlockedBy(userId) } };
 
     const fellowshipIds = wants(FeedType.FELLOWSHIP_POST)
       ? await this.memberFellowshipIds(member.id)
@@ -357,6 +358,8 @@ export class FeedService {
             OR: commentable.map((item) => ({
               [commentSource[item.type as CommentableType]]: item.sourceId,
             })),
+            // Count what they can see.
+            member: { user: activeUser, ...notBlockedBy(userId) },
           },
           _count: { _all: true },
         })
@@ -622,7 +625,7 @@ export class FeedService {
               ],
             }
           : {}),
-        member: { user: activeUser },
+        member: { user: activeUser, ...notBlockedBy(userId) },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: pageSize + 1,

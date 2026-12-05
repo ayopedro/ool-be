@@ -71,6 +71,12 @@ export const SCOPE_CATALOG = {
     description:
       "Permanently delete a member's account and personal details. Their posts stay, shown as a deactivated account. This cannot be undone.",
   },
+  'reports:manage': {
+    category: 'Members',
+    label: 'Review reports',
+    description:
+      'See what members have reported, remove reported posts and comments, and dismiss reports. Suspending the person also needs Suspend members.',
+  },
   'departments:view': {
     category: 'Departments',
     label: 'View all departments',

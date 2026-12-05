@@ -17,6 +17,7 @@ import {
   departmentWallAccess,
   encodeWallCursor,
 } from './department-wall-access';
+import { notBlockedBy } from '../safety/blocks';
 
 const REPLY_PREVIEW_LIMIT = 3;
 const author = {
@@ -128,6 +129,7 @@ export class DepartmentWallService {
       where: {
         departmentId: access.departmentId,
         parentId: null,
+        author: notBlockedBy(user.id),
         ...this.cursorWhere(cursor, 'older'),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -172,7 +174,11 @@ export class DepartmentWallService {
     cursor: string | undefined,
     limit: number,
   ) {
-    const where = { departmentId: access.departmentId, parentId: postId };
+    const where = {
+      departmentId: access.departmentId,
+      parentId: postId,
+      author: notBlockedBy(user.id),
+    };
     const [records, total] = await Promise.all([
       this.prisma.departmentPost.findMany({
         where: { ...where, ...this.cursorWhere(cursor, 'newer') },

@@ -39,6 +39,8 @@ import { MessageQueueService } from './messaging/message-queue.service';
 import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
 import { MessagingModule } from './messaging/messaging.module';
 import { MemberController } from './members/member.controller';
+import { SafetyController } from './safety/safety.controller';
+import { SafetyService } from './safety/safety.service';
 import { MemberService } from './members/member.service';
 import { AuditModule } from './audit/audit.module';
 import { AuditService } from './audit/audit.service';
@@ -146,6 +148,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     AppController,
     AuthController,
     MemberController,
+    SafetyController,
     AccessController,
     DepartmentsController,
     DepartmentWallController,
@@ -180,6 +183,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
   providers: [
     AppService,
     MemberService,
+    SafetyService,
     AccessService,
     DepartmentsService,
     DepartmentWallService,

@@ -352,6 +352,9 @@ model User {
   classQuizEntries            ClassQuizEntry[]
   askedQuestions              AskedQuestion[]              @relation("QuestionAsker")
   answeredQuestions           AskedQuestion[]              @relation("QuestionAnswerer")
+  reportsMade                 ContentReport[]              @relation("ReportReporter")
+  reportsResolved             ContentReport[]              @relation("ReportResolver")
+  blocks                      MemberBlock[]
 
   @@map("users")
 }
@@ -399,6 +402,10 @@ model Member {
   departmentPosts      DepartmentPost[]
   departmentRequests   DepartmentJoinRequest[]
   groupPosts           GroupPost[]
+  /// Reports about this member or something they wrote.
+  reportsAbout         ContentReport[]
+  /// People who have blocked this member.
+  blockedBy            MemberBlock[]
 
   @@map("members")
 }
@@ -702,6 +709,8 @@ enum NotificationType {
   QUESTION_ASKED
   /// Your question has been answered.
   QUESTION_ANSWERED
+  /// Someone reported a post, comment or person, for those who review reports.
+  REPORT
 }
 
 enum NotificationTargetKind {
@@ -717,6 +726,7 @@ enum NotificationTargetKind {
   DEPARTMENT
   NEWCOMER
   QUESTION
+  REPORT
 }
 
 model Notification {
@@ -1308,4 +1318,82 @@ model MemberEmailSettings {
   updatedAt        DateTime @updatedAt
 
   @@map("member_email_settings")
+}
+
+/// What a member reported.
+enum ReportTargetKind {
+  MEMBER_POST
+  FEED_COMMENT
+  FELLOWSHIP_POST
+  GROUP_POST
+  DEPARTMENT_POST
+  MEMBER
+}
+
+enum ReportReason {
+  HARASSMENT
+  HATEFUL
+  SEXUAL
+  VIOLENCE
+  SPAM
+  PRIVACY
+  OTHER
+}
+
+enum ReportStatus {
+  OPEN
+  RESOLVED
+}
+
+/// What the reviewer did about a report.
+enum ReportOutcome {
+  DISMISSED
+  REMOVED
+  SUSPENDED
+  REMOVED_AND_SUSPENDED
+}
+
+/// A member's report of a post, comment or person, for the admins to review.
+model ContentReport {
+  id               String           @id @default(uuid())
+  reporterUserId   String
+  targetKind       ReportTargetKind
+  /// The post's, comment's or member's id.
+  targetId         String
+  /// Who wrote it (or who was reported). Kept if the content is removed.
+  reportedMemberId String?
+  reason           ReportReason
+  note             String?
+  /// The words as they were when reported, so reviewers can see them even once removed.
+  snapshot         String
+  /// Where it was, e.g. "Group wall: Choir".
+  context          String?
+  status           ReportStatus     @default(OPEN)
+  outcome          ReportOutcome?
+  resolutionNote   String?
+  resolvedById     String?
+  resolvedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  reporter         User             @relation("ReportReporter", fields: [reporterUserId], references: [id], onDelete: Cascade)
+  reportedMember   Member?          @relation(fields: [reportedMemberId], references: [id], onDelete: SetNull)
+  resolvedBy       User?            @relation("ReportResolver", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  @@unique([reporterUserId, targetKind, targetId])
+  @@index([status, createdAt, id])
+  @@index([targetKind, targetId])
+  @@index([reportedMemberId])
+  @@map("content_reports")
+}
+
+/// One member hiding another's posts and comments from themselves.
+model MemberBlock {
+  blockerUserId   String
+  blockedMemberId String
+  createdAt       DateTime @default(now())
+  blocker         User     @relation(fields: [blockerUserId], references: [id], onDelete: Cascade)
+  blocked         Member   @relation(fields: [blockedMemberId], references: [id], onDelete: Cascade)
+
+  @@id([blockerUserId, blockedMemberId])
+  @@index([blockedMemberId])
+  @@map("member_blocks")
 }

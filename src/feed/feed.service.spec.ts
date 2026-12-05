@@ -522,7 +522,10 @@ describe('FeedService', () => {
     );
     expect(recognitionsFindMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { hiddenForPrivateGroup: false, OR: [{ createdAt: { lt: createdAt } }] },
+        where: {
+          hiddenForPrivateGroup: false,
+          OR: [{ createdAt: { lt: createdAt } }],
+        },
       }),
     );
     expect(memberPostsFindMany).toHaveBeenCalledWith(
@@ -534,6 +537,8 @@ describe('FeedService', () => {
               isSuspended: false,
               emailVerified: true,
             },
+            // People the viewer blocked are left out.
+            blockedBy: { none: { blockerUserId: userId } },
           },
           OR: [
             { createdAt: { lt: createdAt } },
@@ -600,7 +605,9 @@ describe('FeedService', () => {
       }),
     );
     expect(recognitionsFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { hiddenForPrivateGroup: false, OR: [] } }),
+      expect.objectContaining({
+        where: { hiddenForPrivateGroup: false, OR: [] },
+      }),
     );
   });
 
