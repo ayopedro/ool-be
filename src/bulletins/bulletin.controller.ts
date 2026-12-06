@@ -1,12 +1,14 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseUUIDPipe,
   Post,
   Put,
   Query,
+  Req,
   Res,
   UploadedFile,
   UseInterceptors,
@@ -27,7 +29,12 @@ import { Audit } from '../audit/audit-action.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
-import { BulletinService, MAX_BULLETIN_BYTES } from './bulletin.service';
+import type { AuthenticatedRequest } from '../auth/authenticated-request';
+import {
+  bulletinFileName,
+  BulletinService,
+  MAX_BULLETIN_BYTES,
+} from './bulletin.service';
 
 class CreateBulletinDto {
   @IsString()
@@ -84,10 +91,10 @@ export class BulletinController {
     @Res() response: Response,
   ) {
     const bulletin = await this.bulletins.pdf(id);
-    const date = bulletin.sundayDate.toISOString().slice(0, 10);
+    const name = bulletinFileName(bulletin.sundayDate, bulletin.title);
     response.set({
       'Content-Type': 'application/pdf',
-      'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="bulletin-${date}.pdf"`,
+      'Content-Disposition': `${download === '1' ? 'attachment' : 'inline'}; filename="${name}"`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "sandbox; default-src 'none'",
       'Cache-Control': 'no-store',
@@ -117,7 +124,7 @@ export class BulletinController {
     },
   })
   @ApiEnvelope(201, bulletinSchema)
-  @ApiErrors(400, 401, 403, 409, 413)
+  @ApiErrors(400, 401, 403, 413)
   create(
     @Body() body: CreateBulletinDto,
     @UploadedFile() file: { buffer: Buffer } | undefined,
@@ -146,5 +153,23 @@ export class BulletinController {
     @UploadedFile() file: { buffer: Buffer } | undefined,
   ) {
     return this.bulletins.replace(id, file);
+  }
+
+  @Delete(':id')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({ summary: 'Delete a bulletin and its PDF' })
+  @Audit('bulletin_delete')
+  @AdminScopes('bulletins:write')
+  @ApiEnvelope(200, bulletinSchema)
+  @ApiErrors(400, 401, 403, 404)
+  async remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    const removed = await this.bulletins.remove(id);
+    request.auditTarget = removed.title
+      ? `${removed.title}, ${removed.sundayDate}`
+      : removed.sundayDate;
+    return removed;
   }
 }
