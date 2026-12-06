@@ -1,17 +1,28 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { PDFDocument } from 'pdf-lib';
 import { randomUUID } from 'node:crypto';
-import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { ObjectStorage, STORAGE_FOLDERS } from '../storage/object-storage';
 
 export const MAX_BULLETIN_BYTES = 10 * 1024 * 1024;
+
+/** "bulletin-2026-12-06-second-service.pdf": the date, and the title if any. */
+export function bulletinFileName(sundayDate: Date, title: string | null) {
+  const slug = (title ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60)
+    .replace(/-+$/, '');
+  const date = sundayDate.toISOString().slice(0, 10);
+  return `bulletin-${date}${slug ? `-${slug}` : ''}.pdf`;
+}
 const metadata = {
   id: true,
   sundayDate: true,
@@ -92,6 +103,8 @@ async function validatePdf(
 
 @Injectable()
 export class BulletinService {
+  private readonly logger = new Logger(BulletinService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: ObjectStorage,
@@ -100,7 +113,8 @@ export class BulletinService {
   async list() {
     const rows = await this.prisma.bulletin.findMany({
       select: metadata,
-      orderBy: { sundayDate: 'desc' },
+      // Newest Sunday first; a Sunday's bulletins in the order they were added.
+      orderBy: [{ sundayDate: 'desc' }, { createdAt: 'asc' }],
     });
     return rows.map(formatBulletin);
   }
@@ -108,7 +122,7 @@ export class BulletinService {
   async pdf(id: string) {
     const bulletin = await this.prisma.bulletin.findUnique({
       where: { id },
-      select: { objectKey: true, sundayDate: true },
+      select: { objectKey: true, sundayDate: true, title: true },
     });
     if (!bulletin) throw new NotFoundException('Bulletin not found');
     return { ...bulletin, pdf: await this.storage.get(bulletin.objectKey) };
@@ -122,33 +136,33 @@ export class BulletinService {
     const date = sundayDate(value);
     const trimmedTitle = bulletinTitle(title);
     const pdf = await validatePdf(file);
-    if (
-      await this.prisma.bulletin.findUnique({
-        where: { sundayDate: date },
-        select: { id: true },
-      })
-    ) {
-      throw new ConflictException('A bulletin already exists for this Sunday');
-    }
     const objectKey = `${STORAGE_FOLDERS.bulletins}/${randomUUID()}.pdf`;
     await this.storage.put(objectKey, pdf, 'application/pdf');
+    const result = await this.prisma.bulletin.create({
+      data: { sundayDate: date, title: trimmedTitle, objectKey },
+      select: metadata,
+    });
+    return formatBulletin(result);
+  }
+
+  /** Removes a bulletin; its PDF goes too. */
+  async remove(id: string) {
+    const bulletin = await this.prisma.bulletin.findUnique({
+      where: { id },
+      select: { ...metadata, objectKey: true },
+    });
+    if (!bulletin) throw new NotFoundException('Bulletin not found');
+    const { count } = await this.prisma.bulletin.deleteMany({ where: { id } });
+    if (!count) throw new NotFoundException('Bulletin not found');
     try {
-      const result = await this.prisma.bulletin.create({
-        data: { sundayDate: date, title: trimmedTitle, objectKey },
-        select: metadata,
-      });
-      return formatBulletin(result);
+      await this.storage.delete(bulletin.objectKey);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          'A bulletin already exists for this Sunday',
-        );
-      }
-      throw error;
+      // The bulletin is gone either way; a stray file only takes up space.
+      this.logger.warn(
+        `Could not delete ${bulletin.objectKey}: ${String(error)}`,
+      );
     }
+    return formatBulletin(bulletin);
   }
 
   async replace(id: string, file: { buffer: Buffer } | undefined) {

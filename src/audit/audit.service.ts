@@ -86,6 +86,7 @@ export type AuditAction =
   | 'member_email_settings_update'
   | 'bulletin_create'
   | 'bulletin_replace'
+  | 'bulletin_delete'
   | 'roster_save'
   | 'roster_delete'
   // Getting in: where people get stuck.

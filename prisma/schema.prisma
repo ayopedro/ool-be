@@ -9,13 +9,15 @@ datasource db {
   provider = "postgresql"
 }
 
+/// A Sunday can have several bulletins, such as one for each service; the title tells them apart.
 model Bulletin {
   id         String   @id @default(uuid())
-  sundayDate DateTime @unique @db.Date
+  sundayDate DateTime @db.Date
   title      String?
   objectKey  String
   createdAt  DateTime @default(now())
 
+  @@index([sundayDate])
   @@map("bulletins")
 }
 

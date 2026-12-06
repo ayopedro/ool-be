@@ -8,7 +8,6 @@ import { AppModule } from '../src/app.module';
 import { AuthTokenStore } from '../src/auth/auth-token.store';
 import { ObjectStorage } from '../src/storage/object-storage';
 import { PrismaService } from '../src/database/prisma.service';
-import { Prisma } from '../src/generated/prisma/client';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
 
 const userId = '8d1ba26f-d08f-4f4f-9f8c-f2f58ce914a1';
@@ -62,6 +61,14 @@ describe('bulletins', () => {
     },
   );
   const findMany = vi.fn(async () => (row ? [row] : []));
+  const deleteMany = vi.fn(async ({ where }: { where: { id: string } }) => {
+    if (!row || row.id !== where.id) return { count: 0 };
+    row = null;
+    return { count: 1 };
+  });
+  const remove = vi.fn(async (key: string) => {
+    objects.delete(key);
+  });
 
   beforeEach(async () => {
     vi.stubEnv('DATABASE_URL', 'postgresql://test:test@localhost:5432/ool');
@@ -102,6 +109,7 @@ describe('bulletins', () => {
           findUniqueOrThrow: vi.fn(async () => row),
           create,
           updateMany,
+          deleteMany,
         },
         auditEvent: { create: vi.fn().mockResolvedValue({}) },
       })
@@ -109,6 +117,7 @@ describe('bulletins', () => {
       .useValue({
         put,
         get: vi.fn(async (key: string) => objects.get(key)),
+        delete: remove,
       })
       .overrideProvider(AuthEmailProcessor)
       .useValue({})
@@ -145,7 +154,7 @@ describe('bulletins', () => {
     expect(listed.body.data).toEqual([created.body.data]);
     expect(findMany).toHaveBeenCalledWith({
       select: { id: true, sundayDate: true, title: true, createdAt: true },
-      orderBy: { sundayDate: 'desc' },
+      orderBy: [{ sundayDate: 'desc' }, { createdAt: 'asc' }],
     });
     const response = await request(app.getHttpServer())
       .get(`/bulletins/${id}/pdf`)
@@ -269,7 +278,7 @@ describe('bulletins', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
-  it('rejects invalid dates, fake PDFs, excessive files and duplicate Sundays', async () => {
+  it('rejects invalid dates, fake PDFs and excessive files, and takes several bulletins for one Sunday', async () => {
     for (const date of ['2026-11-30', '2026-02-29', '2026-11-29T00:00:00Z']) {
       await request(app.getHttpServer())
         .post('/bulletins')
@@ -296,19 +305,88 @@ describe('bulletins', () => {
       .attach('file', Buffer.alloc(10 * 1024 * 1024 + 1), 'b.pdf')
       .expect(413);
     expect(put).not.toHaveBeenCalled();
+    // One for each service.
+    for (const title of ['First service', 'Second service']) {
+      await request(app.getHttpServer())
+        .post('/bulletins')
+        .set('Authorization', bearer)
+        .field('sundayDate', '2026-11-29')
+        .field('title', title)
+        .attach('file', pdf, 'b.pdf')
+        .expect(201);
+    }
+    expect(put).toHaveBeenCalledTimes(2);
+    expect(findMany).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).get('/bulletins').expect(200);
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: [{ sundayDate: 'desc' }, { createdAt: 'asc' }],
+      }),
+    );
+  });
+
+  it('names the PDF after the Sunday and the title', async () => {
+    await request(app.getHttpServer())
+      .post('/bulletins')
+      .set('Authorization', bearer)
+      .field('sundayDate', '2026-11-29')
+      .field('title', 'Second service (11am)')
+      .attach('file', pdf, 'b.pdf')
+      .expect(201);
+    const response = await request(app.getHttpServer())
+      .get(`/bulletins/${id}/pdf?download=1`)
+      .expect(200);
+    expect(response.headers['content-disposition']).toBe(
+      'attachment; filename="bulletin-2026-11-29-second-service-11am.pdf"',
+    );
+  });
+
+  it('deletes a bulletin and its PDF, for admins with the scope only', async () => {
+    await request(app.getHttpServer())
+      .post('/bulletins')
+      .set('Authorization', bearer)
+      .field('sundayDate', '2026-11-29')
+      .field('title', 'First service')
+      .attach('file', pdf, 'b.pdf')
+      .expect(201);
+    const key = row!.objectKey;
+    scopes = [];
+    await request(app.getHttpServer())
+      .delete(`/bulletins/${id}`)
+      .set('Authorization', bearer)
+      .expect(403);
+    expect(deleteMany).not.toHaveBeenCalled();
+    scopes = [{ name: 'bulletins:write' }];
+    const response = await request(app.getHttpServer())
+      .delete(`/bulletins/${id}`)
+      .set('Authorization', bearer)
+      .expect(200);
+    expect(response.body.data).toMatchObject({
+      id,
+      sundayDate: '2026-11-29',
+      title: 'First service',
+    });
+    expect(remove).toHaveBeenCalledWith(key);
+    expect(objects.has(key)).toBe(false);
+    await request(app.getHttpServer())
+      .delete(`/bulletins/${id}`)
+      .set('Authorization', bearer)
+      .expect(404);
+  });
+
+  it('still deletes the bulletin when its file cannot be removed', async () => {
     await request(app.getHttpServer())
       .post('/bulletins')
       .set('Authorization', bearer)
       .field('sundayDate', '2026-11-29')
       .attach('file', pdf, 'b.pdf')
       .expect(201);
+    remove.mockRejectedValueOnce(new Error('storage down'));
     await request(app.getHttpServer())
-      .post('/bulletins')
+      .delete(`/bulletins/${id}`)
       .set('Authorization', bearer)
-      .field('sundayDate', '2026-11-29')
-      .attach('file', pdf, 'b.pdf')
-      .expect(409);
-    expect(put).toHaveBeenCalledTimes(1);
+      .expect(200);
+    expect(row).toBeNull();
   });
 
   it('keeps the previous file available when replacement storage or database fails', async () => {
@@ -356,25 +434,13 @@ describe('bulletins', () => {
       .expect(201);
   });
 
-  it('handles a duplicate-date race and a missing bulletin without publishing metadata', async () => {
-    create.mockRejectedValueOnce(
-      new Prisma.PrismaClientKnownRequestError('duplicate', {
-        code: 'P2002',
-        clientVersion: 'test',
-      }),
-    );
-    await request(app.getHttpServer())
-      .post('/bulletins')
-      .set('Authorization', bearer)
-      .field('sundayDate', '2026-11-29')
-      .attach('file', pdf, 'b.pdf')
-      .expect(409);
+  it('handles a missing bulletin without publishing metadata', async () => {
     await request(app.getHttpServer()).get(`/bulletins/${id}/pdf`).expect(404);
     await request(app.getHttpServer())
       .put(`/bulletins/${id}/pdf`)
       .set('Authorization', bearer)
       .attach('file', pdf, 'b.pdf')
       .expect(404);
-    expect(put).toHaveBeenCalledTimes(1);
+    expect(put).not.toHaveBeenCalled();
   });
 });
