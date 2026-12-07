@@ -24,6 +24,12 @@ const weeklySummary = Handlebars.compile(
 const eventReminder = Handlebars.compile(
   readFileSync(join(templatesPath, 'event-reminder.hbs'), 'utf8'),
 );
+const signupReminder = Handlebars.compile(
+  readFileSync(join(templatesPath, 'signup-reminder.hbs'), 'utf8'),
+);
+const newcomerThanks = Handlebars.compile(
+  readFileSync(join(templatesPath, 'newcomer-thanks.hbs'), 'utf8'),
+);
 
 export const EMAIL_LOGO_CID = 'rccg-logo';
 
@@ -141,4 +147,26 @@ export type EventReminderView = {
 /** A reminder for an event, sent the day (or evening) before. */
 export function eventReminderEmailHtml(view: EventReminderView): string {
   return render(eventReminder(view), `${view.title}: ${view.when}`);
+}
+
+/** A nudge to someone who started signing up but didn't finish. */
+export function signupReminderEmailHtml(view: {
+  firstName: string | null;
+  link: string;
+  removeOn: string | null;
+}): string {
+  return render(
+    signupReminder(view),
+    'Finish creating your Oasis Connect account',
+  );
+}
+
+/** The Sunday-evening thank-you to someone who visited for the first time. */
+export function newcomerThanksEmailHtml(view: {
+  firstName: string;
+  newUrl: string | null;
+  signupUrl: string | null;
+  privacyUrl: string | null;
+}): string {
+  return render(newcomerThanks(view), 'It was lovely to have you with us');
 }

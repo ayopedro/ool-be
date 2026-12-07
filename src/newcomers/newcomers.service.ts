@@ -173,6 +173,7 @@ export class NewcomersService {
         prayerRequest: dto.prayerRequest ?? null,
         message: dto.message ?? null,
         wantsVisit: dto.wantsVisit ?? false,
+        consentedAt: dto.consent ? new Date() : null,
         source,
         createdByUserId: createdByUserId ?? null,
       },
@@ -211,6 +212,7 @@ export class NewcomersService {
           ...new Set([...existing.interests, ...(dto.interests ?? [])]),
         ],
         wantsVisit: existing.wantsVisit || (dto.wantsVisit ?? false),
+        ...(dto.consent ? { consentedAt: new Date() } : {}),
         notes: {
           create: {
             authorName: 'New members form',

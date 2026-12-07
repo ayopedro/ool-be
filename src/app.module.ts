@@ -84,6 +84,8 @@ import { HomepageSettingsController } from './homepage/homepage-settings.control
 import { HomepageSettingsService } from './homepage/homepage-settings.service';
 import { ShareImageService } from './homepage/share-image.service';
 import { MemberEmailsService } from './member-emails/member-emails.service';
+import { SignupRemindersService } from './auth/signup-reminders.service';
+import { NewcomerThanksService } from './newcomers/newcomer-thanks.service';
 import {
   MemberEmailSettingsController,
   MemberEmailsController,
@@ -211,6 +213,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     HomepageSettingsService,
     ShareImageService,
     MemberEmailsService,
+    SignupRemindersService,
+    NewcomerThanksService,
     BulletinService,
     ObjectStorage,
     TelemetryLifecycle,
