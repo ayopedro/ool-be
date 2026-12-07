@@ -13,6 +13,41 @@ type StoredSmtp = {
   encryptedPassword: string | null;
 };
 
+/** Columns written when email settings are saved, for any provider. */
+export type EmailSettingsData = {
+  provider: string;
+  from: string;
+  encryptedApiKey?: string;
+  host?: string;
+  port?: number;
+  secure?: boolean;
+  encryptedUsername?: string;
+  encryptedPassword?: string;
+};
+
+/** Whether every SMTP column needed to send is saved. */
+export function smtpComplete(saved: StoredSmtp) {
+  return !!(
+    saved.host &&
+    saved.port !== null &&
+    saved.secure !== null &&
+    saved.encryptedUsername &&
+    saved.encryptedPassword
+  );
+}
+
+/** API-key providers take no SMTP fields; reject any that were sent. */
+export function rejectSmtpFields(dto: SmtpSettingsDto, message: string) {
+  if (
+    dto.host !== undefined ||
+    dto.port !== undefined ||
+    dto.secure !== undefined ||
+    dto.username !== undefined ||
+    dto.password !== undefined
+  )
+    throw new BadRequestException(message);
+}
+
 export function saveSmtp(
   dto: SmtpSettingsDto,
   existing: StoredSmtp | null,
@@ -51,22 +86,16 @@ export function saveSmtp(
 }
 
 export function resolveSmtp(saved: StoredSmtp, encryption: SettingsEncryption) {
-  if (
-    !saved.host ||
-    saved.port === null ||
-    saved.secure === null ||
-    !saved.encryptedUsername ||
-    !saved.encryptedPassword
-  )
+  if (!smtpComplete(saved))
     throw new ServiceUnavailableException(
       'Saved SMTP settings require reconfiguration',
     );
   return {
-    host: saved.host,
-    port: saved.port,
-    secure: saved.secure,
-    username: encryption.decrypt(saved.encryptedUsername),
-    password: encryption.decrypt(saved.encryptedPassword),
+    host: saved.host!,
+    port: saved.port!,
+    secure: saved.secure!,
+    username: encryption.decrypt(saved.encryptedUsername!),
+    password: encryption.decrypt(saved.encryptedPassword!),
   };
 }
 

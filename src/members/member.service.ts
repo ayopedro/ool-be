@@ -24,6 +24,7 @@ import {
   UpdateMemberDatesDto,
   UpdateOwnMemberDto,
 } from './member.dto';
+import { ACTIVE_USER } from '../auth/active-user';
 
 const memberSelect = {
   id: true,
@@ -136,12 +137,7 @@ function statusWhere(value?: MemberStatus): Prisma.UserWhereInput {
   const live = { deletedAt: null };
   switch (value) {
     case MemberStatus.ACTIVE:
-      return {
-        ...live,
-        isActive: true,
-        emailVerified: true,
-        isSuspended: false,
-      };
+      return { ...live, ...ACTIVE_USER };
     case MemberStatus.INACTIVE:
       return {
         ...live,

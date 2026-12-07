@@ -16,7 +16,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { FellowshipMeetingMode } from '../generated/prisma/client';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { CursorQuery, DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
 
 export class FellowshipDirectoryQueryDto {
   @IsOptional()
@@ -24,22 +24,10 @@ export class FellowshipDirectoryQueryDto {
   @MaxLength(120)
   area?: string;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(256)
+  @CursorQuery()
   cursor?: string;
 
-  @ApiPropertyOptional({
-    type: 'integer',
-    minimum: 1,
-    maximum: 50,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
+  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
   limit?: number;
 }
 

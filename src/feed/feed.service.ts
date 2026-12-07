@@ -17,6 +17,7 @@ import type {
 
 import { mentionedMemberIds, withoutMentionMarkup } from './mentions';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { ACTIVE_USER } from '../auth/active-user';
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
   FELLOWSHIP_POST = 'FELLOWSHIP_POST',
@@ -79,12 +80,6 @@ type ReactionSource = {
   recognitionId: string | null;
 };
 
-const activeUser = {
-  isActive: true,
-  isSuspended: false,
-  emailVerified: true,
-};
-
 function emptyReactionCounts(): Record<FeedReactionType, number> {
   return { LIKE: 0, LOVE: 0, PRAY: 0, CELEBRATE: 0, LAUGH: 0 };
 }
@@ -127,8 +122,8 @@ export class FeedService {
     const idWhere = (type: FeedType) =>
       only.item?.type === type ? { id: only.item.sourceId } : {};
     const authorWhere = onlyMine
-      ? { author: { userId, user: activeUser } }
-      : { author: { user: activeUser, ...notBlockedBy(userId) } };
+      ? { author: { userId, user: ACTIVE_USER } }
+      : { author: { user: ACTIVE_USER, ...notBlockedBy(userId) } };
 
     const fellowshipIds = wants(FeedType.FELLOWSHIP_POST)
       ? await this.memberFellowshipIds(member.id)
@@ -359,7 +354,7 @@ export class FeedService {
               [commentSource[item.type as CommentableType]]: item.sourceId,
             })),
             // Count what they can see.
-            member: { user: activeUser, ...notBlockedBy(userId) },
+            member: { user: ACTIVE_USER, ...notBlockedBy(userId) },
           },
           _count: { _all: true },
         })
@@ -534,7 +529,7 @@ export class FeedService {
         break;
       case FeedType.MEMBER_POST:
         visible = await this.prisma.memberPost.findFirst({
-          where: { id: sourceId, author: { user: activeUser } },
+          where: { id: sourceId, author: { user: ACTIVE_USER } },
           select: { id: true, author: { select: { userId: true } } },
         });
         break;
@@ -544,7 +539,7 @@ export class FeedService {
             id: sourceId,
             fellowshipId: { in: await this.memberFellowshipIds(member.id) },
             parentId: null,
-            author: { user: activeUser },
+            author: { user: ACTIVE_USER },
           },
           select: {
             id: true,
@@ -625,7 +620,7 @@ export class FeedService {
               ],
             }
           : {}),
-        member: { user: activeUser, ...notBlockedBy(userId) },
+        member: { user: ACTIVE_USER, ...notBlockedBy(userId) },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: pageSize + 1,
@@ -743,7 +738,7 @@ export class FeedService {
   ) {
     const member = await this.requireMember(userId);
     const comment = await this.prisma.feedComment.findFirst({
-      where: { id: commentId, member: { user: activeUser } },
+      where: { id: commentId, member: { user: ACTIVE_USER } },
       select: {
         id: true,
         memberPostId: true,

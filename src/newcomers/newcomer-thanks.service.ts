@@ -6,6 +6,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { newcomerThanksEmailHtml } from '../messaging/email-templates';
 import { MessagingService } from '../messaging/messaging.service';
 import { ukClock } from '../member-emails/member-emails.service';
+import { errorMessage } from '../common/errors';
 
 /** Sunday, from 6pm UK time. */
 export const THANKS_DAY = 0;
@@ -69,13 +70,13 @@ export class NewcomerThanksService {
           await send(newcomerThanks(person.firstName, person.email));
         } catch (error) {
           this.logger.warn(
-            `Thank-you email not sent to a newcomer: ${error instanceof Error ? error.message : String(error)}`,
+            `Thank-you email not sent to a newcomer: ${errorMessage(error)}`,
           );
         }
       }
     } catch (error) {
       this.logger.error(
-        `Newcomer thank-you emails stopped: ${error instanceof Error ? error.message : String(error)}`,
+        `Newcomer thank-you emails stopped: ${errorMessage(error)}`,
       );
     } finally {
       this.running = false;

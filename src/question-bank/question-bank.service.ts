@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/authenticated-request';
 import { hasScope } from '../auth/authenticated-request';
-import { scopesGranting } from '../auth/scope-catalog';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
 import { frontendUrl } from '../common/frontend-url';
 import { PrismaService } from '../database/prisma.service';
@@ -24,6 +23,8 @@ import type {
   PublishQuestionDto,
   QuestionBankQueryDto,
 } from './question-bank.dto';
+import { errorMessage } from '../common/errors';
+import { adminsWithScope } from '../auth/active-user';
 
 export const PASTOR_SCOPE = 'questions:pastor';
 
@@ -123,25 +124,8 @@ export class QuestionBankService {
         ]),
       ];
     }
-    const granting = scopesGranting(PASTOR_SCOPE);
     const users = await this.prisma.user.findMany({
-      where: {
-        isActive: true,
-        isSuspended: false,
-        roles: { some: { name: 'admin' } },
-        OR: [
-          { isSuperAdmin: true },
-          {
-            permissionProfiles: {
-              some: { scopes: { some: { name: { in: granting } } } },
-            },
-          },
-          {
-            permissionProfiles: { none: {} },
-            roles: { some: { scopes: { some: { name: { in: granting } } } } },
-          },
-        ],
-      },
+      where: adminsWithScope(PASTOR_SCOPE),
       select: { id: true },
     });
     return users.map((user) => user.id);
@@ -193,7 +177,7 @@ export class QuestionBankService {
       }
     } catch (error) {
       this.logger.error(
-        `Failed to tell answerers about a question: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to tell answerers about a question: ${errorMessage(error)}`,
       );
     }
     return { id: question.id };
@@ -404,7 +388,7 @@ export class QuestionBankService {
             });
         } catch (error) {
           this.logger.error(
-            `Failed to notify the asker: ${error instanceof Error ? error.message : String(error)}`,
+            `Failed to notify the asker: ${errorMessage(error)}`,
           );
         }
       } else if (row.askerEmail) {
@@ -436,9 +420,7 @@ export class QuestionBankService {
       });
       return true;
     } catch (error) {
-      this.logger.error(
-        `Failed to email an answer: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`Failed to email an answer: ${errorMessage(error)}`);
       return false;
     }
   }

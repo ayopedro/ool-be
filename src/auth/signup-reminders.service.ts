@@ -5,6 +5,7 @@ import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { signupReminderEmailHtml } from '../messaging/email-templates';
 import { MessagingService } from '../messaging/messaging.service';
+import { errorMessage } from '../common/errors';
 
 const DAY = 86_400_000;
 /** The first reminder, this many days after they start. */
@@ -61,9 +62,7 @@ export class SignupRemindersService {
       await this.remind(now, 'final');
       await this.removeExpired(now);
     } catch (error) {
-      this.logger.error(
-        `Sign-up reminders stopped: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`Sign-up reminders stopped: ${errorMessage(error)}`);
     } finally {
       this.running = false;
     }
@@ -132,9 +131,7 @@ export class SignupRemindersService {
           }),
         );
       } catch (error) {
-        this.logger.warn(
-          `Sign-up reminder not sent: ${error instanceof Error ? error.message : String(error)}`,
-        );
+        this.logger.warn(`Sign-up reminder not sent: ${errorMessage(error)}`);
       }
     }
   }
@@ -157,7 +154,7 @@ export class SignupRemindersService {
         removed += result.count;
       } catch (error) {
         this.logger.warn(
-          `Unfinished sign-up not removed: ${error instanceof Error ? error.message : String(error)}`,
+          `Unfinished sign-up not removed: ${errorMessage(error)}`,
         );
       }
     }

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -15,6 +15,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IntQuery } from '../common/pagination';
 import { TriviaDifficulty } from '../generated/prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -35,11 +36,7 @@ export class AnswerTriviaDto {
 }
 
 export class TriviaHistoryQueryDto {
-  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @IntQuery({ default: 1 })
   page = 1;
 }
 

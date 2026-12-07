@@ -11,7 +11,14 @@ import { MessageProvider } from './message-provider.enum';
 import type { NewsletterEmailSettingsDto } from './newsletter-email-settings.dto';
 import { lockNewsletterSettings } from './newsletter-settings-lock';
 import { SettingsEncryption } from './settings-encryption';
-import { resolveSmtp, saveSmtp, smtpView } from './smtp-settings';
+import {
+  type EmailSettingsData,
+  rejectSmtpFields,
+  resolveSmtp,
+  saveSmtp,
+  smtpComplete,
+  smtpView,
+} from './smtp-settings';
 
 const blockingCampaigns: Prisma.NewsletterCampaignWhereInput = {
   cancelledAt: null,
@@ -69,13 +76,7 @@ export class NewsletterEmailSettingsService {
     if (saved) {
       const configured =
         saved.provider === MessageProvider.Smtp
-          ? !!(
-              saved.host &&
-              saved.port &&
-              saved.secure !== null &&
-              saved.encryptedUsername &&
-              saved.encryptedPassword
-            )
+          ? smtpComplete(saved)
           : !!saved.encryptedApiKey;
       return {
         source: configured
@@ -114,16 +115,10 @@ export class NewsletterEmailSettingsService {
       const existing = await tx.newsletterEmailSettings.findUnique({
         where: { id: 'newsletter' },
       });
-      let data: {
-        provider: string;
-        from: string;
-        encryptedApiKey?: string;
-        host?: string;
-        port?: number;
-        secure?: boolean;
-        encryptedUsername?: string;
-        encryptedPassword?: string;
-      } = { provider: dto.provider, from: dto.from };
+      let data: EmailSettingsData = {
+        provider: dto.provider,
+        from: dto.from,
+      };
       if (dto.provider === MessageProvider.Smtp) {
         if (dto.apiKey !== undefined)
           throw new BadRequestException('API key is not used by SMTP');
@@ -136,16 +131,7 @@ export class NewsletterEmailSettingsService {
           ),
         };
       } else {
-        if (
-          dto.host !== undefined ||
-          dto.port !== undefined ||
-          dto.secure !== undefined ||
-          dto.username !== undefined ||
-          dto.password !== undefined
-        )
-          throw new BadRequestException(
-            'SMTP fields are not used by this provider',
-          );
+        rejectSmtpFields(dto, 'SMTP fields are not used by this provider');
         if (dto.apiKey)
           data.encryptedApiKey = this.encryption.encrypt(dto.apiKey);
         else if (

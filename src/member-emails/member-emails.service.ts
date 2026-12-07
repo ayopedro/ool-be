@@ -25,6 +25,8 @@ import type {
   MemberEmailPreferencesDto,
   MemberEmailSettingsDto,
 } from './member-emails.dto';
+import { errorMessage } from '../common/errors';
+import { ACTIVE_USER } from '../auth/active-user';
 
 const SETTINGS_ID = 'member-emails';
 const DEFAULTS = {
@@ -354,12 +356,7 @@ export class MemberEmailsService {
   private recipients(where: object) {
     return {
       ...where,
-      user: {
-        isActive: true,
-        isSuspended: false,
-        emailVerified: true,
-        deletedAt: null,
-      },
+      user: { ...ACTIVE_USER, deletedAt: null },
     };
   }
 
@@ -410,14 +407,12 @@ export class MemberEmailsService {
           if (message) await send(message);
         } catch (error) {
           this.logger.error(
-            `Weekly summary not sent to a member: ${error instanceof Error ? error.message : String(error)}`,
+            `Weekly summary not sent to a member: ${errorMessage(error)}`,
           );
         }
       }
     } catch (error) {
-      this.logger.error(
-        `Weekly summaries stopped: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`Weekly summaries stopped: ${errorMessage(error)}`);
     } finally {
       this.sendingSummaries = false;
     }
@@ -476,7 +471,7 @@ export class MemberEmailsService {
           await this.emailReminder(eventId, now);
         } catch (error) {
           this.logger.error(
-            `Event reminder emails not sent: ${error instanceof Error ? error.message : String(error)}`,
+            `Event reminder emails not sent: ${errorMessage(error)}`,
           );
         }
       }
@@ -572,7 +567,7 @@ export class MemberEmailsService {
         });
       } catch (error) {
         this.logger.error(
-          `Event reminder email not sent to a member: ${error instanceof Error ? error.message : String(error)}`,
+          `Event reminder email not sent to a member: ${errorMessage(error)}`,
         );
       }
     }

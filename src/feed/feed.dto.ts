@@ -1,40 +1,25 @@
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FeedReactionType } from '../generated/prisma/enums';
 import {
   IsBoolean,
-  IsInt,
   IsEnum,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
-  Max,
   MaxLength,
-  Min,
 } from 'class-validator';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { CursorQuery, DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
 export class FeedQueryDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(256)
+  @CursorQuery()
   cursor?: string;
 
-  @ApiPropertyOptional({
-    type: 'integer',
-    minimum: 1,
-    maximum: 50,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
+  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
   limit?: number;
 
   @ApiPropertyOptional({
@@ -84,16 +69,10 @@ export class CommentQueryDto {
   @IsUUID()
   before?: string;
 
-  @ApiPropertyOptional({
-    description: 'How many comments to return (the feed previews a few).',
-    minimum: 1,
-    maximum: 20,
+  @IntQuery({
+    max: 20,
     default: 20,
+    description: 'How many comments to return (the feed previews a few).',
   })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(20)
   limit?: number;
 }
