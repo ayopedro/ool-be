@@ -31,6 +31,7 @@ import {
   PASSWORD_HASH_OPTIONS,
   REFRESH_TTL_SECONDS,
 } from './auth.constants';
+import { ACTIVE_USER } from './active-user';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -265,9 +266,7 @@ export class AuthService implements OnModuleInit {
       where: {
         id: user.id,
         tokenVersion: user.tokenVersion,
-        isActive: true,
-        emailVerified: true,
-        isSuspended: false,
+        ...ACTIVE_USER,
       },
       data: { lastLogin: new Date() },
     });

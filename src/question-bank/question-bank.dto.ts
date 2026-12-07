@@ -1,16 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
   IsEnum,
-  IsInt,
   IsOptional,
   IsString,
   MaxLength,
-  Min,
   MinLength,
 } from 'class-validator';
+import { IntQuery } from '../common/pagination';
 import { QuestionAudience, QuestionStatus } from '../generated/prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -69,11 +68,7 @@ export class PublishedQueryDto {
   @IsEnum(QuestionAudience)
   audience?: QuestionAudience;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @IntQuery({ default: 1 })
   page = 1;
 }
 

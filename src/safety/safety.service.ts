@@ -23,6 +23,8 @@ import type {
   ReportQueryDto,
   ResolveReportDto,
 } from './safety.dto';
+import { errorMessage } from '../common/errors';
+import { adminsWithScope } from '../auth/active-user';
 
 export const REPORTS_SCOPE = 'reports:manage';
 const SUSPEND_SCOPE = 'member:suspend';
@@ -200,19 +202,8 @@ export class SafetyService {
     try {
       const reviewers = await this.prisma.user.findMany({
         where: {
-          isActive: true,
-          isSuspended: false,
-          roles: { some: { name: 'admin' } },
+          ...adminsWithScope(REPORTS_SCOPE),
           notificationTypeMutes: { none: { type } },
-          OR: [
-            { isSuperAdmin: true },
-            {
-              permissionProfiles: {
-                some: { scopes: { some: { name: REPORTS_SCOPE } } },
-              },
-            },
-            { roles: { some: { scopes: { some: { name: REPORTS_SCOPE } } } } },
-          ],
         },
         select: { id: true },
       });
@@ -230,7 +221,7 @@ export class SafetyService {
       });
     } catch (error) {
       this.logger.error(
-        `Failed to notify report reviewers: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to notify report reviewers: ${errorMessage(error)}`,
       );
     }
   }

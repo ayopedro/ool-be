@@ -4,6 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import sharp from 'sharp';
 import { ObjectStorage } from '../storage/object-storage';
 import { HomepageSettingsService } from './homepage-settings.service';
+import { errorMessage } from '../common/errors';
 
 /** The size link previews (WhatsApp, Facebook, iMessage…) expect. */
 export const SHARE_WIDTH = 1200;
@@ -67,7 +68,7 @@ export class ShareImageService {
       return image;
     } catch (error) {
       this.logger.warn(
-        `Could not make the share image: ${error instanceof Error ? error.message : String(error)}`,
+        `Could not make the share image: ${errorMessage(error)}`,
       );
       return null;
     }

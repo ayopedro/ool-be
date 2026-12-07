@@ -14,6 +14,7 @@ import { PrismaService } from '../database/prisma.service';
 import { PASSWORD_HASH_OPTIONS } from '../auth/auth.constants';
 import { MessagingService } from '../messaging/messaging.service';
 import { inviteEmailHtml } from '../messaging/email-templates';
+import { errorMessage } from '../common/errors';
 
 const INVITE_DAYS = 14;
 
@@ -115,9 +116,7 @@ export class AccountInvitesService {
         html: inviteEmailHtml(firstName, link),
       });
     } catch (error) {
-      this.logger.error(
-        `Invitation email failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      this.logger.error(`Invitation email failed: ${errorMessage(error)}`);
       throw new ServiceUnavailableException(
         'The invitation email could not be sent. Check the email settings and try again.',
       );

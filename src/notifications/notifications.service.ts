@@ -14,6 +14,20 @@ import {
 } from '../generated/prisma/client';
 import type { NotificationsQueryDto } from './notifications.dto';
 import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { notifiable } from '../auth/active-user';
+
+/** Text cut to `max` characters, with an ellipsis if it was longer. */
+function shorten(text: string, max: number) {
+  return text.length > max ? `${text.slice(0, max - 3)}…` : text;
+}
+
+/** "Grace", "Grace and 1 other" or "Grace and 3 others". */
+function andOthers(name: string, others: number) {
+  return others
+    ? `${name} and ${others} ${others === 1 ? 'other' : 'others'}`
+    : name;
+}
+import { errorMessage } from '../common/errors';
 
 /**
  * From 6pm in the UK, tomorrow's date (YYYY-MM-DD): events without a start time are reminded
@@ -71,6 +85,38 @@ export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
 
   constructor(private readonly prisma: PrismaService) {}
+
+  /** The recipient, if they're active and haven't muted this type. */
+  private recipient(
+    userId: string,
+    type: NotificationType,
+    where: Prisma.UserWhereInput = {},
+  ) {
+    return this.prisma.user.findFirst({
+      where: { id: userId, ...notifiable(type), ...where },
+      select: { id: true },
+    });
+  }
+
+  /**
+   * One notification per person, type and target: created, or brought back to the top and
+   * marked unread when it happens again.
+   */
+  private refresh(
+    userId: string,
+    type: NotificationType,
+    targetId: string,
+    data: Omit<
+      Prisma.NotificationUncheckedCreateInput,
+      'userId' | 'type' | 'targetId'
+    >,
+  ) {
+    return this.prisma.notification.upsert({
+      where: { userId_type_targetId: { userId, type, targetId } },
+      create: { userId, type, targetId, ...data },
+      update: { ...data, readAt: null, createdAt: new Date() },
+    });
+  }
 
   private visibleTo(userId: string) {
     return notificationVisibleTo(userId);
@@ -263,10 +309,7 @@ export class NotificationsService {
         memberId: { not: post.authorId },
         member: {
           user: {
-            isActive: true,
-            isSuspended: false,
-            emailVerified: true,
-            notificationTypeMutes: { none: { type } },
+            ...notifiable(type),
             notificationFellowshipMutes: {
               none: { fellowshipId: post.fellowshipId },
             },
@@ -305,48 +348,32 @@ export class NotificationsService {
     }[target.kind];
     const noun = target.kind === 'TESTIMONY' ? 'testimony' : 'post';
     try {
-      const recipient = await this.prisma.user.findFirst({
-        where: {
-          id: target.recipientUserId,
-          isActive: true,
-          isSuspended: false,
-          emailVerified: true,
-          notificationTypeMutes: { none: { type } },
-          ...(target.fellowshipId
-            ? {
-                notificationFellowshipMutes: {
-                  none: { fellowshipId: target.fellowshipId },
-                },
-              }
-            : {}),
-        },
-        select: { id: true },
-      });
+      const recipient = await this.recipient(
+        target.recipientUserId,
+        type,
+        target.fellowshipId
+          ? {
+              notificationFellowshipMutes: {
+                none: { fellowshipId: target.fellowshipId },
+              },
+            }
+          : {},
+      );
       if (!recipient) return;
       const others = await this.prisma.feedReaction.count({
         where: { [column]: target.id, memberId: { not: target.actorMemberId } },
       });
-      const body = `${target.actorName}${others ? ` and ${others} ${others === 1 ? 'other' : 'others'}` : ''} reacted to your ${noun}`;
+      const body = `${andOthers(target.actorName, others)} reacted to your ${noun}`;
       const data = {
         title: 'New reaction',
         body,
         targetKind: target.kind,
         fellowshipId: target.fellowshipId ?? null,
       };
-      await this.prisma.notification.upsert({
-        where: {
-          userId_type_targetId: {
-            userId: recipient.id,
-            type,
-            targetId: target.id,
-          },
-        },
-        create: { userId: recipient.id, type, targetId: target.id, ...data },
-        update: { ...data, readAt: null, createdAt: new Date() },
-      });
+      await this.refresh(recipient.id, type, target.id, data);
     } catch (error) {
       this.logger.error(
-        `Failed to send reaction notification: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to send reaction notification: ${errorMessage(error)}`,
       );
     }
   }
@@ -374,18 +401,12 @@ export class NotificationsService {
         where: {
           id: { in: memberIds },
           user: {
-            isActive: true,
-            isSuspended: false,
-            emailVerified: true,
-            notificationTypeMutes: { none: { type } },
+            ...notifiable(type),
           },
         },
         select: { userId: true },
       });
-      const preview =
-        target.preview.length > 80
-          ? `${target.preview.slice(0, 77)}…`
-          : target.preview;
+      const preview = shorten(target.preview, 80);
       const data = {
         title: 'You were mentioned',
         body: `${target.actorName} mentioned you in a ${target.inComment ? 'comment' : 'post'}: “${preview}”`,
@@ -394,18 +415,12 @@ export class NotificationsService {
       };
       await Promise.all(
         recipients.map(({ userId }) =>
-          this.prisma.notification.upsert({
-            where: {
-              userId_type_targetId: { userId, type, targetId: target.id },
-            },
-            create: { userId, type, targetId: target.id, ...data },
-            update: { ...data, readAt: null, createdAt: new Date() },
-          }),
+          this.refresh(userId, type, target.id, data),
         ),
       );
     } catch (error) {
       this.logger.error(
-        `Failed to send mention notifications: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to send mention notifications: ${errorMessage(error)}`,
       );
     }
   }
@@ -422,16 +437,7 @@ export class NotificationsService {
   }) {
     const type = NotificationType.REACTION;
     try {
-      const recipient = await this.prisma.user.findFirst({
-        where: {
-          id: target.recipientUserId,
-          isActive: true,
-          isSuspended: false,
-          emailVerified: true,
-          notificationTypeMutes: { none: { type } },
-        },
-        select: { id: true },
-      });
+      const recipient = await this.recipient(target.recipientUserId, type);
       if (!recipient) return;
       const data = {
         title: 'New reaction',
@@ -439,20 +445,10 @@ export class NotificationsService {
         targetKind: target.kind,
         fellowshipId: null,
       };
-      await this.prisma.notification.upsert({
-        where: {
-          userId_type_targetId: {
-            userId: recipient.id,
-            type,
-            targetId: target.id,
-          },
-        },
-        create: { userId: recipient.id, type, targetId: target.id, ...data },
-        update: { ...data, readAt: null, createdAt: new Date() },
-      });
+      await this.refresh(recipient.id, type, target.id, data);
     } catch (error) {
       this.logger.error(
-        `Failed to send comment reaction notification: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to send comment reaction notification: ${errorMessage(error)}`,
       );
     }
   }
@@ -468,16 +464,7 @@ export class NotificationsService {
   }) {
     const type = NotificationType.COMMENT;
     try {
-      const recipient = await this.prisma.user.findFirst({
-        where: {
-          id: target.recipientUserId,
-          isActive: true,
-          isSuspended: false,
-          emailVerified: true,
-          notificationTypeMutes: { none: { type } },
-        },
-        select: { id: true },
-      });
+      const recipient = await this.recipient(target.recipientUserId, type);
       if (!recipient) return;
       const others = await this.prisma.feedComment.findMany({
         where: {
@@ -487,31 +474,18 @@ export class NotificationsService {
         distinct: ['memberId'],
         select: { memberId: true },
       });
-      const preview =
-        target.preview.length > 80
-          ? `${target.preview.slice(0, 77)}…`
-          : target.preview;
-      const actors = `${target.actorName}${others.length ? ` and ${others.length} ${others.length === 1 ? 'other' : 'others'}` : ''}`;
+      const preview = shorten(target.preview, 80);
+      const actors = andOthers(target.actorName, others.length);
       const data = {
         title: 'New comment',
         body: `${actors} commented on your post: “${preview}”`,
         targetKind: target.kind,
         fellowshipId: null,
       };
-      await this.prisma.notification.upsert({
-        where: {
-          userId_type_targetId: {
-            userId: recipient.id,
-            type,
-            targetId: target.id,
-          },
-        },
-        create: { userId: recipient.id, type, targetId: target.id, ...data },
-        update: { ...data, readAt: null, createdAt: new Date() },
-      });
+      await this.refresh(recipient.id, type, target.id, data);
     } catch (error) {
       this.logger.error(
-        `Failed to send comment notification: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to send comment notification: ${errorMessage(error)}`,
       );
     }
   }
@@ -536,10 +510,7 @@ export class NotificationsService {
       select: { name: true },
     });
     const eligible = {
-      isActive: true,
-      isSuspended: false,
-      emailVerified: true,
-      notificationTypeMutes: { none: { type } },
+      ...notifiable(type),
     };
     const recipients = post.parentId
       ? await tx.member.findMany({
@@ -603,10 +574,7 @@ export class NotificationsService {
       select: { name: true },
     });
     const eligible = {
-      isActive: true,
-      isSuspended: false,
-      emailVerified: true,
-      notificationTypeMutes: { none: { type } },
+      ...notifiable(type),
     };
     const recipients = post.parentId
       ? await tx.member.findMany({
@@ -668,16 +636,7 @@ export class NotificationsService {
   }) {
     const type = NotificationType.MEMBERSHIP;
     try {
-      const recipient = await this.prisma.user.findFirst({
-        where: {
-          id: target.recipientUserId,
-          isActive: true,
-          isSuspended: false,
-          emailVerified: true,
-          notificationTypeMutes: { none: { type } },
-        },
-        select: { id: true },
-      });
+      const recipient = await this.recipient(target.recipientUserId, type);
       if (!recipient) return;
       const data = {
         title: target.title,
@@ -686,20 +645,10 @@ export class NotificationsService {
         fellowshipId: target.kind === 'FELLOWSHIP' ? target.id : null,
         groupId: target.kind === 'GROUP' ? target.id : null,
       };
-      await this.prisma.notification.upsert({
-        where: {
-          userId_type_targetId: {
-            userId: recipient.id,
-            type,
-            targetId: target.id,
-          },
-        },
-        create: { userId: recipient.id, type, targetId: target.id, ...data },
-        update: { ...data, readAt: null, createdAt: new Date() },
-      });
+      await this.refresh(recipient.id, type, target.id, data);
     } catch (error) {
       this.logger.error(
-        `Failed to send membership notification: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to send membership notification: ${errorMessage(error)}`,
       );
     }
   }
@@ -729,10 +678,7 @@ export class NotificationsService {
     const members = await tx.member.findMany({
       where: {
         user: {
-          isActive: true,
-          isSuspended: false,
-          emailVerified: true,
-          notificationTypeMutes: { none: { type } },
+          ...notifiable(type),
         },
       },
       select: { userId: true },
@@ -820,10 +766,7 @@ export class NotificationsService {
         const type = NotificationType.EVENT_REMINDER;
         const member = {
           user: {
-            isActive: true,
-            isSuspended: false,
-            emailVerified: true,
-            notificationTypeMutes: { none: { type } },
+            ...notifiable(type),
           },
         };
         const select = { member: { select: { userId: true } } };

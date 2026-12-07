@@ -17,7 +17,7 @@ import {
 } from 'class-validator';
 import { MemberGender } from '../generated/prisma/enums';
 import { normalizePhoneNumber } from './phone-number';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
 
 export enum MemberStatus {
   ACTIVE = 'ACTIVE',
@@ -41,24 +41,10 @@ export class MemberQueryDto {
   @MaxLength(100)
   search?: string;
 
-  @ApiPropertyOptional({ type: 'integer', minimum: 1, default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @IntQuery({ default: 1 })
   page = 1;
 
-  @ApiPropertyOptional({
-    type: 'integer',
-    minimum: 1,
-    maximum: 100,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
+  @IntQuery({ max: 100, default: DEFAULT_PAGE_SIZE })
   pageSize = DEFAULT_PAGE_SIZE;
 }
 

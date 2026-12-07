@@ -1,35 +1,18 @@
-import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsIn,
-  IsInt,
   Matches,
   IsOptional,
   IsString,
-  Max,
-  MaxLength,
-  Min,
 } from 'class-validator';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { CursorQuery, DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
 
 export class NotificationsQueryDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(256)
+  @CursorQuery()
   cursor?: string;
 
-  @ApiPropertyOptional({
-    type: 'integer',
-    minimum: 1,
-    maximum: 50,
-    default: DEFAULT_PAGE_SIZE,
-  })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
+  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
   limit?: number;
 
   @ApiPropertyOptional({

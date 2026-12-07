@@ -20,6 +20,7 @@ import {
   addOwnersToCommunity,
   lockOwnerMemberships,
 } from '../members/owner-memberships';
+import { adminsWithScope } from '../auth/active-user';
 
 @Injectable()
 export class GroupsService {
@@ -313,27 +314,7 @@ export class GroupsService {
           select: { firstName: true, lastName: true },
         }),
         this.prisma.user.findMany({
-          where: {
-            isActive: true,
-            isSuspended: false,
-            roles: { some: { name: 'admin' } },
-            OR: [
-              { isSuperAdmin: true },
-              {
-                permissionProfile: {
-                  scopes: { some: { name: 'groups:members:write' } },
-                },
-              },
-              {
-                permissionProfile: null,
-                roles: {
-                  some: {
-                    scopes: { some: { name: 'groups:members:write' } },
-                  },
-                },
-              },
-            ],
-          },
+          where: adminsWithScope('groups:members:write'),
           select: { id: true },
           take: 20,
         }),

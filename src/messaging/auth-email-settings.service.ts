@@ -7,7 +7,14 @@ import type { AppConfig } from '../config/configuration';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthEmailSettingsDto } from './auth-email-settings.dto';
 import { SettingsEncryption } from './settings-encryption';
-import { resolveSmtp, saveSmtp, smtpView } from './smtp-settings';
+import {
+  type EmailSettingsData,
+  rejectSmtpFields,
+  resolveSmtp,
+  saveSmtp,
+  smtpComplete,
+  smtpView,
+} from './smtp-settings';
 
 export class AuthEmailSettingsService {
   private readonly encryption: SettingsEncryption;
@@ -29,15 +36,7 @@ export class AuthEmailSettingsService {
     if (saved) {
       const provider = saved.provider ?? 'resend';
       const smtp = provider === 'smtp';
-      const configured = smtp
-        ? !!(
-            saved.host &&
-            saved.port &&
-            saved.secure !== null &&
-            saved.encryptedUsername &&
-            saved.encryptedPassword
-          )
-        : !!saved.encryptedApiKey;
+      const configured = smtp ? smtpComplete(saved) : !!saved.encryptedApiKey;
       return {
         source: configured
           ? ('saved' as const)
@@ -66,16 +65,7 @@ export class AuthEmailSettingsService {
     });
     const provider = dto.provider ?? 'resend';
     const sameProvider = (existing?.provider ?? 'resend') === provider;
-    let data: {
-      from: string;
-      provider: string;
-      encryptedApiKey?: string;
-      host?: string;
-      port?: number;
-      secure?: boolean;
-      encryptedUsername?: string;
-      encryptedPassword?: string;
-    } = { from: dto.from, provider };
+    let data: EmailSettingsData = { from: dto.from, provider };
     if (provider === 'smtp') {
       if (dto.apiKey !== undefined)
         throw new BadRequestException('API key is not used by SMTP');
@@ -88,14 +78,7 @@ export class AuthEmailSettingsService {
         ),
       };
     } else {
-      if (
-        dto.host !== undefined ||
-        dto.port !== undefined ||
-        dto.secure !== undefined ||
-        dto.username !== undefined ||
-        dto.password !== undefined
-      )
-        throw new BadRequestException('SMTP fields are not used by Resend');
+      rejectSmtpFields(dto, 'SMTP fields are not used by Resend');
       if (!dto.apiKey && (!sameProvider || !existing?.encryptedApiKey))
         throw new BadRequestException(
           'Resend API key is required on first save or provider change',

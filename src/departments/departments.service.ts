@@ -23,6 +23,7 @@ import type {
   CreateDepartmentDto,
   UpdateDepartmentDto,
 } from './departments.dto';
+import { adminsWithScope } from '../auth/active-user';
 
 const departmentFields = {
   id: true,
@@ -563,27 +564,7 @@ export class DepartmentsService {
   /** Admins who can approve department requests: the account owner and member managers. */
   private async departmentAdmins() {
     const users = await this.prisma.user.findMany({
-      where: {
-        isActive: true,
-        isSuspended: false,
-        roles: { some: { name: 'admin' } },
-        OR: [
-          { isSuperAdmin: true },
-          {
-            permissionProfile: {
-              scopes: { some: { name: 'departments:manage-members' } },
-            },
-          },
-          {
-            permissionProfile: null,
-            roles: {
-              some: {
-                scopes: { some: { name: 'departments:manage-members' } },
-              },
-            },
-          },
-        ],
-      },
+      where: adminsWithScope('departments:manage-members'),
       select: { id: true },
       take: 20,
     });

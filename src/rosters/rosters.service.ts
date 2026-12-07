@@ -10,6 +10,7 @@ import { PrismaService } from '../database/prisma.service';
 import { NotificationType, Prisma } from '../generated/prisma/client';
 import type { SaveRosterDto } from './rosters.dto';
 import { addDays, ukNow } from '../common/uk-time';
+import { errorMessage } from '../common/errors';
 
 export type RosterAssignment = { date: string; role: string; memberId: string };
 
@@ -314,7 +315,7 @@ export class RostersService {
       });
     } catch (error) {
       this.logger.error(
-        `Failed to send rota notifications: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to send rota notifications: ${errorMessage(error)}`,
       );
     }
   }
@@ -370,7 +371,7 @@ export class RostersService {
         }));
       } catch (error) {
         this.logger.error(
-          `Failed to send rota reminders for ${roster.id}: ${error instanceof Error ? error.message : String(error)}`,
+          `Failed to send rota reminders for ${roster.id}: ${errorMessage(error)}`,
         );
       }
     }

@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { errorMessage } from '../common/errors';
 
 export const YOUVERSION_BASE_URL = 'https://api.youversion.com/v1';
 
@@ -45,7 +46,7 @@ export class YouVersionClient {
         });
       } catch (error) {
         this.logger.warn(
-          `YouVersion request failed for ${path}: ${error instanceof Error ? error.message : String(error)}`,
+          `YouVersion request failed for ${path}: ${errorMessage(error)}`,
         );
         response = undefined;
         continue;

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -7,24 +7,16 @@ import {
   IsEmail,
   IsEnum,
   IsIn,
-  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
-  Max,
   MaxLength,
-  Min,
   ValidateIf,
 } from 'class-validator';
 import { NewcomerStatus } from '../generated/prisma/client';
-import {
-  PASSWORD_COMPLEXITY_MESSAGE,
-  PASSWORD_MIN_LENGTH,
-  PASSWORD_PATTERN,
-} from '../auth/auth.constants';
-import { IsNotCommonPassword } from '../auth/password-policy';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { StrongPassword } from '../auth/password-policy';
+import { DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
 
 const trimOrNull = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
@@ -200,31 +192,14 @@ export class NewcomerQueryDto {
   @IsBoolean()
   mine?: boolean;
 
-  @ApiPropertyOptional({ default: 1 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @IntQuery({ default: 1 })
   page = 1;
 
-  @ApiPropertyOptional({ default: DEFAULT_PAGE_SIZE })
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
+  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
   pageSize = DEFAULT_PAGE_SIZE;
 }
 
 export class AcceptInviteDto {
-  @ApiProperty({
-    description: PASSWORD_COMPLEXITY_MESSAGE,
-    minLength: PASSWORD_MIN_LENGTH,
-    maxLength: 1024,
-  })
-  @IsString()
-  @MaxLength(1024)
-  @Matches(PASSWORD_PATTERN, { message: PASSWORD_COMPLEXITY_MESSAGE })
-  @IsNotCommonPassword()
+  @StrongPassword()
   password: string;
 }

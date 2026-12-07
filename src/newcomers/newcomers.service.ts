@@ -27,6 +27,8 @@ import type {
   PublicNewcomerDto,
   UpdateNewcomerDto,
 } from './newcomers.dto';
+import { errorMessage } from '../common/errors';
+import { adminsWithScope } from '../auth/active-user';
 
 export const NEWCOMERS_SCOPE = 'newcomers:manage';
 
@@ -302,18 +304,8 @@ export class NewcomersService {
     try {
       const team = await this.prisma.user.findMany({
         where: {
-          isActive: true,
-          isSuspended: false,
-          roles: { some: { name: 'admin' } },
+          ...adminsWithScope(NEWCOMERS_SCOPE),
           notificationTypeMutes: { none: { type } },
-          OR: [
-            { isSuperAdmin: true },
-            {
-              permissionProfiles: {
-                some: { scopes: { some: { name: NEWCOMERS_SCOPE } } },
-              },
-            },
-          ],
         },
         select: { id: true },
       });
@@ -336,7 +328,7 @@ export class NewcomersService {
       });
     } catch (error) {
       this.logger.error(
-        `Failed to notify the follow-up team: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to notify the follow-up team: ${errorMessage(error)}`,
       );
     }
   }
@@ -553,19 +545,7 @@ export class NewcomersService {
   /** People who can be given someone to follow up. */
   async team() {
     const users = await this.prisma.user.findMany({
-      where: {
-        isActive: true,
-        isSuspended: false,
-        roles: { some: { name: 'admin' } },
-        OR: [
-          { isSuperAdmin: true },
-          {
-            permissionProfiles: {
-              some: { scopes: { some: { name: NEWCOMERS_SCOPE } } },
-            },
-          },
-        ],
-      },
+      where: adminsWithScope(NEWCOMERS_SCOPE),
       select: {
         id: true,
         email: true,
