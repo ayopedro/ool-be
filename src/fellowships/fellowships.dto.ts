@@ -16,19 +16,13 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { FellowshipMeetingMode } from '../generated/prisma/client';
-import { CursorQuery, DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
+import { CursorQueryDto } from '../common/pagination';
 
-export class FellowshipDirectoryQueryDto {
+export class FellowshipDirectoryQueryDto extends CursorQueryDto({ max: 50 }) {
   @IsOptional()
   @IsString()
   @MaxLength(120)
   area?: string;
-
-  @CursorQuery()
-  cursor?: string;
-
-  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
-  limit?: number;
 }
 
 export class CreateFellowshipDto {

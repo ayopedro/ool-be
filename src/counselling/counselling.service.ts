@@ -8,6 +8,7 @@ import type {
   CreateCounsellingRequestDto,
   ListCounsellingRequestsDto,
 } from './counselling.dto';
+import { offsetResult, offsetWindow } from '../common/pagination';
 
 @Injectable()
 export class CounsellingService {
@@ -30,8 +31,7 @@ export class CounsellingService {
     try {
       const results = await this.prisma.counsellingRequest.findMany({
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: offset,
-        take: limit + 1,
+        ...offsetWindow({ offset, limit }),
         select: {
           id: true,
           email: true,
@@ -40,10 +40,7 @@ export class CounsellingService {
           createdAt: true,
         },
       });
-      return {
-        items: results.slice(0, limit),
-        nextOffset: results.length > limit ? offset + limit : null,
-      };
+      return offsetResult(results, { offset, limit });
     } catch {
       this.logger.error('Failed to list counselling requests');
       throw new InternalServerErrorException();

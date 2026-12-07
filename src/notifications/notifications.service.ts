@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -13,7 +12,13 @@ import {
   type Notification,
 } from '../generated/prisma/client';
 import type { NotificationsQueryDto } from './notifications.dto';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import {
+  afterTimeCursor,
+  cursorResult,
+  decodeTimeCursor,
+  DEFAULT_PAGE_SIZE,
+  encodeTimeCursor,
+} from '../common/pagination';
 import { notifiable } from '../auth/active-user';
 
 /** Text cut to `max` characters, with an ellipsis if it was longer. */
@@ -141,29 +146,7 @@ export class NotificationsService {
   }
 
   async list(userId: string, query: NotificationsQueryDto) {
-    let cursor: { createdAt: Date; id: string } | undefined;
-    if (query.cursor) {
-      try {
-        const parsed: unknown = JSON.parse(
-          Buffer.from(query.cursor, 'base64url').toString('utf8'),
-        );
-        if (
-          typeof parsed !== 'object' ||
-          parsed === null ||
-          !('id' in parsed) ||
-          typeof parsed.id !== 'string' ||
-          !('createdAt' in parsed) ||
-          typeof parsed.createdAt !== 'string'
-        )
-          throw new Error('Invalid cursor');
-        const createdAt = new Date(parsed.createdAt);
-        if (Number.isNaN(createdAt.getTime()))
-          throw new Error('Invalid cursor');
-        cursor = { id: parsed.id, createdAt };
-      } catch {
-        throw new BadRequestException('Invalid cursor');
-      }
-    }
+    const cursor = query.cursor ? decodeTimeCursor(query.cursor) : undefined;
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const items = await this.prisma.notification.findMany({
       where: {
@@ -172,35 +155,14 @@ export class NotificationsService {
           ...(query.status
             ? [{ readAt: query.status === 'unread' ? null : { not: null } }]
             : []),
-          ...(cursor
-            ? [
-                {
-                  OR: [
-                    { createdAt: { lt: cursor.createdAt } },
-                    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-                  ],
-                },
-              ]
-            : []),
+          ...(cursor ? [afterTimeCursor(cursor, 'older')] : []),
         ],
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit + 1,
     });
-    const page = items.slice(0, limit);
-    const last = page[page.length - 1];
-    return {
-      items: page.map((item) => this.present(item)),
-      nextCursor:
-        items.length > limit
-          ? Buffer.from(
-              JSON.stringify({
-                createdAt: last.createdAt.toISOString(),
-                id: last.id,
-              }),
-            ).toString('base64url')
-          : null,
-    };
+    const page = cursorResult(items, limit, encodeTimeCursor);
+    return { ...page, items: page.items.map((item) => this.present(item)) };
   }
 
   async markRead(userId: string, id: string) {

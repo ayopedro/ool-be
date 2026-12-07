@@ -6,15 +6,9 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import { CursorQuery, DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
+import { CursorQueryDto } from '../common/pagination';
 
-export class NotificationsQueryDto {
-  @CursorQuery()
-  cursor?: string;
-
-  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
-  limit?: number;
-
+export class NotificationsQueryDto extends CursorQueryDto({ max: 50 }) {
   @ApiPropertyOptional({
     enum: ['unread', 'read'],
     description: 'Only unread or only read notifications.',

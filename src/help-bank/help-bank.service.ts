@@ -24,6 +24,7 @@ import type {
   ReviewDecisionDto,
   ReviewListDto,
 } from './help-bank.dto';
+import { offsetResult, offsetWindow } from '../common/pagination';
 
 const publicOfferSelect = {
   id: true,
@@ -130,11 +131,10 @@ export class HelpBankService {
     const rows = await this.prisma.helpOffer.findMany({
       where,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip: query.offset,
-      take: query.limit + 1,
+      ...offsetWindow(query),
       select: publicOfferSelect,
     });
-    const page = rows.slice(0, query.limit);
+    const { items: page, nextOffset } = offsetResult(rows, query);
     const interested = viewer
       ? new Set(
           (
@@ -152,7 +152,7 @@ export class HelpBankService {
       items: page.map((offer) =>
         this.presentOffer(offer, viewer?.id, interested),
       ),
-      nextOffset: rows.length > query.limit ? query.offset + query.limit : null,
+      nextOffset,
       canModerate: canModerateHelpBank(viewer),
     };
   }

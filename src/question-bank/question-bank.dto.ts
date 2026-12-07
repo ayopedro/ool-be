@@ -9,7 +9,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { IntQuery } from '../common/pagination';
+import { PageNumberQueryDto } from '../common/pagination';
 import { QuestionAudience, QuestionStatus } from '../generated/prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -62,14 +62,11 @@ export class AskQuestionDto {
   anonymous?: boolean;
 }
 
-export class PublishedQueryDto {
+export class PublishedQueryDto extends PageNumberQueryDto {
   @ApiPropertyOptional({ enum: QuestionAudience })
   @IsOptional()
   @IsEnum(QuestionAudience)
   audience?: QuestionAudience;
-
-  @IntQuery({ default: 1 })
-  page = 1;
 }
 
 export class QuestionBankQueryDto extends PublishedQueryDto {

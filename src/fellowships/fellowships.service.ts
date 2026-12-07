@@ -1,7 +1,6 @@
 import { hasRole } from '../auth/authenticated-request';
 import {
   ConflictException,
-  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -15,7 +14,15 @@ import type {
   CreateFellowshipPostDto,
   FellowshipDirectoryQueryDto,
 } from './fellowships.dto';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import {
+  afterTimeCursor,
+  cursorResult,
+  decodeCursor,
+  decodeTimeCursor,
+  DEFAULT_PAGE_SIZE,
+  encodeCursor,
+  encodeTimeCursor,
+} from '../common/pagination';
 import {
   addOwnersToCommunity,
   lockOwnerMemberships,
@@ -34,7 +41,6 @@ type FellowshipRecord = Prisma.FellowshipGetPayload<{
 }>;
 
 type DirectoryCursor = { name: string; id: string };
-type PostCursor = { createdAt: string; id: string };
 type MembershipState = 'NONE' | 'PENDING' | 'MEMBER' | 'LEADER';
 const REPLY_PREVIEW_LIMIT = 20;
 
@@ -47,7 +53,11 @@ export class FellowshipsService {
 
   async list(query: FellowshipDirectoryQueryDto, userId?: string) {
     const cursor = query.cursor
-      ? this.decodeCursor<DirectoryCursor>(query.cursor, 'name')
+      ? decodeCursor<DirectoryCursor>(query.cursor, ({ name, id }) =>
+          typeof name === 'string' && name && typeof id === 'string' && id
+            ? { name, id }
+            : null,
+        )
       : undefined;
     const where: Prisma.FellowshipWhereInput = {};
     if (query.area) where.area = { contains: query.area, mode: 'insensitive' };
@@ -65,20 +75,18 @@ export class FellowshipsService {
       take: limit + 1,
       include: fellowshipInclude,
     });
-    const hasMore = records.length > limit;
-    const page = records.slice(0, limit);
+    const { items: page, nextCursor } = cursorResult(
+      records,
+      limit,
+      ({ name, id }) => encodeCursor({ name, id }),
+    );
     const states = await this.membershipStates(page, userId);
 
     return {
       items: page.map((item) =>
         this.present(item, states.get(item.id) ?? null),
       ),
-      nextCursor: hasMore
-        ? this.encodeCursor({
-            name: page[page.length - 1].name,
-            id: page[page.length - 1].id,
-          })
-        : null,
+      nextCursor,
     };
   }
 
@@ -469,23 +477,16 @@ export class FellowshipsService {
     viewerId?: string,
   ) {
     await this.ensureFellowshipExists(fellowshipId);
-    const cursor = cursorToken
-      ? this.decodeCursor<PostCursor>(cursorToken, 'createdAt')
-      : undefined;
     const where: Prisma.FellowshipPostWhereInput = {
       fellowshipId,
       parentId: null,
       author: notBlockedBy(viewerId),
     };
-    if (cursor) {
-      const createdAt = new Date(cursor.createdAt);
-      if (Number.isNaN(createdAt.getTime()))
-        throw new BadRequestException('Invalid cursor');
-      where.OR = [
-        { createdAt: { lt: createdAt } },
-        { createdAt, id: { lt: cursor.id } },
-      ];
-    }
+    if (cursorToken)
+      Object.assign(
+        where,
+        afterTimeCursor(decodeTimeCursor(cursorToken), 'older'),
+      );
 
     const limit = requestedLimit ?? DEFAULT_PAGE_SIZE;
     const roots = await this.prisma.fellowshipPost.findMany({
@@ -498,8 +499,11 @@ export class FellowshipsService {
         },
       },
     });
-    const hasMore = roots.length > limit;
-    const page = roots.slice(0, limit);
+    const { items: page, nextCursor } = cursorResult(
+      roots,
+      limit,
+      encodeTimeCursor,
+    );
     const replyPages = await Promise.all(
       page.map((post) =>
         this.replyPage(
@@ -518,12 +522,7 @@ export class FellowshipsService {
         replies: replyPages[index].items,
         repliesNextCursor: replyPages[index].nextCursor,
       })),
-      nextCursor: hasMore
-        ? this.encodeCursor({
-            createdAt: page[page.length - 1].createdAt.toISOString(),
-            id: page[page.length - 1].id,
-          })
-        : null,
+      nextCursor,
     };
   }
 
@@ -555,23 +554,16 @@ export class FellowshipsService {
     limit: number,
     viewerId?: string,
   ) {
-    const cursor = cursorToken
-      ? this.decodeCursor<PostCursor>(cursorToken, 'createdAt')
-      : undefined;
     const where: Prisma.FellowshipPostWhereInput = {
       fellowshipId,
       parentId: postId,
       author: notBlockedBy(viewerId),
     };
-    if (cursor) {
-      const createdAt = new Date(cursor.createdAt);
-      if (Number.isNaN(createdAt.getTime()))
-        throw new BadRequestException('Invalid cursor');
-      where.OR = [
-        { createdAt: { gt: createdAt } },
-        { createdAt, id: { gt: cursor.id } },
-      ];
-    }
+    if (cursorToken)
+      Object.assign(
+        where,
+        afterTimeCursor(decodeTimeCursor(cursorToken), 'newer'),
+      );
     const records = await this.prisma.fellowshipPost.findMany({
       where,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -582,17 +574,10 @@ export class FellowshipsService {
         },
       },
     });
-    const page = records.slice(0, limit);
-    const last = page[page.length - 1];
+    const page = cursorResult(records, limit, encodeTimeCursor);
     return {
-      items: page.map((reply) => this.presentPost(reply)),
-      nextCursor:
-        records.length > limit
-          ? this.encodeCursor({
-              createdAt: last.createdAt.toISOString(),
-              id: last.id,
-            })
-          : null,
+      items: page.items.map((reply) => this.presentPost(reply)),
+      nextCursor: page.nextCursor,
     };
   }
 
@@ -840,35 +825,5 @@ export class FellowshipsService {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
     return slug || 'fellowship';
-  }
-
-  private encodeCursor(value: DirectoryCursor | PostCursor) {
-    return Buffer.from(JSON.stringify(value)).toString('base64url');
-  }
-
-  private decodeCursor<T extends DirectoryCursor | PostCursor>(
-    token: string,
-    kind: 'name' | 'createdAt',
-  ): T {
-    try {
-      const value: unknown = JSON.parse(
-        Buffer.from(token, 'base64url').toString('utf8'),
-      );
-      if (!value || typeof value !== 'object') {
-        throw new Error('Invalid cursor');
-      }
-      const cursor = value as Record<string, unknown>;
-      if (
-        typeof cursor.id !== 'string' ||
-        !cursor.id ||
-        typeof cursor[kind] !== 'string' ||
-        !cursor[kind]
-      ) {
-        throw new Error('Invalid cursor');
-      }
-      return cursor as T;
-    } catch {
-      throw new BadRequestException('Invalid cursor');
-    }
   }
 }

@@ -13,6 +13,7 @@ import type {
   CreatePrayerRequestDto,
   ListPrayerRequestsDto,
 } from './prayer.dto';
+import { offsetResult, offsetWindow } from '../common/pagination';
 
 @Injectable()
 export class PrayerService {
@@ -87,8 +88,7 @@ export class PrayerService {
             : { none: { userId: user.id } },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip: query.offset,
-      take: query.limit + 1,
+      ...offsetWindow(query),
       select: {
         id: true,
         name: true,
@@ -100,9 +100,10 @@ export class PrayerService {
         prayers: { where: { userId: user.id }, select: { userId: true } },
       },
     });
+    const { items, nextOffset } = offsetResult(rows, query);
     return {
       access,
-      items: rows.slice(0, query.limit).map((row) => ({
+      items: items.map((row) => ({
         id: row.id,
         displayName: row.isAnonymous ? null : row.name,
         // The whole team can follow up, but never on an anonymous request: an email would identify them.
@@ -112,7 +113,7 @@ export class PrayerService {
         prayedCount: row._count.prayers,
         prayedByMe: row.prayers.length > 0,
       })),
-      nextOffset: rows.length > query.limit ? query.offset + query.limit : null,
+      nextOffset,
     };
   }
 

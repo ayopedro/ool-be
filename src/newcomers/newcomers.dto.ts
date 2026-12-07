@@ -16,7 +16,7 @@ import {
 } from 'class-validator';
 import { NewcomerStatus } from '../generated/prisma/client';
 import { StrongPassword } from '../auth/password-policy';
-import { DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
+import { PageQueryDto } from '../common/pagination';
 
 const trimOrNull = ({ value }: { value: unknown }) => {
   if (typeof value !== 'string') return value;
@@ -171,7 +171,7 @@ export class NewcomerNoteDto {
   body: string;
 }
 
-export class NewcomerQueryDto {
+export class NewcomerQueryDto extends PageQueryDto({ max: 50 }) {
   @ApiPropertyOptional({ enum: NewcomerStatus })
   @IsOptional()
   @IsEnum(NewcomerStatus)
@@ -191,12 +191,6 @@ export class NewcomerQueryDto {
   )
   @IsBoolean()
   mine?: boolean;
-
-  @IntQuery({ default: 1 })
-  page = 1;
-
-  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
-  pageSize = DEFAULT_PAGE_SIZE;
 }
 
 export class AcceptInviteDto {

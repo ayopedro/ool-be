@@ -25,6 +25,7 @@ import {
   UpdateOwnMemberDto,
 } from './member.dto';
 import { ACTIVE_USER } from '../auth/active-user';
+import { pageResult, pageWindow } from '../common/pagination';
 
 const memberSelect = {
   id: true,
@@ -169,18 +170,17 @@ export class MemberService {
         where,
         select: memberSelect,
         orderBy: memberOrder(admin ? query.sort : undefined),
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        ...pageWindow(query),
       }),
       this.prisma.member.count({ where }),
     ]);
     const now = new Date();
     return {
-      data: members.map((member) => presentMember(member, admin, now)),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-      totalPages: Math.ceil(total / query.pageSize),
+      ...pageResult(
+        members.map((member) => presentMember(member, admin, now)),
+        total,
+        query,
+      ),
     };
   }
 

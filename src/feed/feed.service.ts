@@ -16,7 +16,11 @@ import type {
 } from './feed.dto';
 
 import { mentionedMemberIds, withoutMentionMarkup } from './mentions';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import {
+  decodeCursor,
+  DEFAULT_PAGE_SIZE,
+  encodeCursor,
+} from '../common/pagination';
 import { ACTIVE_USER } from '../auth/active-user';
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
@@ -109,7 +113,9 @@ export class FeedService {
     only: { item?: { type: FeedType; sourceId: string } } = {},
   ) {
     const member = await this.requireMember(userId);
-    const cursor = query.cursor ? this.decodeCursor(query.cursor) : undefined;
+    const cursor = query.cursor
+      ? decodeCursor(query.cursor, readFeedCursor)
+      : undefined;
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const onlyMine = Boolean(query.mine);
     // "My posts" only has things members write; a single item only queries its own source.
@@ -381,7 +387,7 @@ export class FeedService {
       })),
       nextCursor:
         hasMore && last
-          ? this.encodeCursor({
+          ? encodeCursor({
               createdAt: last.createdAt?.toISOString() ?? null,
               type: last.type,
               sourceId: last.sourceId,
@@ -856,33 +862,25 @@ export class FeedService {
       OR: [{ publishedAt: { lt: date } }, ...equalDate, { publishedAt: null }],
     };
   }
+}
 
-  private encodeCursor(cursor: FeedCursor) {
-    return Buffer.from(JSON.stringify(cursor)).toString('base64url');
-  }
-
-  private decodeCursor(token: string): FeedCursor {
-    try {
-      const value: unknown = JSON.parse(
-        Buffer.from(token, 'base64url').toString('utf8'),
-      );
-      if (!value || typeof value !== 'object') throw new Error();
-      const cursor = value as Record<string, unknown>;
-      if (
-        (cursor.createdAt !== null &&
-          (typeof cursor.createdAt !== 'string' ||
-            Number.isNaN(new Date(cursor.createdAt).getTime()))) ||
-        typeof cursor.type !== 'string' ||
-        !feedTypes.includes(cursor.type as FeedType) ||
-        (cursor.createdAt === null && cursor.type !== FeedType.ANNOUNCEMENT) ||
-        typeof cursor.sourceId !== 'string' ||
-        !isUUID(cursor.sourceId)
-      ) {
-        throw new Error();
+/** A feed cursor, or null if any field is wrong. Announcements may have no date. */
+function readFeedCursor(cursor: Record<string, unknown>): FeedCursor | null {
+  const { createdAt, type, sourceId } = cursor;
+  const validDate =
+    createdAt === null
+      ? type === FeedType.ANNOUNCEMENT
+      : typeof createdAt === 'string' &&
+        !Number.isNaN(new Date(createdAt).getTime());
+  return validDate &&
+    typeof type === 'string' &&
+    feedTypes.includes(type as FeedType) &&
+    typeof sourceId === 'string' &&
+    isUUID(sourceId)
+    ? {
+        createdAt: createdAt as string | null,
+        type: type as FeedType,
+        sourceId,
       }
-      return cursor as FeedCursor;
-    } catch {
-      throw new BadRequestException('Invalid cursor');
-    }
-  }
+    : null;
 }

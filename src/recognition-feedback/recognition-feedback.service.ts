@@ -15,6 +15,7 @@ import type {
   SubmitRecognitionDto,
   RecipientType,
 } from './recognition-feedback.dto';
+import { offsetResult, offsetWindow } from '../common/pagination';
 
 const activeUser = { isActive: true, isSuspended: false, emailVerified: true };
 
@@ -48,7 +49,7 @@ export class RecognitionFeedbackService {
     user?: AuthenticatedUser,
   ) {
     const name = { contains: q, mode: 'insensitive' as const };
-    const page = { skip: offset, take: limit + 1 };
+    const page = offsetWindow({ offset, limit });
     let items: {
       id: string;
       name: string;
@@ -97,10 +98,7 @@ export class RecognitionFeedbackService {
         }));
       }
     }
-    return {
-      items: items.slice(0, limit),
-      nextOffset: items.length > limit ? offset + limit : null,
-    };
+    return offsetResult(items, { offset, limit });
   }
 
   private present(item: {
@@ -129,13 +127,10 @@ export class RecognitionFeedbackService {
     const items = await this.prisma.recognition.findMany({
       where: { hiddenForPrivateGroup: false },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      skip: offset,
-      take: limit + 1,
+      ...offsetWindow({ offset, limit }),
     });
-    return {
-      items: items.slice(0, limit).map((item) => this.present(item)),
-      nextOffset: items.length > limit ? offset + limit : null,
-    };
+    const page = offsetResult(items, { offset, limit });
+    return { ...page, items: page.items.map((item) => this.present(item)) };
   }
 
   async getRecognition(id: string) {
@@ -263,13 +258,9 @@ export class RecognitionFeedbackService {
       const items = await this.prisma.feedback.findMany({
         select: { id: true, content: true, authorName: true, createdAt: true },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: offset,
-        take: limit + 1,
+        ...offsetWindow({ offset, limit }),
       });
-      return {
-        items: items.slice(0, limit),
-        nextOffset: items.length > limit ? offset + limit : null,
-      };
+      return offsetResult(items, { offset, limit });
     } catch {
       this.failure('list feedback');
     }

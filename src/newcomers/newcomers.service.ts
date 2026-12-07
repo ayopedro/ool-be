@@ -29,6 +29,7 @@ import type {
 } from './newcomers.dto';
 import { errorMessage } from '../common/errors';
 import { adminsWithScope } from '../auth/active-user';
+import { pageResult, pageWindow } from '../common/pagination';
 
 export const NEWCOMERS_SCOPE = 'newcomers:manage';
 
@@ -354,19 +355,14 @@ export class NewcomersService {
       this.prisma.newcomer.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        ...pageWindow(query),
         select: listSelect,
       }),
       this.prisma.newcomer.count({ where }),
       this.prisma.newcomer.groupBy({ by: ['status'], _count: { _all: true } }),
     ]);
     return {
-      data: rows.map(present),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-      totalPages: Math.ceil(total / query.pageSize),
+      ...pageResult(rows.map(present), total, query),
       statusCounts: Object.fromEntries(
         counts.map((row) => [row.status, row._count._all]),
       ),

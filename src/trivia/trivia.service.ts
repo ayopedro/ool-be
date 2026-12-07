@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import {
+  DEFAULT_PAGE_SIZE,
+  pageResult,
+  pageWindow,
+} from '../common/pagination';
 import { addDays, ukNow } from '../common/uk-time';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
@@ -207,8 +211,7 @@ export class TriviaService {
       this.prisma.triviaAnswer.findMany({
         where: { userId },
         orderBy: { date: 'desc' },
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        ...pageWindow({ page, pageSize }),
         select: {
           date: true,
           choice: true,
@@ -225,14 +228,14 @@ export class TriviaService {
       }),
     ]);
     return {
-      data: answers.map(({ question, ...answer }) => ({
-        ...answer,
-        ...question,
-      })),
-      total,
-      page,
-      pageSize,
-      totalPages: Math.ceil(total / pageSize),
+      ...pageResult(
+        answers.map(({ question, ...answer }) => ({
+          ...answer,
+          ...question,
+        })),
+        total,
+        { page, pageSize },
+      ),
     };
   }
 
@@ -259,8 +262,7 @@ export class TriviaService {
       this.prisma.triviaQuestion.findMany({
         where,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        skip: (page - 1) * pageSize,
-        take: pageSize,
+        ...pageWindow({ page, pageSize }),
         select: {
           ...QUESTION,
           active: true,
@@ -274,15 +276,15 @@ export class TriviaService {
     ]);
     const used = await this.prisma.triviaDay.count();
     return {
-      data: data.map(({ _count, ...question }) => ({
-        ...question,
-        timesAsked: _count.days,
-        answers: _count.answers,
-      })),
-      total,
-      page,
-      pageSize,
-      totalPages: Math.ceil(total / pageSize),
+      ...pageResult(
+        data.map(({ _count, ...question }) => ({
+          ...question,
+          timesAsked: _count.days,
+          answers: _count.answers,
+        })),
+        total,
+        { page, pageSize },
+      ),
       bank: {
         active: counts.find((row) => row.active)?._count._all ?? 0,
         retired: counts.find((row) => !row.active)?._count._all ?? 0,

@@ -27,35 +27,3 @@ export function departmentWallAccess(input: {
     canModerate: input.isLeader || input.canEdit,
   };
 }
-
-export function encodeWallCursor(cursor: { createdAt: Date; id: string }) {
-  return Buffer.from(
-    JSON.stringify({
-      createdAt: cursor.createdAt.toISOString(),
-      id: cursor.id,
-    }),
-  ).toString('base64url');
-}
-
-export function decodeWallCursor(token: string) {
-  try {
-    const value: unknown = JSON.parse(
-      Buffer.from(token, 'base64url').toString('utf8'),
-    );
-    if (
-      value &&
-      typeof value === 'object' &&
-      'createdAt' in value &&
-      typeof value.createdAt === 'string' &&
-      'id' in value &&
-      typeof value.id === 'string'
-    ) {
-      const createdAt = new Date(value.createdAt);
-      if (!Number.isNaN(createdAt.getTime()))
-        return { createdAt, id: value.id };
-    }
-  } catch {
-    // fall through
-  }
-  return null;
-}

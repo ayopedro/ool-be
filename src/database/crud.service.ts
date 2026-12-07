@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { DEFAULT_PAGE_SIZE, pageResult } from '../common/pagination';
 
 type Operation =
   | 'findUnique'
@@ -218,13 +218,7 @@ export abstract class CrudService<T extends ModelDelegate> {
           query.where === undefined ? {} : { where: query.where },
         ) as Promise<number>,
       ]);
-      return {
-        data,
-        total,
-        page,
-        pageSize,
-        totalPages: Math.ceil(total / pageSize),
-      };
+      return pageResult(data, total, { page, pageSize });
     }
 
     if (options.type !== 'cursor' || !('orderBy' in query) || !query.orderBy) {
