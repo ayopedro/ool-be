@@ -15,7 +15,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { IntQuery } from '../common/pagination';
+import { PageNumberQueryDto } from '../common/pagination';
 import { TriviaDifficulty } from '../generated/prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -35,10 +35,7 @@ export class AnswerTriviaDto {
   choice: number;
 }
 
-export class TriviaHistoryQueryDto {
-  @IntQuery({ default: 1 })
-  page = 1;
-}
+export class TriviaHistoryQueryDto extends PageNumberQueryDto {}
 
 export class TriviaQuestionQueryDto extends TriviaHistoryQueryDto {
   @ApiPropertyOptional({ maxLength: 100 })

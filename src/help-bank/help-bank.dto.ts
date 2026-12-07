@@ -4,17 +4,15 @@ import {
   IsArray,
   IsEnum,
   IsIn,
-  IsInt,
   IsOptional,
   IsString,
   Matches,
-  Max,
   MaxLength,
-  Min,
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { HelpOfferType, HelpRequestStatus } from '../generated/prisma/enums';
+import { OffsetQueryDto } from '../common/pagination';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -22,9 +20,6 @@ const emptyToNull = ({ value }: { value: unknown }) => {
   const trimmed = typeof value === 'string' ? value.trim() : value;
   return trimmed === '' ? null : trimmed;
 };
-const number = ({ value }: { value: unknown }) =>
-  typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-
 export class OfferDto {
   @ApiProperty({ enum: HelpOfferType })
   @IsEnum(HelpOfferType)
@@ -110,7 +105,7 @@ export class HelpRequestDto {
   details: string;
 }
 
-export class ListOffersDto {
+export class ListOffersDto extends OffsetQueryDto({ max: 48, default: 24 }) {
   @ApiPropertyOptional({ enum: HelpOfferType })
   @IsOptional()
   @IsEnum(HelpOfferType)
@@ -133,20 +128,6 @@ export class ListOffersDto {
   @IsString()
   @MaxLength(60)
   category?: string;
-
-  @ApiPropertyOptional({ default: 0, minimum: 0 })
-  @Transform(number)
-  @IsInt()
-  @Min(0)
-  @Max(2147483647)
-  offset = 0;
-
-  @ApiPropertyOptional({ default: 24, minimum: 1, maximum: 48 })
-  @Transform(number)
-  @IsInt()
-  @Min(1)
-  @Max(48)
-  limit = 24;
 }
 
 export class ReviewListDto {

@@ -7,7 +7,11 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/authenticated-request';
 import { hasScope } from '../auth/authenticated-request';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import {
+  DEFAULT_PAGE_SIZE,
+  pageResult,
+  pageWindow,
+} from '../common/pagination';
 import { frontendUrl } from '../common/frontend-url';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -195,8 +199,7 @@ export class QuestionBankService {
       this.prisma.askedQuestion.findMany({
         where,
         orderBy: { publishedAt: 'desc' },
-        skip: (page - 1) * DEFAULT_PAGE_SIZE,
-        take: DEFAULT_PAGE_SIZE,
+        ...pageWindow({ page, pageSize: DEFAULT_PAGE_SIZE }),
         select: {
           id: true,
           audience: true,
@@ -208,17 +211,17 @@ export class QuestionBankService {
       }),
     ]);
     return {
-      data: rows.map((row) => ({
-        id: row.id,
-        audience: row.audience,
-        question: row.publicQuestion || row.body,
-        answer: row.answer as string,
-        publishedAt: row.publishedAt,
-      })),
-      total,
-      page,
-      pageSize: DEFAULT_PAGE_SIZE,
-      totalPages: Math.ceil(total / DEFAULT_PAGE_SIZE),
+      ...pageResult(
+        rows.map((row) => ({
+          id: row.id,
+          audience: row.audience,
+          question: row.publicQuestion || row.body,
+          answer: row.answer as string,
+          publishedAt: row.publishedAt,
+        })),
+        total,
+        { page, pageSize: DEFAULT_PAGE_SIZE },
+      ),
     };
   }
 
@@ -310,8 +313,7 @@ export class QuestionBankService {
       this.prisma.askedQuestion.findMany({
         where,
         orderBy: { createdAt: 'desc' },
-        skip: (page - 1) * DEFAULT_PAGE_SIZE,
-        take: DEFAULT_PAGE_SIZE,
+        ...pageWindow({ page, pageSize: DEFAULT_PAGE_SIZE }),
         include: this.include,
       }),
       this.prisma.askedQuestion.groupBy({
@@ -325,11 +327,11 @@ export class QuestionBankService {
       counts: Object.fromEntries(
         counts.map((row) => [row.status, row._count._all]),
       ),
-      data: rows.map((row) => this.view(row)),
-      total,
-      page,
-      pageSize: DEFAULT_PAGE_SIZE,
-      totalPages: Math.ceil(total / DEFAULT_PAGE_SIZE),
+      ...pageResult(
+        rows.map((row) => this.view(row)),
+        total,
+        { page, pageSize: DEFAULT_PAGE_SIZE },
+      ),
     };
   }
 

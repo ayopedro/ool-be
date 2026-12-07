@@ -13,7 +13,7 @@ import {
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
+import { PageQueryDto } from '../common/pagination';
 
 export enum AccountType {
   MEMBER = 'member',
@@ -22,7 +22,7 @@ export enum AccountType {
   OWNER = 'owner',
 }
 
-export class AccountLookupQueryDto {
+export class AccountLookupQueryDto extends PageQueryDto() {
   @ApiPropertyOptional({
     maxLength: 100,
     description:
@@ -35,21 +35,9 @@ export class AccountLookupQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
-
-  @IntQuery({ max: 21474836, default: 1 })
-  page = 1;
-
-  @IntQuery({ max: 100, default: DEFAULT_PAGE_SIZE })
-  pageSize = DEFAULT_PAGE_SIZE;
 }
 
-export class AccountTypeMembersQueryDto {
-  @IntQuery({ default: 1 })
-  page = 1;
-
-  @IntQuery({ max: 100, default: DEFAULT_PAGE_SIZE })
-  pageSize = DEFAULT_PAGE_SIZE;
-
+export class AccountTypeMembersQueryDto extends PageQueryDto() {
   @ApiPropertyOptional({
     maxLength: 100,
     description:

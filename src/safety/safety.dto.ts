@@ -9,7 +9,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
-import { IntQuery } from '../common/pagination';
+import { PageNumberQueryDto } from '../common/pagination';
 import { ReportReason, ReportTargetKind } from '../generated/prisma/client';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -39,14 +39,11 @@ export class CreateReportDto {
   note?: string;
 }
 
-export class ReportQueryDto {
+export class ReportQueryDto extends PageNumberQueryDto {
   @ApiPropertyOptional({ enum: ['OPEN', 'RESOLVED'], default: 'OPEN' })
   @IsOptional()
   @IsIn(['OPEN', 'RESOLVED'])
   status?: 'OPEN' | 'RESOLVED';
-
-  @IntQuery({ default: 1 })
-  page?: number;
 }
 
 export class ResolveReportDto {

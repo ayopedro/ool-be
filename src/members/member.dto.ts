@@ -17,7 +17,7 @@ import {
 } from 'class-validator';
 import { MemberGender } from '../generated/prisma/enums';
 import { normalizePhoneNumber } from './phone-number';
-import { DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
+import { PageQueryDto } from '../common/pagination';
 
 export enum MemberStatus {
   ACTIVE = 'ACTIVE',
@@ -35,17 +35,11 @@ export class DeleteOwnAccountDto {
   password?: string;
 }
 
-export class MemberQueryDto {
+export class MemberQueryDto extends PageQueryDto() {
   @IsOptional()
   @IsString()
   @MaxLength(100)
   search?: string;
-
-  @IntQuery({ default: 1 })
-  page = 1;
-
-  @IntQuery({ max: 100, default: DEFAULT_PAGE_SIZE })
-  pageSize = DEFAULT_PAGE_SIZE;
 }
 
 export const MEMBER_SORTS = [

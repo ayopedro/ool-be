@@ -28,6 +28,7 @@ import {
   isKnownScope,
   SCOPE_NAMES,
 } from '../auth/scope-catalog';
+import { pageResult, pageWindow } from '../common/pagination';
 
 const catalogOrder = (name: string) => {
   const index = SCOPE_NAMES.indexOf(name as (typeof SCOPE_NAMES)[number]);
@@ -161,25 +162,24 @@ export class AccessService implements OnApplicationBootstrap {
               { member: { lastName: 'asc' } },
               { id: 'asc' },
             ],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        ...pageWindow(query),
       }),
       this.prisma.user.count({ where }),
     ]);
     return {
-      data: users.map(({ id, email, member, roles, permissionProfiles }) => ({
-        id,
-        email,
-        firstName: member?.firstName ?? null,
-        lastName: member?.lastName ?? null,
-        role: roleNames({ roles })[0],
-        roles: roleNames({ roles }),
-        permissionProfiles: permissionProfiles.map(({ name }) => name),
-      })),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-      totalPages: Math.ceil(total / query.pageSize),
+      ...pageResult(
+        users.map(({ id, email, member, roles, permissionProfiles }) => ({
+          id,
+          email,
+          firstName: member?.firstName ?? null,
+          lastName: member?.lastName ?? null,
+          role: roleNames({ roles })[0],
+          roles: roleNames({ roles }),
+          permissionProfiles: permissionProfiles.map(({ name }) => name),
+        })),
+        total,
+        query,
+      ),
     };
   }
 
@@ -228,24 +228,23 @@ export class AccessService implements OnApplicationBootstrap {
           { member: { lastName: 'asc' } },
           { id: 'asc' },
         ],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
+        ...pageWindow(query),
       }),
       this.prisma.user.count({ where }),
     ]);
     return {
-      data: users.map(({ id, email, member, permissionProfiles }) => ({
-        id,
-        email,
-        name:
-          [member?.firstName, member?.lastName].filter(Boolean).join(' ') ||
-          'Name not provided',
-        permissionProfiles: permissionProfiles.map(({ name }) => name),
-      })),
-      total,
-      page: query.page,
-      pageSize: query.pageSize,
-      totalPages: Math.ceil(total / query.pageSize),
+      ...pageResult(
+        users.map(({ id, email, member, permissionProfiles }) => ({
+          id,
+          email,
+          name:
+            [member?.firstName, member?.lastName].filter(Boolean).join(' ') ||
+            'Name not provided',
+          permissionProfiles: permissionProfiles.map(({ name }) => name),
+        })),
+        total,
+        query,
+      ),
     };
   }
 

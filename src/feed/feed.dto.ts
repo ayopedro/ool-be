@@ -10,18 +10,12 @@ import {
   Matches,
   MaxLength,
 } from 'class-validator';
-import { CursorQuery, DEFAULT_PAGE_SIZE, IntQuery } from '../common/pagination';
+import { CursorQueryDto, IntQuery } from '../common/pagination';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
-export class FeedQueryDto {
-  @CursorQuery()
-  cursor?: string;
-
-  @IntQuery({ max: 50, default: DEFAULT_PAGE_SIZE })
-  limit?: number;
-
+export class FeedQueryDto extends CursorQueryDto({ max: 50 }) {
   @ApiPropertyOptional({
     description: 'Only show posts I wrote (member posts and fellowship posts).',
     type: 'boolean',

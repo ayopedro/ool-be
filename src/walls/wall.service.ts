@@ -1,13 +1,11 @@
-import {
-  BadRequestException,
-  ForbiddenException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/authenticated-request';
 import {
-  decodeWallCursor,
-  encodeWallCursor,
-} from '../departments/department-wall-access';
+  afterTimeCursor,
+  cursorResult,
+  decodeTimeCursor,
+  encodeTimeCursor,
+} from '../common/pagination';
 import type { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { notBlockedBy } from '../safety/blocks';
@@ -134,16 +132,7 @@ export abstract class WallService<A extends WallAccess> {
     token: string | undefined,
     direction: 'older' | 'newer',
   ): Where {
-    if (!token) return {};
-    const cursor = decodeWallCursor(token);
-    if (!cursor) throw new BadRequestException('Invalid cursor');
-    const op = direction === 'older' ? 'lt' : 'gt';
-    return {
-      OR: [
-        { createdAt: { [op]: cursor.createdAt } },
-        { createdAt: cursor.createdAt, id: { [op]: cursor.id } },
-      ],
-    };
+    return token ? afterTimeCursor(decodeTimeCursor(token), direction) : {};
   }
 
   async posts(
@@ -164,13 +153,16 @@ export abstract class WallService<A extends WallAccess> {
       take: limit + 1,
       include: { author: wallAuthor },
     });
-    const page = roots.slice(0, limit);
+    const { items: page, nextCursor } = cursorResult(
+      roots,
+      limit,
+      encodeTimeCursor,
+    );
     const replies = await Promise.all(
       page.map((post) =>
         this.replyPage(user, access, post.id, undefined, REPLY_PREVIEW_LIMIT),
       ),
     );
-    const last = page.at(-1);
     return {
       access: { canPost: access.canPost, canModerate: access.canModerate },
       items: page.map((post, index) => ({
@@ -179,7 +171,7 @@ export abstract class WallService<A extends WallAccess> {
         repliesNextCursor: replies[index].nextCursor,
         replyCount: replies[index].total,
       })),
-      nextCursor: roots.length > limit && last ? encodeWallCursor(last) : null,
+      nextCursor,
     };
   }
 
@@ -223,14 +215,12 @@ export abstract class WallService<A extends WallAccess> {
       }),
       cursor ? Promise.resolve(0) : table.count({ where }),
     ]);
-    const page = records.slice(0, limit);
-    const last = page.at(-1);
+    const page = cursorResult(records, limit, encodeTimeCursor);
     return {
-      items: page.map((reply) =>
+      items: page.items.map((reply) =>
         this.present(reply, user.id, access.canModerate),
       ),
-      nextCursor:
-        records.length > limit && last ? encodeWallCursor(last) : null,
+      nextCursor: page.nextCursor,
       total,
     };
   }

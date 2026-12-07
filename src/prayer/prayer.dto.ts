@@ -3,17 +3,14 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
-  IsInt,
   IsOptional,
   IsString,
   Matches,
-  Max,
   MaxLength,
-  Min,
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DEFAULT_PAGE_SIZE } from '../common/pagination';
+import { OffsetQueryDto } from '../common/pagination';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -21,9 +18,6 @@ const emptyToUndefined = ({ value }: { value: unknown }) => {
   const trimmed = typeof value === 'string' ? value.trim() : value;
   return trimmed === '' ? undefined : trimmed;
 };
-const number = ({ value }: { value: unknown }) =>
-  typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-
 export class CreatePrayerRequestDto {
   @ApiProperty({ maxLength: 2000 })
   @Transform(trim)
@@ -69,7 +63,7 @@ export class CreatePrayerRequestDto {
   website?: string;
 }
 
-export class ListPrayerRequestsDto {
+export class ListPrayerRequestsDto extends OffsetQueryDto({ max: 50 }) {
   @ApiPropertyOptional({
     enum: ['open', 'prayed'],
     default: 'open',
@@ -79,18 +73,4 @@ export class ListPrayerRequestsDto {
   @IsOptional()
   @IsIn(['open', 'prayed'])
   status: 'open' | 'prayed' = 'open';
-
-  @ApiPropertyOptional({ default: 0, minimum: 0 })
-  @Transform(number)
-  @IsInt()
-  @Min(0)
-  @Max(2147483647)
-  offset = 0;
-
-  @ApiPropertyOptional({ default: DEFAULT_PAGE_SIZE, minimum: 1, maximum: 50 })
-  @Transform(number)
-  @IsInt()
-  @Min(1)
-  @Max(50)
-  limit = DEFAULT_PAGE_SIZE;
 }

@@ -25,6 +25,7 @@ import type {
 } from './safety.dto';
 import { errorMessage } from '../common/errors';
 import { adminsWithScope } from '../auth/active-user';
+import { pageResult, pageWindow } from '../common/pagination';
 
 export const REPORTS_SCOPE = 'reports:manage';
 const SUSPEND_SCOPE = 'member:suspend';
@@ -240,8 +241,7 @@ export class SafetyService {
           status === 'OPEN'
             ? [{ createdAt: 'asc' }, { id: 'asc' }]
             : [{ resolvedAt: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
+        ...pageWindow({ page, pageSize: PAGE_SIZE }),
         include: {
           reporter: {
             select: { email: true, member: { select: personSelect } },
@@ -280,51 +280,52 @@ export class SafetyService {
     const stillThere = await this.existing(rows);
 
     return {
-      data: rows.map((row) => ({
-        id: row.id,
-        kind: row.targetKind,
-        targetId: row.targetId,
-        reason: row.reason,
-        note: row.note,
-        snapshot: row.snapshot,
-        context: row.context,
-        status: row.status,
-        outcome: row.outcome,
-        resolutionNote: row.resolutionNote,
-        createdAt: row.createdAt,
-        resolvedAt: row.resolvedAt,
-        /** How many people have reported the same thing. */
-        reportCount: reportsFor(row.targetKind, row.targetId),
-        /** False once the post or comment has been deleted. */
-        contentExists:
-          row.targetKind === 'MEMBER' ||
-          stillThere.has(`${row.targetKind}:${row.targetId}`),
-        reporter: row.reporter.member
-          ? {
-              memberId: row.reporter.member.id,
-              displayName: fullName(row.reporter.member),
-            }
-          : { memberId: null, displayName: row.reporter.email },
-        reported: row.reportedMember
-          ? {
-              memberId: row.reportedMember.id,
-              displayName: fullName(row.reportedMember),
-              photoUrl: row.reportedMember.photoUrl,
-              suspended: row.reportedMember.user.isSuspended,
-              deleted: Boolean(row.reportedMember.user.deletedAt),
-              admin: row.reportedMember.user.roles.some(
-                (role) => role.name === 'admin',
-              ),
-            }
-          : null,
-        resolvedBy: row.resolvedBy?.member
-          ? { displayName: fullName(row.resolvedBy.member) }
-          : null,
-      })),
-      page,
-      total,
+      ...pageResult(
+        rows.map((row) => ({
+          id: row.id,
+          kind: row.targetKind,
+          targetId: row.targetId,
+          reason: row.reason,
+          note: row.note,
+          snapshot: row.snapshot,
+          context: row.context,
+          status: row.status,
+          outcome: row.outcome,
+          resolutionNote: row.resolutionNote,
+          createdAt: row.createdAt,
+          resolvedAt: row.resolvedAt,
+          /** How many people have reported the same thing. */
+          reportCount: reportsFor(row.targetKind, row.targetId),
+          /** False once the post or comment has been deleted. */
+          contentExists:
+            row.targetKind === 'MEMBER' ||
+            stillThere.has(`${row.targetKind}:${row.targetId}`),
+          reporter: row.reporter.member
+            ? {
+                memberId: row.reporter.member.id,
+                displayName: fullName(row.reporter.member),
+              }
+            : { memberId: null, displayName: row.reporter.email },
+          reported: row.reportedMember
+            ? {
+                memberId: row.reportedMember.id,
+                displayName: fullName(row.reportedMember),
+                photoUrl: row.reportedMember.photoUrl,
+                suspended: row.reportedMember.user.isSuspended,
+                deleted: Boolean(row.reportedMember.user.deletedAt),
+                admin: row.reportedMember.user.roles.some(
+                  (role) => role.name === 'admin',
+                ),
+              }
+            : null,
+          resolvedBy: row.resolvedBy?.member
+            ? { displayName: fullName(row.resolvedBy.member) }
+            : null,
+        })),
+        total,
+        { page, pageSize: PAGE_SIZE },
+      ),
       open,
-      totalPages: Math.max(1, Math.ceil(total / PAGE_SIZE)),
     };
   }
 
