@@ -337,6 +337,12 @@ model User {
   /// The version of the terms of use they last agreed to (see TERMS_VERSION).
   termsVersion                String?
   termsAcceptedAt             DateTime?
+  /// When the account was created. Accounts from before this column take the time of their sign-up.
+  createdAt                   DateTime                     @default(now())
+  /// How many "finish signing up" reminders we've sent (0, 1 or 2). See SignupRemindersService.
+  signupReminders             Int                          @default(0)
+  /// When the last of those reminders went.
+  signupRemindedAt            DateTime?
   roles                       Role[]
   permissionProfiles          PermissionProfile[]
   member                      Member?
@@ -361,6 +367,7 @@ model User {
   reportsResolved             ContentReport[]              @relation("ReportResolver")
   blocks                      MemberBlock[]
 
+  @@index([isActive, signupReminders, createdAt])
   @@map("users")
 }
 
@@ -1062,12 +1069,17 @@ model Newcomer {
   assignedTo       User?          @relation("NewcomerAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
   userId           String?
   invitedAt        DateTime?
+  /// When they (or the team, for them) agreed to the privacy notice.
+  consentedAt      DateTime?
+  /// When the Sunday thank-you email went, so it goes once.
+  thankedAt        DateTime?
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
   notes            NewcomerNote[]
 
   @@index([status, createdAt])
   @@index([email])
+  @@index([thankedAt, createdAt])
   @@map("newcomers")
 }
 

@@ -123,15 +123,18 @@ export class NewcomerDetailsDto {
   @IsOptional()
   @IsBoolean()
   createAccount?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'They agree to the church keeping these details to follow up, as the privacy policy explains. Needed on the website form.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  consent?: boolean;
 }
 
+/** The website form, which also needs `consent`. */
 export class PublicNewcomerDto extends NewcomerDetailsDto {
-  @ApiProperty({
-    description: 'They agree to the church keeping these details to follow up.',
-  })
-  @IsBoolean()
-  consent: boolean;
-
   @ApiPropertyOptional({ description: 'Spam trap. Must be left empty.' })
   @IsOptional()
   @IsString()

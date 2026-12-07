@@ -112,6 +112,7 @@ describe('NewcomersService', () => {
     expect(create.mock.calls[0][0].data).toMatchObject({
       email: 'thomas@example.org',
       source: 'website',
+      consentedAt: expect.any(Date),
     });
     expect(createMany.mock.calls[0][0].data[0]).toMatchObject({
       userId: 'team-1',
@@ -119,6 +120,15 @@ describe('NewcomersService', () => {
       targetId: 'n1',
     });
     expect(inviteOrLink).not.toHaveBeenCalled();
+  });
+
+  it('records whether the team says they agreed to the privacy notice', async () => {
+    const { service, create } = setup();
+    const team = { id: 'team-1' } as never;
+    await service.add({ ...details, consent: undefined }, team).catch(() => {});
+    await service.add({ ...details, consent: true }, team).catch(() => {});
+    expect(create.mock.calls[0][0].data.consentedAt).toBeNull();
+    expect(create.mock.calls[1][0].data.consentedAt).toEqual(expect.any(Date));
   });
 
   it('creates an account and invites them when asked', async () => {

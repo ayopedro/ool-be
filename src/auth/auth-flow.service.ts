@@ -28,6 +28,15 @@ import type {
 } from './auth.dto';
 import { termsAccepted } from './terms';
 
+/**
+ * They're having another go at signing up: start the reminders again, a couple of days
+ * from now (see SignupRemindersService).
+ */
+const SIGNUP_RETRIED = () => ({
+  signupReminders: 0,
+  signupRemindedAt: new Date(),
+});
+
 @Injectable()
 export class AuthFlowService {
   constructor(
@@ -110,11 +119,15 @@ export class AuthFlowService {
       await this.audit.record('signup', user.id, { privateGroup: false });
     const eligible =
       user && !user.isActive && !user.passwordHash && !user.googleSubject;
-    // Signing up again before finishing: keep their latest agreement.
-    if (eligible && user && !created && dto.acceptTerms)
+    // Signing up again before finishing: keep their latest agreement, and give them time
+    // before the next "finish signing up" reminder.
+    if (eligible && user && !created)
       await this.prisma.user.update({
         where: { id: user.id },
-        data: termsAccepted(),
+        data: {
+          ...(dto.acceptTerms ? termsAccepted() : {}),
+          ...SIGNUP_RETRIED(),
+        },
       });
     await this.queueChallenge(
       eligible && user ? user : undefined,
@@ -143,12 +156,15 @@ export class AuthFlowService {
         tokenVersion: true,
       },
     });
+    const unfinished =
+      user && !user.isActive && !user.passwordHash && !user.googleSubject;
+    if (user && unfinished)
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: SIGNUP_RETRIED(),
+      });
     await this.queueChallenge(
-      user &&
-        (!user.emailVerified ||
-          (!user.isActive && !user.passwordHash && !user.googleSubject))
-        ? user
-        : undefined,
+      user && (!user.emailVerified || unfinished) ? user : undefined,
       AUTH_PURPOSE.VERIFY_EMAIL,
     );
   }
