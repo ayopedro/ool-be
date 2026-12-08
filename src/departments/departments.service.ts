@@ -270,6 +270,13 @@ export class DepartmentsService {
   }
 
   async update(id: string, dto: UpdateDepartmentDto) {
+    const department = await this.saveDepartment(id, dto);
+    // Leading a department is serving in it, so a new leader who is a member becomes a worker.
+    if (dto.leaderMemberId) await this.makeWorker(dto.leaderMemberId);
+    return department;
+  }
+
+  private async saveDepartment(id: string, dto: UpdateDepartmentDto) {
     try {
       return await this.prisma.$transaction(async (tx) => {
         await this.lockDepartment(tx, id, true);
@@ -353,6 +360,7 @@ export class DepartmentsService {
     } catch (error) {
       this.throwKnownError(error);
     }
+    await this.makeWorker(memberId);
     if (!alreadyMember && this.notifications) {
       const [department, member] = await Promise.all([
         this.prisma.department.findUnique({
@@ -630,24 +638,27 @@ export class DepartmentsService {
       title: 'Join request approved',
       body: `You're now part of ${department.name}. Say hello on the department wall.`,
     });
-    await this.makeWorker(memberId);
     return membership;
   }
 
   /**
-   * Serving in a department makes a member a worker; approving their request says so. Everyone
-   * has exactly one account type, so worker replaces member, and admins stay admins.
+   * Serving in a department makes a member a worker, whether their request was approved, an
+   * admin added them or they were made its leader. Everyone has exactly one account type, so
+   * worker replaces member, and admins and owners stay as they are.
    */
   private async makeWorker(memberId: string) {
     const member = await this.prisma.member.findUnique({
       where: { id: memberId },
       select: {
         userId: true,
-        user: { select: { roles: { select: { name: true } } } },
+        user: {
+          select: { isSuperAdmin: true, roles: { select: { name: true } } },
+        },
       },
     });
     if (
       !member ||
+      member.user.isSuperAdmin ||
       member.user.roles.some(
         (role) => role.name === 'worker' || role.name === 'admin',
       )
