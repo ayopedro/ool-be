@@ -365,6 +365,13 @@ export const fellowshipMemberRequest = object({
   createdAt: dateTime,
   member: object({ id, userId: id, firstName: text, lastName: text }),
 });
+export const fellowshipMember = object({
+  id,
+  firstName: text,
+  lastName: text,
+  joinedAt: { ...dateTime, nullable: true },
+  isLeader: { type: 'boolean' },
+});
 export const fellowshipLocation = object({
   venueName: nullableText,
   address: nullableText,

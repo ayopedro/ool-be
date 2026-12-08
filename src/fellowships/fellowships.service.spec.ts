@@ -1,4 +1,9 @@
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -200,5 +205,126 @@ describe('FellowshipsService moderation', () => {
         title: 'Membership request declined',
       }),
     );
+  });
+});
+
+describe('FellowshipsService members and leader', () => {
+  const fellowshipFindUnique = vi.fn();
+  const fellowshipUpdate = vi.fn();
+  const memberFindUnique = vi.fn();
+  const membershipFindFirst = vi.fn();
+  const membershipDeleteMany = vi.fn();
+  const prisma = {
+    fellowship: { findUnique: fellowshipFindUnique, update: fellowshipUpdate },
+    member: { findUnique: memberFindUnique },
+    fellowshipMembership: {
+      findFirst: membershipFindFirst,
+      deleteMany: membershipDeleteMany,
+    },
+  } as unknown as PrismaService;
+  const service = new FellowshipsService(prisma, {} as NotificationsService);
+  const person = (id: string, firstName: string) => ({
+    id,
+    firstName,
+    lastName: 'Member',
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  it('lists members with the leader first, for a fellowship manager', async () => {
+    fellowshipFindUnique
+      .mockResolvedValueOnce({ leaderMemberId: 'lead' })
+      .mockResolvedValueOnce({
+        leader: person('lead', 'Zoe'),
+        memberships: [
+          { createdAt: tie, member: person('b', 'Bola') },
+          { createdAt: tie, member: person('lead', 'Zoe') },
+          { createdAt: tie, member: person('a', 'Ada') },
+        ],
+      });
+    const members = await service.members('f', 'admin', true);
+    expect(members.map((m) => [m.id, m.isLeader])).toEqual([
+      ['lead', true],
+      ['a', false],
+      ['b', false],
+    ]);
+  });
+
+  it('includes a leader who has no membership row', async () => {
+    fellowshipFindUnique
+      .mockResolvedValueOnce({ leaderMemberId: 'lead' })
+      .mockResolvedValueOnce({
+        leader: person('lead', 'Zoe'),
+        memberships: [{ createdAt: tie, member: person('a', 'Ada') }],
+      });
+    const members = await service.members('f', 'admin', true);
+    expect(members.map((m) => m.id)).toEqual(['lead', 'a']);
+  });
+
+  it('stops ordinary members listing the fellowship', async () => {
+    fellowshipFindUnique.mockResolvedValue({ leaderMemberId: 'lead' });
+    memberFindUnique.mockResolvedValue({ id: 'someone' });
+    await expect(service.members('f', 'user')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('only lets an active member of the fellowship lead it', async () => {
+    fellowshipFindUnique.mockResolvedValue({ leaderMemberId: null });
+    membershipFindFirst.mockResolvedValue(null);
+    await expect(
+      service.setLeader('f', 'outsider', 'admin'),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(membershipFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          fellowshipId: 'f',
+          memberId: 'outsider',
+        }),
+      }),
+    );
+    expect(fellowshipUpdate).not.toHaveBeenCalled();
+  });
+
+  it('sets or clears the leader', async () => {
+    fellowshipFindUnique.mockResolvedValue({ leaderMemberId: null });
+    membershipFindFirst.mockResolvedValue({ memberId: 'a' });
+    const get = vi.spyOn(service, 'get').mockResolvedValue({} as never);
+    await service.setLeader('f', 'a', 'admin');
+    expect(fellowshipUpdate).toHaveBeenCalledWith({
+      where: { id: 'f' },
+      data: { leaderMemberId: 'a' },
+    });
+    await service.setLeader('f', null, 'admin');
+    expect(fellowshipUpdate).toHaveBeenLastCalledWith({
+      where: { id: 'f' },
+      data: { leaderMemberId: null },
+    });
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('will not remove the current leader', async () => {
+    fellowshipFindUnique.mockResolvedValue({ leaderMemberId: 'lead' });
+    await expect(
+      service.removeMember('f', 'lead', 'admin', true),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(membershipDeleteMany).not.toHaveBeenCalled();
+  });
+
+  it('removes a member, or says they were not in it', async () => {
+    fellowshipFindUnique.mockResolvedValue({ leaderMemberId: 'lead' });
+    membershipDeleteMany.mockResolvedValueOnce({ count: 1 });
+    await expect(
+      service.removeMember('f', 'a', 'admin', true),
+    ).resolves.toBeNull();
+    expect(membershipDeleteMany).toHaveBeenCalledWith({
+      where: { fellowshipId: 'f', memberId: 'a' },
+    });
+    membershipDeleteMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.removeMember('f', 'b', 'admin', true),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

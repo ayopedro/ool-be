@@ -40,6 +40,8 @@ export type AuditAction =
   | 'fellowship_membership_request'
   | 'fellowship_membership_approve'
   | 'fellowship_membership_reject'
+  | 'fellowship_leader_change'
+  | 'fellowship_member_remove'
   | 'fellowship_post_create'
   | 'fellowship_reply_create'
   | 'fellowship_post_delete'
