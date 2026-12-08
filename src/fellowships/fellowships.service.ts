@@ -52,7 +52,11 @@ export class FellowshipsService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async list(query: FellowshipDirectoryQueryDto, userId?: string) {
+  async list(
+    query: FellowshipDirectoryQueryDto,
+    userId?: string,
+    asManager = false,
+  ) {
     const cursor = query.cursor
       ? decodeCursor<DirectoryCursor>(query.cursor, ({ name, id }) =>
           typeof name === 'string' && name && typeof id === 'string' && id
@@ -81,12 +85,16 @@ export class FellowshipsService {
       limit,
       ({ name, id }) => encodeCursor({ name, id }),
     );
-    const states = await this.membershipStates(page, userId);
+    const [states, waiting] = await Promise.all([
+      this.membershipStates(page, userId),
+      asManager ? this.requestCounts(page.map(({ id }) => id)) : null,
+    ]);
 
     return {
-      items: page.map((item) =>
-        this.present(item, states.get(item.id) ?? null),
-      ),
+      items: page.map((item) => ({
+        ...this.present(item, states.get(item.id) ?? null),
+        ...(waiting ? { pendingRequests: waiting.get(item.id) ?? 0 } : {}),
+      })),
       nextCursor,
     };
   }
@@ -773,6 +781,16 @@ export class FellowshipsService {
       }))
     )
       throw new NotFoundException('Fellowship not found');
+  }
+
+  private async requestCounts(ids: string[]) {
+    if (!ids.length) return new Map<string, number>();
+    const rows = await this.prisma.fellowshipMembershipRequest.groupBy({
+      by: ['fellowshipId'],
+      where: { fellowshipId: { in: ids } },
+      _count: { _all: true },
+    });
+    return new Map(rows.map((row) => [row.fellowshipId, row._count._all]));
   }
 
   private async membershipStates(

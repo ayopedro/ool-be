@@ -95,6 +95,10 @@ const fellowshipSchema = {
     },
     leaderName: { type: 'string' as const, nullable: true },
     memberCount: { type: 'integer' as const },
+    pendingRequests: {
+      type: 'integer' as const,
+      description: 'Join requests waiting; only for fellowship admins.',
+    },
     currentUserMembershipState: {
       type: 'string' as const,
       nullable: true,
@@ -130,7 +134,11 @@ export class FellowshipsController {
     @Query() query: FellowshipDirectoryQueryDto,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.fellowships.list(query, request.user?.id);
+    return this.fellowships.list(
+      query,
+      request.user?.id,
+      request.user ? isAdminWith(request.user, MANAGE_SCOPE) : false,
+    );
   }
 
   @Get('mine')

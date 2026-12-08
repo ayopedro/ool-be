@@ -378,6 +378,14 @@ export class DashboardService {
               href: '/admin/groups',
             }))
         : Promise.resolve(null),
+      can('fellowships:manage')
+        ? this.prisma.fellowshipMembershipRequest.count().then((count) => ({
+            key: 'fellowship-requests',
+            label: 'Requests to join house fellowships',
+            count,
+            href: '/admin/fellowships',
+          }))
+        : Promise.resolve(null),
       isSuperAdmin
         ? this.prisma.prayerRequest
             // Only requests you haven't prayed for yet, like your "Open" list on the prayer wall.

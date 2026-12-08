@@ -328,3 +328,48 @@ describe('FellowshipsService members and leader', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('FellowshipsService list', () => {
+  const record = (id: string) => ({
+    id,
+    slug: id,
+    name: id,
+    description: '',
+    area: 'North',
+    meetingDayOfWeek: 3,
+    meetingStartTime: '19:00',
+    timezone: 'Europe/London',
+    meetingMode: 'IN_PERSON',
+    onlineMeetingUrl: null,
+    venueName: null,
+    leader: null,
+    _count: { memberships: 4 },
+  });
+  const findMany = vi.fn();
+  const groupBy = vi.fn();
+  const prisma = {
+    fellowship: { findMany },
+    fellowshipMembershipRequest: { groupBy },
+  } as unknown as PrismaService;
+  const service = new FellowshipsService(prisma, {} as NotificationsService);
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    findMany.mockResolvedValue([record('f1'), record('f2')]);
+    groupBy.mockResolvedValue([{ fellowshipId: 'f1', _count: { _all: 2 } }]);
+  });
+
+  it('tells fellowship admins how many people are waiting to join each one', async () => {
+    const { items } = await service.list({}, undefined, true);
+    expect(items.map((item) => item.pendingRequests)).toEqual([2, 0]);
+    expect(groupBy.mock.calls[0][0].where).toEqual({
+      fellowshipId: { in: ['f1', 'f2'] },
+    });
+  });
+
+  it('leaves the count out for everyone else', async () => {
+    const { items } = await service.list({});
+    expect(items[0]).not.toHaveProperty('pendingRequests');
+    expect(groupBy).not.toHaveBeenCalled();
+  });
+});
