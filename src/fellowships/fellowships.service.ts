@@ -1,5 +1,6 @@
 import { hasRole } from '../auth/authenticated-request';
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -183,6 +184,101 @@ export class FellowshipsService {
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
     return this.get(id, userId);
+  }
+
+  /** Everyone in the fellowship, its leader first, for the leader and fellowship managers. */
+  async members(fellowshipId: string, userId: string, asManager = false) {
+    await this.requireLeader(fellowshipId, userId, asManager);
+    const fellowship = await this.prisma.fellowship.findUnique({
+      where: { id: fellowshipId },
+      select: {
+        leader: { select: { id: true, firstName: true, lastName: true } },
+        memberships: {
+          select: {
+            createdAt: true,
+            member: { select: { id: true, firstName: true, lastName: true } },
+          },
+        },
+      },
+    });
+    if (!fellowship) throw new NotFoundException('Fellowship not found');
+    const people = fellowship.memberships.map(({ createdAt, member }) => ({
+      ...member,
+      joinedAt: createdAt,
+      isLeader: member.id === fellowship.leader?.id,
+    }));
+    // A leader set before memberships were recorded still shows in the list.
+    if (
+      fellowship.leader &&
+      !people.some((person) => person.id === fellowship.leader?.id)
+    )
+      people.push({
+        ...fellowship.leader,
+        joinedAt: null as never,
+        isLeader: true,
+      });
+    return people.sort(
+      (a, b) =>
+        Number(b.isLeader) - Number(a.isLeader) ||
+        a.firstName.localeCompare(b.firstName) ||
+        a.lastName.localeCompare(b.lastName),
+    );
+  }
+
+  /** Make one of the fellowship's members its leader, or leave it without one. */
+  async setLeader(
+    fellowshipId: string,
+    memberId: string | null,
+    userId: string,
+  ) {
+    const fellowship = await this.prisma.fellowship.findUnique({
+      where: { id: fellowshipId },
+      select: { leaderMemberId: true },
+    });
+    if (!fellowship) throw new NotFoundException('Fellowship not found');
+    if (memberId && memberId !== fellowship.leaderMemberId) {
+      const membership = await this.prisma.fellowshipMembership.findFirst({
+        where: {
+          fellowshipId,
+          memberId,
+          member: { user: { isActive: true, isSuspended: false } },
+        },
+        select: { memberId: true },
+      });
+      if (!membership)
+        throw new BadRequestException(
+          'Only an active member of this fellowship can lead it.',
+        );
+    }
+    await this.prisma.fellowship.update({
+      where: { id: fellowshipId },
+      data: { leaderMemberId: memberId },
+    });
+    return this.get(fellowshipId, userId);
+  }
+
+  /** Take someone out of the fellowship. Its leader has to be replaced first. */
+  async removeMember(
+    fellowshipId: string,
+    memberId: string,
+    userId: string,
+    asManager = false,
+  ) {
+    await this.requireLeader(fellowshipId, userId, asManager);
+    const fellowship = await this.prisma.fellowship.findUnique({
+      where: { id: fellowshipId },
+      select: { leaderMemberId: true },
+    });
+    if (fellowship?.leaderMemberId === memberId)
+      throw new ConflictException(
+        'Choose another leader before removing the current one.',
+      );
+    const removed = await this.prisma.fellowshipMembership.deleteMany({
+      where: { fellowshipId, memberId },
+    });
+    if (!removed.count)
+      throw new NotFoundException('This person is not in the fellowship');
+    return null;
   }
 
   async meetingLocation(id: string) {

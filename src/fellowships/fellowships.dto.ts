@@ -105,3 +105,16 @@ export class CreateFellowshipPostDto {
   @Matches(/\S/)
   content: string;
 }
+
+export class SetFellowshipLeaderDto {
+  @ApiProperty({
+    type: 'string',
+    format: 'uuid',
+    nullable: true,
+    description:
+      'A member of the fellowship to lead it, or null for no leader.',
+  })
+  @ValidateIf((_, value) => value !== null)
+  @IsUUID()
+  memberId!: string | null;
+}

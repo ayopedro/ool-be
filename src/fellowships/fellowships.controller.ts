@@ -33,6 +33,7 @@ import {
   approvedFellowshipMembership,
   array,
   fellowshipLocation,
+  fellowshipMember,
   fellowshipMemberRequest,
   fellowshipMembership,
   fellowshipPost,
@@ -44,6 +45,7 @@ import {
   CreateFellowshipDto,
   CreateFellowshipPostDto,
   FellowshipDirectoryQueryDto,
+  SetFellowshipLeaderDto,
 } from './fellowships.dto';
 import { FellowshipsService } from './fellowships.service';
 
@@ -175,6 +177,67 @@ export class FellowshipsController {
     const updated = await this.fellowships.update(id, dto, request.user.id);
     request.auditTarget = updated.name;
     return updated;
+  }
+
+  @Get(':id/members')
+  @ApiEnvelope(200, array(fellowshipMember))
+  @ApiErrors(400, 403, 404)
+  @ApiOperation({
+    summary: 'List fellowship members',
+    description:
+      'Leader first, then by name. Requires fellowship leadership, or the admin role with fellowships:manage.',
+  })
+  members(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.fellowships.members(id, request.user.id, asManager(request));
+  }
+
+  @Put(':id/leader')
+  @Audit('fellowship_leader_change')
+  @ApiEnvelope(200, fellowshipSchema)
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({
+    summary: 'Choose the fellowship leader',
+    description:
+      'The leader must already be an active member of the fellowship; null leaves it without one. Requires the admin role and fellowships:manage scope.',
+  })
+  @AdminScopes('fellowships:manage')
+  async setLeader(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SetFellowshipLeaderDto,
+    @Req() request: RequestWithUser,
+  ) {
+    const updated = await this.fellowships.setLeader(
+      id,
+      dto.memberId,
+      request.user.id,
+    );
+    request.auditTarget = updated.name;
+    return updated;
+  }
+
+  @Delete(':id/members/:memberId')
+  @Audit('fellowship_member_remove')
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 403, 404, 409)
+  @ApiOperation({
+    summary: 'Remove a fellowship member',
+    description:
+      'The current leader cannot be removed. Requires fellowship leadership, or the admin role with fellowships:manage.',
+  })
+  removeMember(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('memberId', ParseUUIDPipe) memberId: string,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.fellowships.removeMember(
+      id,
+      memberId,
+      request.user.id,
+      asManager(request),
+    );
   }
 
   @Get(':id/membership-requests')
