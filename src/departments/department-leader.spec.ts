@@ -38,16 +38,24 @@ function setup(
   };
   const prisma = {
     $transaction: vi.fn((work: (client: typeof tx) => unknown) => work(tx)),
+    member: {
+      findUnique: vi.fn().mockResolvedValue({
+        userId: 'u1',
+        user: { roles: [{ name: 'member' }] },
+      }),
+    },
+    user: { update: vi.fn().mockResolvedValue({}) },
   };
   return {
     tx,
+    prisma,
     departments: new DepartmentsService(prisma as unknown as PrismaService),
   };
 }
 
 describe('department leaders', () => {
   it('makes one of its members the leader, with the leader’s permissions', async () => {
-    const { departments, tx } = setup();
+    const { departments, tx, prisma } = setup();
     await departments.update('d1', { leaderMemberId: 'm1' });
     // Only someone already in the department qualifies; nobody is added to it.
     expect(tx.member.findFirst.mock.calls[0][0].where).toMatchObject({
@@ -60,11 +68,17 @@ describe('department leaders', () => {
       leaderUserId: 'u1',
       leaderName: 'Grace Eze',
     });
+    // Leading is serving, so a plain member becomes a worker.
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'u1' },
+      data: { roles: { set: [{ name: 'worker' }] } },
+    });
   });
 
   it('can leave a department without a leader', async () => {
-    const { departments, tx } = setup();
+    const { departments, tx, prisma } = setup();
     await departments.update('d1', { leaderMemberId: null });
+    expect(prisma.user.update).not.toHaveBeenCalled();
     expect(tx.department.update.mock.calls[0][0].data).toMatchObject({
       leaderMemberId: null,
       leaderUserId: null,

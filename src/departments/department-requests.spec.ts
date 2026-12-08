@@ -61,8 +61,37 @@ describe('department join requests', () => {
     );
   });
 
-  it('makes someone a worker when the leader approves them', async () => {
-    const { service, prisma } = setup({
+  it('makes someone a worker when they join, however they were added', async () => {
+    const { service, prisma } = setup(null);
+    Object.assign(prisma, { $transaction: vi.fn().mockResolvedValue({}) });
+    Object.assign(prisma.department, {
+      findUnique: vi.fn().mockResolvedValue({ name: 'Choir' }),
+    });
+    await service.addMember('d1', 'member-1');
+    // One account type each: worker takes the place of member.
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'user-2' },
+      data: { roles: { set: [{ name: 'worker' }] } },
+    });
+
+    // Workers stay workers, and admins and owners aren't demoted.
+    for (const user of [
+      { roles: [{ name: 'worker' }] },
+      { roles: [{ name: 'admin' }] },
+      { isSuperAdmin: true, roles: [] },
+    ]) {
+      prisma.member.findUnique.mockResolvedValue({
+        userId: 'user-2',
+        user,
+      } as never);
+      prisma.user.update.mockClear();
+      await service.addMember('d1', 'member-1');
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    }
+  });
+
+  it('adds someone when the leader approves them', async () => {
+    const { service } = setup({
       id: 'd1',
       name: 'Choir',
       leaderUserId: 'user-1',
@@ -73,23 +102,8 @@ describe('department join requests', () => {
       .mockResolvedValue({} as never);
     await service.approveRequest(user, 'd1', 'member-1');
     expect(addMember).toHaveBeenCalledWith('d1', 'member-1', expect.anything());
-    // One account type each: worker takes the place of member.
-    expect(prisma.user.update).toHaveBeenCalledWith({
-      where: { id: 'user-2' },
-      data: { roles: { set: [{ name: 'worker' }] } },
-    });
-
-    // Workers stay workers, and admins aren't demoted.
-    for (const name of ['worker', 'admin']) {
-      prisma.member.findUnique.mockResolvedValue({
-        userId: 'user-2',
-        user: { roles: [{ name }] },
-      } as never);
-      prisma.user.update.mockClear();
-      await service.approveRequest(user, 'd1', 'member-1');
-      expect(prisma.user.update).not.toHaveBeenCalled();
-    }
   });
+
   it('records the request and tells the leader', async () => {
     const { service, membership, upsert } = setup({
       name: 'Choir',
