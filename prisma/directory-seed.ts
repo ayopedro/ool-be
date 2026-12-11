@@ -10,7 +10,7 @@ export const groups = [
     tagline: 'Let the little ones come.',
     description: 'A place for children and teens to connect and grow in faith.',
     hue: '40',
-    activities: 'Sunday school\nHoliday clubs\nAnnual children’s programme',
+    activities: "Sunday school\nHoliday clubs\nAnnual children's programme",
     access: 'information-only',
   },
   {
@@ -23,18 +23,6 @@ export const groups = [
     hue: '',
     activities: 'Meets every 2nd Saturday of the Month',
     access: 'open',
-  },
-  {
-    slug: 'womens-ministry',
-    name: 'Kingdom Builder',
-    audience: 'Women’s fellowship',
-    tagline: 'Strong, graceful, rooted in Christ.',
-    description:
-      'Women encouraging one another through prayer, the Word, and practical support for every season of life.',
-    hue: '335',
-    activities: 'Prayer & Bible study\nMentoring\nAnnual women’s conference',
-    access: 'closed',
-    gender: 'FEMALE',
   },
   {
     slug: 'men-fellowship',
@@ -68,19 +56,6 @@ export const groups = [
     hue: '140',
     activities: 'Meets to play Table Tennis',
     access: 'open',
-  },
-  {
-    slug: 'mens-fellowship',
-    name: 'Priest of the Lord',
-    audience: 'Men’s fellowship',
-    tagline: 'Iron sharpens iron.',
-    description:
-      'A brotherhood of men growing in faith, leadership and responsibility in the home, church and community.',
-    hue: '215',
-    activities:
-      'Monthly breakfast & teaching\nMentorship circles\nCommunity outreach',
-    access: 'closed',
-    gender: 'MALE',
   },
   {
     slug: 'youth',
@@ -117,7 +92,7 @@ export const groups = [
   },
   {
     slug: 'young-couples-forum',
-    name: 'Young Couples’ Forum',
+    name: "Young Couples' Forum",
     audience: '',
     tagline: 'Joined in the Lord',
     description: 'For just married couples to grow in their union.',
