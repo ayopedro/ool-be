@@ -39,6 +39,11 @@ import { MessageQueueService } from './messaging/message-queue.service';
 import { LOGIN_RATE_LIMIT, LOGIN_RATE_TTL_MS } from './auth/auth.constants';
 import { MessagingModule } from './messaging/messaging.module';
 import { MemberController } from './members/member.controller';
+import { ChildrenController } from './children/children.controller';
+import { ChildrenAdminController } from './children/children-admin.controller';
+import { ChildrenService } from './children/children.service';
+import { ChildrenAdminService } from './children/children-admin.service';
+import { ChildInviteService } from './children/child-invite.service';
 import { SafetyController } from './safety/safety.controller';
 import { SafetyService } from './safety/safety.service';
 import { MemberService } from './members/member.service';
@@ -150,6 +155,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     AppController,
     AuthController,
     MemberController,
+    ChildrenAdminController,
+    ChildrenController,
     SafetyController,
     AccessController,
     DepartmentsController,
@@ -185,6 +192,9 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
   providers: [
     AppService,
     MemberService,
+    ChildrenService,
+    ChildrenAdminService,
+    ChildInviteService,
     SafetyService,
     AccessService,
     DepartmentsService,

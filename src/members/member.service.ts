@@ -10,6 +10,14 @@ import { Prisma } from '../generated/prisma/client';
 import { AgeBand } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { ageBandFor, parseDateOfBirth } from './member-age';
+import { assertOldEnoughForAccount } from '../children/child-age';
+
+/** A member's own date of birth: valid, and old enough to have an account. */
+function ownDateOfBirth(value: string | null) {
+  const date = parseDateOfBirth(value);
+  assertOldEnoughForAccount(date);
+  return date;
+}
 import { celebrationStartDate, upcomingCelebrations } from './celebrations';
 import {
   addOwnerToCommunities,
@@ -471,7 +479,7 @@ export class MemberService {
     const data = {
       ...fields,
       ...(dateOfBirth !== undefined
-        ? { dateOfBirth: parseDateOfBirth(dateOfBirth) }
+        ? { dateOfBirth: ownDateOfBirth(dateOfBirth) }
         : {}),
       ...(weddingDate !== undefined
         ? { weddingDate: parseDateOfBirth(weddingDate, 'Wedding date') }

@@ -1,0 +1,140 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ACTIVE_USER } from '../auth/active-user';
+import { PrismaService } from '../database/prisma.service';
+import { parseChildDateOfBirth } from './child-age';
+import { childSelect, presentChild } from './child-present';
+import type {
+  AddGuardianDto,
+  CreateChildDto,
+  UpdateChildDto,
+} from './children.dto';
+
+/** Most children one member can add, to stop mistakes or abuse filling the table. */
+const MAX_CHILDREN = 20;
+
+export function cleanName(value: string | undefined, label: string) {
+  if (value === undefined) return undefined;
+  const name = value.trim();
+  if (!name) throw new BadRequestException(`${label} is required`);
+  return name;
+}
+
+/**
+ * Children a parent adds to their own profile. Only the child's guardians reach these:
+ * every query is scoped to the signed-in member.
+ */
+@Injectable()
+export class ChildrenService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async memberId(userId: string) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!member) throw new NotFoundException('Member profile not found');
+    return member.id;
+  }
+
+  /** The child, if this member is one of their guardians. */
+  async guarded(memberId: string, childId: string) {
+    const child = await this.prisma.child.findFirst({
+      where: { id: childId, guardians: { some: { memberId } } },
+      select: childSelect,
+    });
+    if (!child) throw new NotFoundException('Child not found');
+    return child;
+  }
+
+  async list(userId: string, now = new Date()) {
+    const memberId = await this.memberId(userId);
+    const children = await this.prisma.child.findMany({
+      where: { guardians: { some: { memberId } } },
+      orderBy: [{ dateOfBirth: 'asc' }, { id: 'asc' }],
+      select: childSelect,
+    });
+    return children.map((child) => presentChild(child, now));
+  }
+
+  async create(userId: string, dto: CreateChildDto, now = new Date()) {
+    const memberId = await this.memberId(userId);
+    const count = await this.prisma.childGuardian.count({
+      where: { memberId },
+    });
+    if (count >= MAX_CHILDREN)
+      throw new BadRequestException(
+        `You can add up to ${MAX_CHILDREN} children`,
+      );
+    const child = await this.prisma.child.create({
+      data: {
+        firstName: cleanName(dto.firstName, 'First name') as string,
+        lastName: cleanName(dto.lastName, 'Last name') as string,
+        dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now),
+        guardians: { create: { memberId } },
+      },
+      select: childSelect,
+    });
+    return presentChild(child, now);
+  }
+
+  async update(userId: string, childId: string, dto: UpdateChildDto) {
+    const memberId = await this.memberId(userId);
+    await this.guarded(memberId, childId);
+    return this.save(childId, dto);
+  }
+
+  /** Changes a child's details. Callers check who may do it. */
+  async save(childId: string, dto: UpdateChildDto, now = new Date()) {
+    const child = await this.prisma.child.update({
+      where: { id: childId },
+      data: {
+        firstName: cleanName(dto.firstName, 'First name'),
+        lastName: cleanName(dto.lastName, 'Last name'),
+        ...(dto.dateOfBirth !== undefined
+          ? { dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now) }
+          : {}),
+      },
+      select: childSelect,
+    });
+    return presentChild(child, now);
+  }
+
+  /**
+   * Takes the child off this member's profile. When no one else looks after them, the child's
+   * record is deleted too.
+   */
+  async remove(userId: string, childId: string) {
+    const memberId = await this.memberId(userId);
+    const child = await this.guarded(memberId, childId);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.childGuardian.delete({
+        where: { childId_memberId: { childId, memberId } },
+      });
+      if (child.guardians.length <= 1)
+        await tx.child.delete({ where: { id: childId } });
+    });
+    return { name: `${child.firstName} ${child.lastName}` };
+  }
+
+  /** Adds another member, such as the other parent, as a guardian. */
+  async addGuardian(userId: string, childId: string, dto: AddGuardianDto) {
+    const memberId = await this.memberId(userId);
+    const child = await this.guarded(memberId, childId);
+    if (child.guardians.some(({ member }) => member.id === dto.memberId))
+      throw new ConflictException('They already look after this child');
+    const other = await this.prisma.member.findFirst({
+      where: { id: dto.memberId, user: { deletedAt: null, ...ACTIVE_USER } },
+      select: { id: true },
+    });
+    if (!other) throw new NotFoundException('Member not found');
+    await this.prisma.childGuardian.create({
+      data: { childId, memberId: other.id },
+    });
+    return presentChild(await this.guarded(memberId, childId));
+  }
+}

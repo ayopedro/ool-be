@@ -53,6 +53,20 @@ export const SCOPE_CATALOG = {
       "See and correct members' dates of birth and wedding dates. Viewing the member directory also requires View member records.",
     sensitive: true,
   },
+  'children:read': {
+    category: 'Members',
+    label: 'View children',
+    description:
+      'See the children parents have added to their profiles, with their dates of birth and upcoming birthdays.',
+    sensitive: true,
+  },
+  'children:edit': {
+    category: 'Members',
+    label: 'Edit children',
+    description:
+      'Correct or remove the children parents have added. Seeing them also requires View children.',
+    sensitive: true,
+  },
   'member:suspend': {
     category: 'Members',
     label: 'Suspend members',
