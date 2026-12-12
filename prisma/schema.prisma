@@ -418,8 +418,37 @@ model Member {
   reportsAbout         ContentReport[]
   /// People who have blocked this member.
   blockedBy            MemberBlock[]
+  /// Children this member looks after (see Child).
+  children             ChildGuardian[]
 
   @@map("members")
+}
+
+/// A child a parent has added to their profile. Children have no account and can't sign in;
+/// only their guardians and admins with children:read can see them.
+model Child {
+  id          String          @id @default(uuid())
+  firstName   String
+  lastName    String
+  dateOfBirth DateTime        @db.Date
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  guardians   ChildGuardian[]
+
+  @@map("children")
+}
+
+/// Links a child to each member who looks after them (usually one or two parents).
+model ChildGuardian {
+  childId   String
+  memberId  String
+  createdAt DateTime @default(now())
+  child     Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  member    Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@id([childId, memberId])
+  @@index([memberId])
+  @@map("child_guardians")
 }
 
 enum TestimonyStatus {

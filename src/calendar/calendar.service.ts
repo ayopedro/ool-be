@@ -1,3 +1,4 @@
+import { guardedChildBirthdays } from '../children/child-birthdays';
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -438,6 +439,31 @@ export class CalendarService {
           replaces: null,
           private: true,
           mine: celebration.memberId === context.memberId,
+        });
+      }
+
+      // The children this member looks after: only they see these.
+      for (const birthday of await guardedChildBirthdays(
+        this.prisma,
+        context.memberId,
+        new Date(dayToTime(from)),
+        daysBetween(from, to),
+      )) {
+        items.push({
+          id: `child-birthday-${birthday.childId}-${birthday.date}`,
+          kind: 'birthday',
+          date: birthday.date,
+          title: `${birthday.name}’s birthday`,
+          time: null,
+          sortTime: null,
+          location: null,
+          path: '/portal/profile',
+          host: null,
+          isCsr: false,
+          repeats: false,
+          replaces: null,
+          private: true,
+          mine: true,
         });
       }
     }

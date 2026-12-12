@@ -45,6 +45,16 @@ function service(
   duties: unknown[] = [],
 ) {
   const prisma = {
+    child: {
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'child',
+          firstName: 'Tolu',
+          lastName: 'Ade',
+          dateOfBirth: new Date('2019-06-05T00:00:00Z'),
+        },
+      ]),
+    },
     member: {
       findUnique: vi.fn().mockResolvedValue(member),
       findMany: vi.fn().mockResolvedValue([
@@ -195,19 +205,35 @@ describe('CalendarService', () => {
   });
 
   it('keeps formerly shared private-group events on the member calendar only', async () => {
-      const member = {
-        id: 'm1', departments: [], groups: [{ groupId: 'g1' }],
-        fellowships: [], ledFellowships: [],
-      };
-      const { calendar, prisma } = service(member, [event({
-        date: '2026-12-05', repeat: null, groupId: 'g1', showOnWebsite: true,
-        group: { name: 'Private group', slug: 'private-group', isPrivate: true },
-      })]);
-      const items = await calendar.items('2026-12-01', '2026-12-14', 'user-1');
-      expect(items.find((item) => item.kind === 'event')).toMatchObject({
-        private: true, mine: true, path: '/portal/groups/private-group',
-      });
-      expect(JSON.stringify(prisma.event.findMany.mock.calls[0][0].where)).toContain('"isPrivate":false');
+    const member = {
+      id: 'm1',
+      departments: [],
+      groups: [{ groupId: 'g1' }],
+      fellowships: [],
+      ledFellowships: [],
+    };
+    const { calendar, prisma } = service(member, [
+      event({
+        date: '2026-12-05',
+        repeat: null,
+        groupId: 'g1',
+        showOnWebsite: true,
+        group: {
+          name: 'Private group',
+          slug: 'private-group',
+          isPrivate: true,
+        },
+      }),
+    ]);
+    const items = await calendar.items('2026-12-01', '2026-12-14', 'user-1');
+    expect(items.find((item) => item.kind === 'event')).toMatchObject({
+      private: true,
+      mine: true,
+      path: '/portal/groups/private-group',
+    });
+    expect(
+      JSON.stringify(prisma.event.findMany.mock.calls[0][0].where),
+    ).toContain('"isPrivate":false');
   });
 
   it('shows a team’s own calendar: all its events and everyone’s duties', async () => {
@@ -257,7 +283,10 @@ describe('CalendarService', () => {
       roster: { findMany: vi.fn() },
     };
     const database = prisma as unknown as PrismaService;
-    const calendar = new CalendarService(database, new RostersService(database));
+    const calendar = new CalendarService(
+      database,
+      new RostersService(database),
+    );
 
     const items = await calendar.teamItems(
       { kind: 'group', id: 'g1' },

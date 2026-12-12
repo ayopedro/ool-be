@@ -1,0 +1,104 @@
+import { NotFoundException } from '@nestjs/common';
+import { describe, expect, it, vi } from 'vitest';
+import type { PrismaService } from '../database/prisma.service';
+import { ChildrenService } from './children.service';
+
+const record = (guardians: string[]) => ({
+  id: 'child',
+  firstName: 'Tolu',
+  lastName: 'Ade',
+  dateOfBirth: new Date('2019-12-20T00:00:00Z'),
+  guardians: guardians.map((id) => ({
+    member: { id, firstName: id, lastName: 'Ade' },
+  })),
+});
+
+function setup(guardians = ['parent']) {
+  const tx = {
+    childGuardian: { delete: vi.fn() },
+    child: { delete: vi.fn() },
+  };
+  const prisma = {
+    member: {
+      findUnique: vi.fn().mockResolvedValue({ id: 'parent' }),
+      findFirst: vi.fn().mockResolvedValue({ id: 'other' }),
+    },
+    child: {
+      findFirst: vi
+        .fn()
+        .mockImplementation(({ where }) =>
+          guardians.includes(where.guardians.some.memberId)
+            ? Promise.resolve(record(guardians))
+            : Promise.resolve(null),
+        ),
+      findMany: vi.fn().mockResolvedValue([record(guardians)]),
+      create: vi.fn().mockResolvedValue(record(['parent'])),
+      update: vi.fn(),
+    },
+    childGuardian: {
+      count: vi.fn().mockResolvedValue(0),
+      create: vi.fn(),
+    },
+    $transaction: vi.fn((run: (client: typeof tx) => unknown) => run(tx)),
+  };
+  const service = new ChildrenService(prisma as unknown as PrismaService);
+  return { service, prisma, tx };
+}
+
+describe('ChildrenService', () => {
+  it('adds a child with the parent as guardian, trimming names', async () => {
+    const { service, prisma } = setup();
+    await service.create('user', {
+      firstName: ' Tolu ',
+      lastName: 'Ade',
+      dateOfBirth: '2019-12-20',
+    });
+    expect(prisma.child.create.mock.calls[0][0].data).toMatchObject({
+      firstName: 'Tolu',
+      guardians: { create: { memberId: 'parent' } },
+    });
+  });
+
+  it('refuses a child 18 or over', async () => {
+    const { service } = setup();
+    await expect(
+      service.create('user', {
+        firstName: 'Big',
+        lastName: 'Ade',
+        dateOfBirth: '2000-01-01',
+      }),
+    ).rejects.toThrow(/until they turn 18/);
+  });
+
+  it('only lets guardians change a child', async () => {
+    const { service, prisma } = setup(['someone-else']);
+    await expect(
+      service.update('user', 'child', { firstName: 'X' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(prisma.child.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps the child for the other parent when one removes them', async () => {
+    const { service, tx } = setup(['parent', 'other']);
+    await service.remove('user', 'child');
+    expect(tx.childGuardian.delete).toHaveBeenCalled();
+    expect(tx.child.delete).not.toHaveBeenCalled();
+  });
+
+  it('deletes the child when their last guardian removes them', async () => {
+    const { service, tx } = setup(['parent']);
+    await service.remove('user', 'child');
+    expect(tx.child.delete).toHaveBeenCalledWith({ where: { id: 'child' } });
+  });
+
+  it('adds the other parent as a guardian once', async () => {
+    const { service, prisma } = setup(['parent']);
+    await service.addGuardian('user', 'child', { memberId: 'other' });
+    expect(prisma.childGuardian.create).toHaveBeenCalledWith({
+      data: { childId: 'child', memberId: 'other' },
+    });
+    await expect(
+      service.addGuardian('user', 'child', { memberId: 'parent' }),
+    ).rejects.toThrow(/already/);
+  });
+});
