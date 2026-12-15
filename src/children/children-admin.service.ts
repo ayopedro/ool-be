@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { pageResult, pageWindow } from '../common/pagination';
@@ -73,7 +77,12 @@ export class ChildrenAdminService {
       );
   }
 
+  /** Admins can stop sharing a child's birthday, but only a guardian can choose to share it. */
   async update(childId: string, dto: UpdateChildDto) {
+    if (dto.birthdayShared === true)
+      throw new BadRequestException(
+        "Only a child's guardians can share their birthday",
+      );
     await this.exists(childId);
     return this.children.save(childId, dto);
   }

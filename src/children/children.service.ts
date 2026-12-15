@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { ACTIVE_USER } from '../auth/active-user';
 import { PrismaService } from '../database/prisma.service';
+import { celebrationStartDate } from '../members/celebrations';
+import type { CelebrationQueryDto } from '../members/member.dto';
 import { parseChildDateOfBirth } from './child-age';
+import { childBirthdays } from './child-birthdays';
 import { childSelect, presentChild } from './child-present';
 import type {
   AddGuardianDto,
@@ -61,6 +64,25 @@ export class ChildrenService {
     return children.map((child) => presentChild(child, now));
   }
 
+  /** Upcoming birthdays guardians chose to share with the church, soonest first. */
+  async celebrations(
+    userId: string,
+    query: CelebrationQueryDto,
+    now = new Date(),
+  ) {
+    const member = await this.prisma.member.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    return childBirthdays(
+      this.prisma,
+      member?.id ?? null,
+      celebrationStartDate(query.from, now),
+      query.days,
+      { sharedOnly: true },
+    );
+  }
+
   async create(userId: string, dto: CreateChildDto, now = new Date()) {
     const memberId = await this.memberId(userId);
     const count = await this.prisma.childGuardian.count({
@@ -75,6 +97,7 @@ export class ChildrenService {
         firstName: cleanName(dto.firstName, 'First name') as string,
         lastName: cleanName(dto.lastName, 'Last name') as string,
         dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now),
+        birthdayShared: dto.birthdayShared ?? false,
         guardians: { create: { memberId } },
       },
       select: childSelect,
@@ -98,6 +121,7 @@ export class ChildrenService {
         ...(dto.dateOfBirth !== undefined
           ? { dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now) }
           : {}),
+        birthdayShared: dto.birthdayShared,
       },
       select: childSelect,
     });
