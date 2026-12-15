@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEmail,
   IsInt,
   IsOptional,
@@ -31,6 +32,14 @@ export class CreateChildDto {
   @ApiProperty({ format: 'date', description: 'Must be under 18 today.' })
   @Matches(DATE)
   dateOfBirth: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Show their birthday (day and month only) to the church, so members can celebrate them.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  birthdayShared?: boolean;
 }
 
 export class UpdateChildDto {
@@ -50,6 +59,14 @@ export class UpdateChildDto {
   @ValidateIf((_, value) => value !== undefined)
   @Matches(DATE)
   dateOfBirth?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Show their birthday (day and month only) to the church, so members can celebrate them.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  birthdayShared?: boolean;
 }
 
 export class AddGuardianDto {

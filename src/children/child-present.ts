@@ -7,6 +7,7 @@ export const childSelect = {
   firstName: true,
   lastName: true,
   dateOfBirth: true,
+  birthdayShared: true,
   guardians: {
     orderBy: { createdAt: 'asc' },
     select: {
@@ -20,6 +21,7 @@ export type ChildRecord = {
   firstName: string;
   lastName: string;
   dateOfBirth: Date;
+  birthdayShared: boolean;
   guardians: {
     member: { id: string; firstName: string; lastName: string };
   }[];
@@ -46,6 +48,8 @@ export function presentChild(child: ChildRecord, now = new Date()) {
     age,
     /** Old enough for their own account: a guardian can invite them. */
     canHaveAccount: age >= MIN_ACCOUNT_AGE,
+    /** Members can see their birthday (day and month only) and celebrate it. */
+    birthdayShared: child.birthdayShared,
     nextBirthday: {
       month,
       day,

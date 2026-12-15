@@ -1,4 +1,7 @@
-import { guardedChildBirthdays } from '../children/child-birthdays';
+import {
+  childBirthdayItems,
+  childBirthdays,
+} from '../children/child-birthdays';
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -57,6 +60,8 @@ export type CalendarItem = {
   private: boolean;
   /** It's from one of the viewer's departments, groups or fellowships, or their own celebration. */
   mine: boolean;
+  /** Only on a child's birthday: the parents to send wishes to. */
+  child?: { parents: { memberId: string; name: string }[] };
 };
 
 function sortItems(items: CalendarItem[]) {
@@ -442,30 +447,17 @@ export class CalendarService {
         });
       }
 
-      // The children this member looks after: only they see these.
-      for (const birthday of await guardedChildBirthdays(
-        this.prisma,
-        context.memberId,
-        new Date(dayToTime(from)),
-        daysBetween(from, to),
-      )) {
-        items.push({
-          id: `child-birthday-${birthday.childId}-${birthday.date}`,
-          kind: 'birthday',
-          date: birthday.date,
-          title: `${birthday.name}’s birthday`,
-          time: null,
-          sortTime: null,
-          location: null,
-          path: '/portal/profile',
-          host: null,
-          isCsr: false,
-          repeats: false,
-          replaces: null,
-          private: true,
-          mine: true,
-        });
-      }
+      // Children this member looks after, and those whose parents shared their birthday.
+      items.push(
+        ...childBirthdayItems(
+          await childBirthdays(
+            this.prisma,
+            context.memberId,
+            new Date(dayToTime(from)),
+            daysBetween(from, to),
+          ),
+        ),
+      );
     }
 
     return sortItems(items);

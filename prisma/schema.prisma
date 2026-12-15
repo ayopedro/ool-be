@@ -427,13 +427,15 @@ model Member {
 /// A child a parent has added to their profile. Children have no account and can't sign in;
 /// only their guardians and admins with children:read can see them.
 model Child {
-  id          String          @id @default(uuid())
-  firstName   String
-  lastName    String
-  dateOfBirth DateTime        @db.Date
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
-  guardians   ChildGuardian[]
+  id             String          @id @default(uuid())
+  firstName      String
+  lastName       String
+  dateOfBirth    DateTime        @db.Date
+  /// A guardian chose to show their birthday (day and month only) to the church.
+  birthdayShared Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  guardians      ChildGuardian[]
 
   @@map("children")
 }

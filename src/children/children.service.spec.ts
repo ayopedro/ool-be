@@ -8,6 +8,7 @@ const record = (guardians: string[]) => ({
   firstName: 'Tolu',
   lastName: 'Ade',
   dateOfBirth: new Date('2019-12-20T00:00:00Z'),
+  birthdayShared: false,
   guardians: guardians.map((id) => ({
     member: { id, firstName: id, lastName: 'Ade' },
   })),
@@ -55,6 +56,7 @@ describe('ChildrenService', () => {
     });
     expect(prisma.child.create.mock.calls[0][0].data).toMatchObject({
       firstName: 'Tolu',
+      birthdayShared: false,
       guardians: { create: { memberId: 'parent' } },
     });
   });
@@ -100,5 +102,33 @@ describe('ChildrenService', () => {
     await expect(
       service.addGuardian('user', 'child', { memberId: 'parent' }),
     ).rejects.toThrow(/already/);
+  });
+
+  it('lets a guardian share a child’s birthday', async () => {
+    const { service, prisma } = setup(['parent']);
+    prisma.child.update.mockResolvedValue({
+      ...record(['parent']),
+      birthdayShared: true,
+    });
+    const child = await service.update('user', 'child', {
+      birthdayShared: true,
+    });
+    expect(prisma.child.update.mock.calls[0][0].data).toMatchObject({
+      birthdayShared: true,
+    });
+    expect(child.birthdayShared).toBe(true);
+  });
+
+  it('lists only shared birthdays as celebrations', async () => {
+    const { service, prisma } = setup(['parent']);
+    prisma.child.findMany.mockResolvedValue([]);
+    await service.celebrations(
+      'user',
+      { days: 14 },
+      new Date('2026-12-15T10:00:00Z'),
+    );
+    expect(prisma.child.findMany.mock.calls[0][0].where).toMatchObject({
+      birthdayShared: true,
+    });
   });
 });

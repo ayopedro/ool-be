@@ -2,11 +2,13 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -14,6 +16,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
+import { CelebrationQueryDto } from '../members/member.dto';
 import { ChildInviteService } from './child-invite.service';
 import {
   AddGuardianDto,
@@ -27,6 +30,7 @@ import {
   childSchema,
   invitedChild,
   removedChild,
+  sharedChildBirthdays,
 } from './children.swagger';
 
 /** A parent's own children. Only the child's guardians can reach them here. */
@@ -49,6 +53,27 @@ export class ChildrenController {
     return this.children.list(request.user.id);
   }
 
+  @Get('celebrations')
+  @ApiEnvelope(200, sharedChildBirthdays)
+  @ApiErrors(400, 403)
+  @ApiOperation({
+    summary: "List children's upcoming birthdays their parents shared",
+    description:
+      'Only children whose guardians chose to share their birthday, with the day and month only. Requires the member, worker or admin role.',
+  })
+  celebrations(
+    @Req() request: RequestWithUser,
+    @Query() query: CelebrationQueryDto,
+  ) {
+    if (
+      !request.user.roles.some((role) =>
+        ['member', 'worker', 'admin'].includes(role.name),
+      )
+    )
+      throw new ForbiddenException();
+    return this.children.celebrations(request.user.id, query);
+  }
+
   @Post()
   @Audit('child_create')
   @ApiEnvelope(201, childSchema)
@@ -56,7 +81,7 @@ export class ChildrenController {
   @ApiOperation({
     summary: 'Add a child to your profile',
     description:
-      'For children under 18. Only you, other guardians you add and admins can see them.',
+      'For children under 18. Only you, other guardians you add and admins can see them, unless you share their birthday with the church.',
   })
   create(@Req() request: RequestWithUser, @Body() dto: CreateChildDto) {
     return this.children.create(request.user.id, dto);
@@ -66,7 +91,9 @@ export class ChildrenController {
   @Audit('child_update')
   @ApiEnvelope(200, childSchema)
   @ApiErrors(400, 404)
-  @ApiOperation({ summary: "Change a child's name or date of birth" })
+  @ApiOperation({
+    summary: "Change a child's details, or whether their birthday is shared",
+  })
   update(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,

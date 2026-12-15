@@ -52,6 +52,7 @@ function service(
           firstName: 'Tolu',
           lastName: 'Ade',
           dateOfBirth: new Date('2019-06-05T00:00:00Z'),
+          guardians: [],
         },
       ]),
     },
