@@ -30,10 +30,6 @@ function service() {
         ]),
     },
     user: { count: vi.fn().mockResolvedValue(10) },
-    triviaAnswer: {
-      count: vi.fn().mockResolvedValueOnce(5).mockResolvedValueOnce(3),
-      findMany: vi.fn().mockResolvedValue([{ userId: 'a' }, { userId: 'b' }]),
-    },
   };
   return new DashboardService(
     prisma as unknown as PrismaService,
@@ -44,7 +40,6 @@ function service() {
         daily: { date: string; active: number; signIns: number }[];
       }
     >;
-    trivia: (now: Date) => Promise<unknown>;
   };
 }
 
@@ -74,14 +69,6 @@ describe('dashboard engagement', () => {
       date: '2026-12-01',
       active: 2,
       signIns: 1,
-    });
-  });
-
-  it('sums today’s trivia', async () => {
-    await expect(service().trivia(now)).resolves.toEqual({
-      answeredToday: 5,
-      correctToday: 3,
-      playersThisWeek: 2,
     });
   });
 });

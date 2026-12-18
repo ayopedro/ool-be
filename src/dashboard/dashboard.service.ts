@@ -9,6 +9,8 @@ import { MemberService } from '../members/member.service';
 import { addDays, ukNow } from '../common/uk-time';
 import { daysAgo, weeklyCounts } from './dashboard-buckets';
 import { canManagePrivateGroups } from '../groups/group-visibility';
+import { canSeePanel, visiblePanels } from './dashboard-panels';
+import { triviaOverview } from './dashboard-trivia';
 
 /** Left out of the overview's latest updates. */
 const QUIET_ACTIONS = [
@@ -42,8 +44,10 @@ export class DashboardService {
   ) {}
 
   async admin(user: AuthenticatedUser, now = new Date()) {
-    const can = (scope: string) => hasScope(user, scope);
-    const canSeeMembers = can('member:read') || can('member:manage');
+    const sees = (panel: Parameters<typeof canSeePanel>[1]) =>
+      canSeePanel(user, panel);
+    const canSeeMembers = sees('members');
+    const canSeeActivity = sees('activity');
     const since = daysAgo(now, WEEKS * 7);
     const week = daysAgo(now, 7);
     const today = now.toISOString().slice(0, 10);
@@ -65,40 +69,48 @@ export class DashboardService {
     ] = await Promise.all([
       canSeeMembers ? this.members.overview() : null,
       canSeeMembers ? this.lastSeen(now) : null,
-      this.prisma.memberPost.findMany({
-        where: { createdAt: { gte: since } },
-        select: { createdAt: true },
-      }),
-      this.prisma.recognition.findMany({
-        where: { createdAt: { gte: since }, hiddenForPrivateGroup: false },
-        select: { createdAt: true },
-      }),
-      this.prisma.testimony.findMany({
-        where: { createdAt: { gte: since } },
-        select: { createdAt: true },
-      }),
+      canSeeActivity
+        ? this.prisma.memberPost.findMany({
+            where: { createdAt: { gte: since } },
+            select: { createdAt: true },
+          })
+        : [],
+      canSeeActivity
+        ? this.prisma.recognition.findMany({
+            where: { createdAt: { gte: since }, hiddenForPrivateGroup: false },
+            select: { createdAt: true },
+          })
+        : [],
+      canSeeActivity
+        ? this.prisma.testimony.findMany({
+            where: { createdAt: { gte: since } },
+            select: { createdAt: true },
+          })
+        : [],
       this.attention(user, week),
-      this.prisma.event.findMany({
-        where: {
-          status: 'PUBLISHED',
-          date: { lte: fortnight },
-          AND: [
-            { OR: [{ date: { gte: today } }, { endDate: { gte: today } }] },
-            { OR: [{ groupId: null }, { group: { isPrivate: false } }] },
-          ],
-        },
-        orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
-        take: 5,
-        select: {
-          id: true,
-          title: true,
-          date: true,
-          startsAt: true,
-          location: true,
-        },
-      }),
-      this.members.celebrations({ days: 7 }, now),
-      can('audit:read')
+      sees('events')
+        ? this.prisma.event.findMany({
+            where: {
+              status: 'PUBLISHED',
+              date: { lte: fortnight },
+              AND: [
+                { OR: [{ date: { gte: today } }, { endDate: { gte: today } }] },
+                { OR: [{ groupId: null }, { group: { isPrivate: false } }] },
+              ],
+            },
+            orderBy: [{ date: 'asc' }, { startsAt: 'asc' }],
+            take: 5,
+            select: {
+              id: true,
+              title: true,
+              date: true,
+              startsAt: true,
+              location: true,
+            },
+          })
+        : null,
+      sees('celebrations') ? this.members.celebrations({ days: 7 }, now) : null,
+      sees('audit')
         ? this.prisma.auditEvent.findMany({
             // Sign-ins have their own chart, and page visits, reactions and failed attempts
             // would drown out everything else; the full audit log has them.
@@ -115,14 +127,16 @@ export class DashboardService {
             },
           })
         : null,
-      this.prisma.announcement.findMany({
-        where: { status: 'PUBLISHED' },
-        orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
-        take: 3,
-        select: { id: true, title: true, publishedAt: true },
-      }),
+      sees('announcements')
+        ? this.prisma.announcement.findMany({
+            where: { status: 'PUBLISHED' },
+            orderBy: [{ publishedAt: 'desc' }, { id: 'desc' }],
+            take: 3,
+            select: { id: true, title: true, publishedAt: true },
+          })
+        : null,
       canSeeMembers ? this.engagement(now) : null,
-      this.trivia(now),
+      sees('trivia') ? triviaOverview(this.prisma, now) : null,
     ]);
 
     const actors = audit?.length
@@ -164,13 +178,17 @@ export class DashboardService {
     );
 
     return {
+      /** The panels this admin can see. Data for the others is null. */
+      panels: visiblePanels(user),
       members: overview && lastSeen ? { ...overview, lastSeen } : null,
-      activity: postWeeks.map((weekRow, index) => ({
-        weekStart: weekRow.weekStart,
-        posts: weekRow.count,
-        recognitions: recognitionWeeks[index].count,
-        testimonies: testimonyWeeks[index].count,
-      })),
+      activity: !canSeeActivity
+        ? null
+        : postWeeks.map((weekRow, index) => ({
+            weekStart: weekRow.weekStart,
+            posts: weekRow.count,
+            recognitions: recognitionWeeks[index].count,
+            testimonies: testimonyWeeks[index].count,
+          })),
       attention,
       upcomingEvents: events,
       celebrations,
@@ -258,21 +276,6 @@ export class DashboardService {
         (date) => date >= lastMonthStart && date < monthStart,
       ).length,
     };
-  }
-
-  /** Today's Bible trivia: how many answered, and how many played this week. */
-  private async trivia(now: Date) {
-    const today = ukNow(now).date;
-    const [answeredToday, correctToday, week] = await Promise.all([
-      this.prisma.triviaAnswer.count({ where: { date: today } }),
-      this.prisma.triviaAnswer.count({ where: { date: today, correct: true } }),
-      this.prisma.triviaAnswer.findMany({
-        where: { date: { gte: addDays(today, -6) } },
-        distinct: ['userId'],
-        select: { userId: true },
-      }),
-    ]);
-    return { answeredToday, correctToday, playersThisWeek: week.length };
   }
 
   private async lastSeen(now: Date) {
