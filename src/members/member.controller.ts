@@ -103,7 +103,7 @@ export class MemberController {
   @ApiOperation({
     summary: 'Update the current member profile',
     description:
-      'Dates of birth and wedding dates cannot be changed once set. Contact an admin for corrections.',
+      'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.',
   })
   updateOwn(@Req() request: RequestWithUser, @Body() dto: UpdateOwnMemberDto) {
     return this.members.updateOwn(request.user.id, dto);
