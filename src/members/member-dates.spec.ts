@@ -96,6 +96,29 @@ describe('member special dates', () => {
     );
   });
 
+  it('keeps their gender when a member tries to clear it', async () => {
+    const { service, updateMany } = setup();
+    await service.updateOwn('user', {
+      gender: 'UNSPECIFIED',
+      phone: null,
+    } as never);
+    const { data } = updateMany.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(data).not.toHaveProperty('gender');
+    expect(data).toHaveProperty('phone', null);
+  });
+
+  it('lets a member change their gender', async () => {
+    const { service, updateMany } = setup();
+    await service.updateOwn('user', { gender: 'MALE' } as never);
+    expect(updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ gender: 'MALE' }),
+      }),
+    );
+  });
+
   it.each([
     { dateOfBirth: '1991-01-02' },
     { weddingDate: '2011-03-04' },

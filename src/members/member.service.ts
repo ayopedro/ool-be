@@ -398,6 +398,9 @@ export class MemberService {
 
   async updateOwn(userId: string, dto: UpdateOwnMemberDto) {
     const data = this.updateData(dto);
+    // Everyone gives a gender when they sign up, and can't clear it afterwards.
+    // Older clients may still send "not specified": keep the current one.
+    if (data.gender === MemberGender.UNSPECIFIED) delete data.gender;
     const member = await this.prisma.member.findUnique({
       where: { userId },
       select: { id: true },
