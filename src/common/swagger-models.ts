@@ -398,6 +398,22 @@ export const approvedFellowshipMembership = object({
 });
 
 export const adminDashboard = object({
+  panels: {
+    ...array({
+      type: 'string',
+      enum: [
+        'members',
+        'activity',
+        'events',
+        'celebrations',
+        'announcements',
+        'trivia',
+        'audit',
+      ],
+    }),
+    description:
+      'The panels this admin can see. Data for the others is null. See dashboard-panels.ts for the permission behind each.',
+  },
   members: {
     ...object({
       ...memberOverview.properties,
@@ -410,29 +426,41 @@ export const adminDashboard = object({
       }),
     }),
     nullable: true,
-    description: 'Null without member:read.',
+    description: 'Null without member:read or member:manage.',
   },
-  activity: array(
-    object({
-      weekStart: { type: 'string', format: 'date' },
-      posts: integer,
-      recognitions: integer,
-      testimonies: integer,
-    }),
-  ),
+  activity: {
+    ...array(
+      object({
+        weekStart: { type: 'string', format: 'date' },
+        posts: integer,
+        recognitions: integer,
+        testimonies: integer,
+      }),
+    ),
+    nullable: true,
+    description: 'Null without feed:moderate or testimonies:moderate.',
+  },
   attention: array(
     object({ key: text, label: text, count: integer, href: text }),
   ),
-  upcomingEvents: array(
-    object({
-      id,
-      title: text,
-      date: { type: 'string', format: 'date' },
-      startsAt: nullableDateTime,
-      location: nullableText,
-    }),
-  ),
-  celebrations: array(celebration),
+  upcomingEvents: {
+    ...array(
+      object({
+        id,
+        title: text,
+        date: { type: 'string', format: 'date' },
+        startsAt: nullableDateTime,
+        location: nullableText,
+      }),
+    ),
+    nullable: true,
+    description: 'Null without events:write or content:publish.',
+  },
+  celebrations: {
+    ...array(celebration),
+    nullable: true,
+    description: 'Null without member:read or member:manage.',
+  },
   recentActivity: {
     ...array(
       object({
@@ -446,9 +474,11 @@ export const adminDashboard = object({
     nullable: true,
     description: 'Null without audit:read.',
   },
-  announcements: array(
-    object({ id, title: text, publishedAt: nullableDateTime }),
-  ),
+  announcements: {
+    ...array(object({ id, title: text, publishedAt: nullableDateTime })),
+    nullable: true,
+    description: 'Null without announcements:write or content:publish.',
+  },
   engagement: {
     ...object({
       members: integer,
@@ -475,9 +505,28 @@ export const adminDashboard = object({
     description:
       'Members using Oasis Connect (UK days). Null without member:read. `joined` counts members by their first day in the app.',
   },
-  trivia: object({
-    answeredToday: integer,
-    correctToday: integer,
-    playersThisWeek: integer,
-  }),
+  trivia: {
+    ...object({
+      question: {
+        ...object({ text: text, reference: nullableText }),
+        nullable: true,
+      },
+      answeredToday: integer,
+      correctToday: integer,
+      playersThisWeek: integer,
+      playersLastWeek: integer,
+      daily: array(
+        object({
+          date: { type: 'string', format: 'date' },
+          answered: integer,
+          correct: integer,
+        }),
+      ),
+      questionsLeft: integer,
+      activeQuestions: integer,
+    }),
+    nullable: true,
+    description:
+      'Bible trivia over the last 14 UK days. Null without trivia:manage. `question` is null until someone opens today’s trivia.',
+  },
 });
