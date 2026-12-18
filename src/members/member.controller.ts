@@ -162,13 +162,17 @@ export class MemberController {
   @Audit('onboarding_complete')
   @Post('me/onboarding')
   @HttpCode(200)
-  @ApiOperation({ summary: 'Finish (or skip) the welcome step' })
+  @ApiOperation({
+    summary: 'Finish (or skip) the welcome step',
+    description:
+      'Their gender and date of birth must be on their profile first (PATCH /members/me); otherwise 400.',
+  })
   @ApiEnvelope(200, {
     type: 'object',
     required: ['onboardedAt'],
     properties: { onboardedAt: { type: 'string', format: 'date-time' } },
   })
-  @ApiErrors(404)
+  @ApiErrors(400, 404)
   finishOnboarding(@Req() request: RequestWithUser) {
     return this.members.finishOnboarding(request.user.id);
   }

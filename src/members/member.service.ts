@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { Prisma } from '../generated/prisma/client';
-import { AgeBand } from '../generated/prisma/enums';
+import { AgeBand, MemberGender } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { ageBandFor, parseDateOfBirth } from './member-age';
 import { assertOldEnoughForAccount } from '../children/child-age';
@@ -264,14 +264,21 @@ export class MemberService {
     return member.photoUrl;
   }
 
-  /** Marks the welcome step as done, so it isn't shown again. */
+  /**
+   * Marks the welcome step as done, so it isn't shown again. Their gender and date of birth must
+   * be on their profile first: the welcome step asks for both.
+   */
   async finishOnboarding(userId: string) {
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true, onboardedAt: true },
+      select: { id: true, onboardedAt: true, gender: true, dateOfBirth: true },
     });
     if (!member) throw new NotFoundException('Member profile not found');
     if (member.onboardedAt) return { onboardedAt: member.onboardedAt };
+    if (member.gender === MemberGender.UNSPECIFIED || !member.dateOfBirth)
+      throw new BadRequestException(
+        'Add your gender and date of birth to finish setting up your profile',
+      );
     return this.prisma.member.update({
       where: { id: member.id },
       data: { onboardedAt: new Date() },
