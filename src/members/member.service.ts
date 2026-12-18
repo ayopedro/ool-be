@@ -398,8 +398,8 @@ export class MemberService {
 
   async updateOwn(userId: string, dto: UpdateOwnMemberDto) {
     const data = this.updateData(dto);
-    // Everyone gives a gender when they sign up, and can't clear it afterwards.
-    // Older clients may still send "not specified": keep the current one.
+    // Everyone gives a gender when they sign up. Afterwards only an admin can
+    // change it. Older clients may still send "not specified": keep the current one.
     if (data.gender === MemberGender.UNSPECIFIED) delete data.gender;
     const member = await this.prisma.member.findUnique({
       where: { userId },
@@ -448,13 +448,18 @@ export class MemberService {
         });
       }
     }
+    // Gender, like the dates, is set once: after that only an admin can change it.
+    if (data.gender !== undefined)
+      checks.push({
+        OR: [{ gender: MemberGender.UNSPECIFIED }, { gender: data.gender }],
+      });
     const updated = await client.member.updateMany({
       where: { id, AND: checks },
       data,
     });
     if (!updated.count)
       throw new ConflictException(
-        'Date of birth and wedding date cannot be changed once set. Contact an admin for corrections.',
+        'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.',
       );
   }
 

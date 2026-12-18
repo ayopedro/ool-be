@@ -38,34 +38,33 @@ function setup(
       lastLogin: null,
     },
   };
-  const updateMany = vi.fn().mockImplementation(
-    ({
-      where,
-      data,
-    }: {
-      where: {
-        AND?: {
-          OR: { dateOfBirth?: Date | null; weddingDate?: Date | null }[];
-        }[];
-      };
-      data: { dateOfBirth?: Date | null; weddingDate?: Date | null };
-    }) => {
-      const matches = (where.AND ?? []).every(({ OR }) =>
-        OR.some((condition) =>
-          (['dateOfBirth', 'weddingDate'] as const).every((field) => {
-            const expected = condition[field];
-            return (
-              expected === undefined ||
-              member[field]?.getTime() === expected?.getTime()
-            );
-          }),
-        ),
-      );
-      if (!matches) return { count: 0 };
-      Object.assign(member, data);
-      return { count: 1 };
-    },
-  );
+  const updateMany = vi
+    .fn()
+    .mockImplementation(
+      ({
+        where,
+        data,
+      }: {
+        where: { AND?: { OR: Record<string, unknown>[] }[] };
+        data: Record<string, unknown>;
+      }) => {
+        const same = (actual: unknown, expected: unknown) =>
+          actual instanceof Date || expected instanceof Date
+            ? (actual as Date | null)?.getTime() ===
+              (expected as Date | null)?.getTime()
+            : actual === expected;
+        const matches = (where.AND ?? []).every(({ OR }) =>
+          OR.some((condition) =>
+            Object.entries(condition).every(([field, expected]) =>
+              same(member[field as keyof typeof member], expected),
+            ),
+          ),
+        );
+        if (!matches) return { count: 0 };
+        Object.assign(member, data);
+        return { count: 1 };
+      },
+    );
   const prisma = {
     member: {
       findUnique: vi.fn().mockResolvedValue(member),
@@ -109,7 +108,7 @@ describe('member special dates', () => {
     expect(data).toHaveProperty('phone', null);
   });
 
-  it('lets a member change their gender', async () => {
+  it('lets a member give their gender once', async () => {
     const { service, updateMany } = setup();
     await service.updateOwn('user', { gender: 'MALE' } as never);
     expect(updateMany).toHaveBeenCalledWith(
@@ -117,6 +116,16 @@ describe('member special dates', () => {
         data: expect.objectContaining({ gender: 'MALE' }),
       }),
     );
+    // Saving the same gender again (as the profile form does) is fine.
+    await service.updateOwn('user', { gender: 'MALE' } as never);
+  });
+
+  it('refuses to let a member change their gender once given', async () => {
+    const { service } = setup();
+    await service.updateOwn('user', { gender: 'MALE' } as never);
+    await expect(
+      service.updateOwn('user', { gender: 'FEMALE' } as never),
+    ).rejects.toBeInstanceOf(ConflictException);
   });
 
   it.each([
