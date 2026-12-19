@@ -89,6 +89,7 @@ export type AuditAction =
   | 'newsletter_email_settings_update'
   | 'livestream_settings_update'
   | 'church_settings_update'
+  | 'church_profile_update'
   | 'homepage_settings_update'
   | 'member_email_settings_update'
   | 'spouse_request'

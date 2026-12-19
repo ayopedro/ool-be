@@ -107,6 +107,7 @@ import {
 import { NewcomersService } from './newcomers/newcomers.service';
 import { AccountInvitesService } from './newcomers/account-invites.service';
 import { GroupWallService } from './groups/group-wall.service';
+import { ChurchProfileService } from './church-settings/church-profile.service';
 import { ChurchSettingsService } from './church-settings/church-settings.service';
 import { CalendarController } from './calendar/calendar.controller';
 import { RostersController } from './rosters/rosters.controller';
@@ -218,6 +219,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     RecognitionFeedbackService,
     LivestreamSettingsService,
     ChurchSettingsService,
+    ChurchProfileService,
     GivingService,
     CalendarService,
     RostersService,

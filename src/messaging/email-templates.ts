@@ -1,6 +1,7 @@
 import Handlebars from 'handlebars';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { emailChurch } from './email-church';
 
 const templatesPath = join(__dirname, 'templates');
 const layout = Handlebars.compile(
@@ -67,6 +68,7 @@ function render(body: string, preheader?: string): string {
     logoCid: EMAIL_LOGO_CID,
     preheader,
     siteUrl: siteUrl(),
+    church: emailChurch(),
   });
 }
 

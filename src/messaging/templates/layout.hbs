@@ -35,6 +35,7 @@
                 {{{body}}}
               </td>
             </tr>
+            {{#if church.services.length}}
             <tr>
               <td style='padding:0 32px 28px;background-color:#ffffff;'>
                 <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='background-color:#f8f5fa;border:1px solid #e8e0ec;border-radius:12px;'>
@@ -42,26 +43,21 @@
                     <td style='padding:20px 22px;'>
                       <p style='margin:0 0 12px;color:#3c1076;font-size:12px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;'>Join us this week</p>
                       <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='font-size:14px;line-height:21px;color:#382b4c;'>
+                        {{#each church.services}}
                         <tr>
-                          <td style='padding:4px 0;font-weight:bold;'>Sunday Services</td>
-                          <td align='right' style='padding:4px 0;color:#60516d;'>9:00am &amp; 11:00am</td>
+                          <td style='padding:4px 0;font-weight:bold;'>{{label}}</td>
+                          <td align='right' style='padding:4px 0;color:#60516d;'>{{times}}</td>
                         </tr>
-                        <tr>
-                          <td style='padding:4px 0;font-weight:bold;'>Midweek Service · Wednesdays</td>
-                          <td align='right' style='padding:4px 0;color:#60516d;'>7:00pm</td>
-                        </tr>
-                        <tr>
-                          <td style='padding:4px 0;font-weight:bold;'>Prayer Hour · Fridays</td>
-                          <td align='right' style='padding:4px 0;color:#60516d;'>6:00pm</td>
-                        </tr>
+                        {{/each}}
                       </table>
-                      <p style='margin:12px 0 0;color:#60516d;font-size:13px;line-height:20px;'>At the church premises, or online on our livestream.</p>
+                      {{#if church.where}}<p style='margin:12px 0 0;color:#60516d;font-size:13px;line-height:20px;'>{{church.where}}</p>{{/if}}
                       {{#if siteUrl}}<p style='margin:14px 0 0;'><a href='{{siteUrl}}/visit' style='display:inline-block;padding:10px 18px;background-color:#3c1076;border-radius:999px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;'>Plan your visit</a></p>{{/if}}
                     </td>
                   </tr>
                 </table>
               </td>
             </tr>
+            {{/if}}
             <tr>
               <td style='padding:0 32px 32px;background-color:#ffffff;border-radius:0 0 16px 16px;'>
                 <p style='margin:0;padding:16px 20px;border-left:3px solid #e0338a;background-color:#fbf0f6;color:#4a1f45;font-family:Georgia,"Times New Roman",serif;font-size:15px;font-style:italic;line-height:24px;'>“The Lord bless you and keep you; the Lord make his face shine on you and be gracious to you.” <span style='font-style:normal;font-size:13px;color:#8a3a6e;'>Numbers 6:24–25</span></p>
@@ -69,11 +65,11 @@
             </tr>
             <tr>
               <td style='padding:24px 32px;color:#6e6377;font-size:12px;line-height:19px;text-align:center;'>
-                <p style='margin:0 0 6px;font-weight:bold;color:#493a5c;'>RCCG Oasis of Life</p>
-                <p style='margin:0 0 6px;'>Oasis of Life Centre, 118–120 Lodge Road, Southampton SO14 6QS</p>
-                <p style='margin:0 0 6px;'>+44 (0) 2382 549777 · info@rccgsouthampton.org</p>
+                <p style='margin:0 0 6px;font-weight:bold;color:#493a5c;'>{{church.formalName}}</p>
+                <p style='margin:0 0 6px;'>{{church.address}}</p>
+                {{#if church.contact}}<p style='margin:0 0 6px;'>{{church.contact}}</p>{{/if}}
                 {{#if siteUrl}}<p style='margin:0 0 6px;'><a href='{{siteUrl}}' style='color:#3c1076;text-decoration:underline;'>Visit our website</a> · <a href='{{siteUrl}}/prayer' style='color:#3c1076;text-decoration:underline;'>Share a prayer request</a></p>{{/if}}
-                <p style='margin:10px 0 0;color:#948a9a;'>You’re receiving this because of your account or subscription with Oasis of Life.</p>
+                <p style='margin:10px 0 0;color:#948a9a;'>You’re receiving this because of your account or subscription with {{church.name}}.</p>
               </td>
             </tr>
           </table>
