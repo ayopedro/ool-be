@@ -12,6 +12,7 @@ import {
 } from '../auth/authenticated-request';
 import { NotificationsService } from '../notifications/notifications.service';
 import { departmentWallAccess } from '../departments/department-wall-access';
+import { TeamPermission } from '../generated/prisma/enums';
 import {
   WallService,
   type WallAccess,
@@ -48,7 +49,7 @@ export class GroupWallService extends WallService<GroupWallAccess> {
         leaderMember: { select: { userId: true } },
         members: {
           where: { member: { userId: user.id } },
-          select: { memberId: true },
+          select: { memberId: true, permissions: true },
           take: 1,
         },
       },
@@ -69,6 +70,7 @@ export class GroupWallService extends WallService<GroupWallAccess> {
       isLeader,
       canViewAll: isAdmin && hasScope(user, 'groups:members:read'),
       canEdit,
+      permissions: group.members[0]?.permissions,
     });
     // Leaders and group admins don't need to join; others join an open group to post.
     const hasMemberAccess = access.isMember || isLeader || canEdit;
@@ -82,13 +84,17 @@ export class GroupWallService extends WallService<GroupWallAccess> {
     };
   }
 
-  /** Group events: members and group admins can see them; group admins and event admins manage them. */
+  /**
+   * Group events: members and group admins can see them; the leader, members they've handed
+   * events to, group admins and event admins manage them.
+   */
   async eventAccess(user: AuthenticatedUser, idOrSlug: string) {
     const access = await this.access(user, idOrSlug);
     if (!access.canView)
       throw new ForbiddenException('Join this group to see its events');
     const canManage =
-      access.canModerate ||
+      access.canManage ||
+      access.permissions.includes(TeamPermission.EVENTS) ||
       (hasRole(user, 'admin') && hasScope(user, 'events:write'));
     return { groupId: access.groupId, canManage };
   }

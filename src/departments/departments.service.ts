@@ -12,8 +12,10 @@ import {
   hasRole,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
+import { hasTeamPermission } from '../teams/team-permissions';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
+import { TeamPermission } from '../generated/prisma/enums';
 import {
   addOwnersToCommunity,
   lockOwnerMemberships,
@@ -443,11 +445,31 @@ export class DepartmentsService {
       department.leader?.member.userId === user.id;
     const isAdmin =
       hasRole(user, 'admin') && hasScope(user, 'departments:manage-members');
-    if (!isLeader && !isAdmin) throw new ForbiddenException();
+    if (
+      !isLeader &&
+      !isAdmin &&
+      !(await this.helps(user, id, TeamPermission.REQUESTS))
+    )
+      throw new ForbiddenException();
     return department;
   }
 
-  /** The department's leader, or an admin who edits departments or manages events. */
+  /** Whether the leader has handed this person a permission on the department. */
+  private helps(
+    user: AuthenticatedUser,
+    id: string,
+    permission: TeamPermission,
+  ) {
+    return hasTeamPermission(
+      this.prisma,
+      'department',
+      id,
+      user.id,
+      permission,
+    );
+  }
+
+  /** The department's leader, a member they've handed events to, or an admin who edits departments or manages events. */
   async requireEventManager(user: AuthenticatedUser, id: string) {
     const department = await this.prisma.department.findFirst({
       where: { id, archived: false },
@@ -464,11 +486,16 @@ export class DepartmentsService {
     const isAdmin =
       hasRole(user, 'admin') &&
       (hasScope(user, 'departments:edit') || hasScope(user, 'events:write'));
-    if (!isLeader && !isAdmin) throw new ForbiddenException();
+    if (
+      !isLeader &&
+      !isAdmin &&
+      !(await this.helps(user, id, TeamPermission.EVENTS))
+    )
+      throw new ForbiddenException();
     return department;
   }
 
-  /** The department's leader, or an admin who edits departments: they plan its rota. */
+  /** The department's leader, a member they've handed the rota to, or an admin who edits departments: they plan its rota. */
   async requireRosterManager(
     user: AuthenticatedUser,
     id: string,
@@ -497,7 +524,12 @@ export class DepartmentsService {
       allowWorker &&
       hasRole(user, 'worker') &&
       department.memberships.length > 0;
-    if (!isLeader && !isAdmin && !isWorkerMember)
+    if (
+      !isLeader &&
+      !isAdmin &&
+      !isWorkerMember &&
+      !(await this.helps(user, id, TeamPermission.ROTA))
+    )
       throw new ForbiddenException();
     return department;
   }

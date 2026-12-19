@@ -12,7 +12,10 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Audit } from '../audit/audit-action.decorator';
-import type { AuthenticatedRequest, RequestWithUser } from '../auth/authenticated-request';
+import type {
+  AuthenticatedRequest,
+  RequestWithUser,
+} from '../auth/authenticated-request';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
@@ -145,7 +148,11 @@ export class GroupsController {
   @ApiOperation({ summary: 'Add a group member' })
   @ApiEnvelope(200, nullData)
   @ApiErrors(404, 409)
-  async addMember(@Param('id') id: string, @Param('memberId') memberId: string, @Req() req: RequestWithUser) {
+  async addMember(
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Req() req: RequestWithUser,
+  ) {
     await this.groups.requireManager(id, req.user);
     return this.groups.addMember(id, memberId);
   }
@@ -165,10 +172,11 @@ export class GroupsController {
   @ApiErrors(404)
   @ApiOperation({
     summary: 'List group join requests',
-    description: 'For admins who manage group members, and the group’s leader.',
+    description:
+      'For admins who manage group members, the group’s leader, and members the leader has handed join requests to.',
   })
   async requests(@Param('id') id: string, @Req() req: RequestWithUser) {
-    await this.groups.requireManager(id, req.user);
+    await this.groups.requireRequestReviewer(id, req.user);
     return this.groups.requests(id);
   }
 
@@ -182,7 +190,7 @@ export class GroupsController {
     @Param('memberId') memberId: string,
     @Req() req: RequestWithUser,
   ) {
-    await this.groups.requireManager(id, req.user);
+    await this.groups.requireRequestReviewer(id, req.user);
     return this.groups.addMember(id, memberId, true);
   }
 
@@ -196,7 +204,7 @@ export class GroupsController {
     @Param('memberId') memberId: string,
     @Req() req: RequestWithUser,
   ) {
-    await this.groups.requireManager(id, req.user);
+    await this.groups.requireRequestReviewer(id, req.user);
     return this.groups.removeMember(id, memberId, true);
   }
 }

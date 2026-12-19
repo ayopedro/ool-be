@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
+import {
+  allowedPermissions,
+  hasTeamPermission,
+  teamPermissions,
+} from '../teams/team-permissions';
 import { Prisma } from '../generated/prisma/client';
+import { TeamPermission } from '../generated/prisma/enums';
 import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CreateFellowshipDto,
@@ -102,7 +108,18 @@ export class FellowshipsService {
   async get(slugOrId: string, userId?: string) {
     const fellowship = await this.findFellowship(slugOrId);
     const states = await this.membershipStates([fellowship], userId);
-    return this.present(fellowship, states.get(fellowship.id) ?? null);
+    return {
+      ...this.present(fellowship, states.get(fellowship.id) ?? null),
+      // What the leader has handed the viewer: rota, requests or the wall.
+      myPermissions: userId
+        ? await teamPermissions(
+            this.prisma,
+            'fellowship',
+            fellowship.id,
+            userId,
+          )
+        : [],
+    };
   }
 
   async create(dto: CreateFellowshipDto, userId: string) {
@@ -194,9 +211,17 @@ export class FellowshipsService {
     return this.get(id, userId);
   }
 
-  /** Everyone in the fellowship, its leader first, for the leader and fellowship managers. */
+  /**
+   * Everyone in the fellowship, its leader first, for the leader, members they've handed the rota
+   * to (who pick hosts from it) and fellowship managers.
+   */
   async members(fellowshipId: string, userId: string, asManager = false) {
-    await this.requireLeader(fellowshipId, userId, asManager);
+    await this.requireLeader(
+      fellowshipId,
+      userId,
+      asManager,
+      TeamPermission.ROTA,
+    );
     const fellowship = await this.prisma.fellowship.findUnique({
       where: { id: fellowshipId },
       select: {
@@ -204,17 +229,21 @@ export class FellowshipsService {
         memberships: {
           select: {
             createdAt: true,
+            permissions: true,
             member: { select: { id: true, firstName: true, lastName: true } },
           },
         },
       },
     });
     if (!fellowship) throw new NotFoundException('Fellowship not found');
-    const people = fellowship.memberships.map(({ createdAt, member }) => ({
-      ...member,
-      joinedAt: createdAt,
-      isLeader: member.id === fellowship.leader?.id,
-    }));
+    const people = fellowship.memberships.map(
+      ({ createdAt, member, permissions }) => ({
+        ...member,
+        joinedAt: createdAt,
+        isLeader: member.id === fellowship.leader?.id,
+        permissions: allowedPermissions('fellowship', permissions),
+      }),
+    );
     // A leader set before memberships were recorded still shows in the list.
     if (
       fellowship.leader &&
@@ -224,6 +253,7 @@ export class FellowshipsService {
         ...fellowship.leader,
         joinedAt: null as never,
         isLeader: true,
+        permissions: [],
       });
     return people.sort(
       (a, b) =>
@@ -497,7 +527,12 @@ export class FellowshipsService {
   }
 
   async requests(fellowshipId: string, userId: string, asManager = false) {
-    await this.requireLeader(fellowshipId, userId, asManager);
+    await this.requireLeader(
+      fellowshipId,
+      userId,
+      asManager,
+      TeamPermission.REQUESTS,
+    );
     return this.prisma.fellowshipMembershipRequest.findMany({
       where: { fellowshipId },
       select: {
@@ -521,7 +556,12 @@ export class FellowshipsService {
     userId: string,
     asManager = false,
   ) {
-    await this.requireLeader(fellowshipId, userId, asManager);
+    await this.requireLeader(
+      fellowshipId,
+      userId,
+      asManager,
+      TeamPermission.REQUESTS,
+    );
     return this.prisma
       .$transaction(
         async (tx) => {
@@ -564,7 +604,12 @@ export class FellowshipsService {
     userId: string,
     asManager = false,
   ) {
-    await this.requireLeader(fellowshipId, userId, asManager);
+    await this.requireLeader(
+      fellowshipId,
+      userId,
+      asManager,
+      TeamPermission.REQUESTS,
+    );
     const result = await this.prisma.fellowshipMembershipRequest.deleteMany({
       where: { fellowshipId, memberId },
     });
@@ -756,7 +801,14 @@ export class FellowshipsService {
     if (
       !asManager &&
       post.author.userId !== userId &&
-      post.fellowship.leader?.userId !== userId
+      post.fellowship.leader?.userId !== userId &&
+      !(await hasTeamPermission(
+        this.prisma,
+        'fellowship',
+        fellowshipId,
+        userId,
+        TeamPermission.WALL,
+      ))
     )
       throw new ForbiddenException();
     await this.prisma.fellowshipPost.deleteMany({
@@ -887,10 +939,15 @@ export class FellowshipsService {
     };
   }
 
-  private async requireLeader(
+  /**
+   * The leader or a fellowship manager; with a permission, also a member the leader has handed it
+   * to.
+   */
+  async requireLeader(
     fellowshipId: string,
     userId: string,
     asManager: boolean,
+    permission?: TeamPermission,
   ) {
     const fellowship = await this.prisma.fellowship.findUnique({
       where: { id: fellowshipId },
@@ -902,8 +959,29 @@ export class FellowshipsService {
       where: { userId },
       select: { id: true },
     });
-    if (!member || member.id !== fellowship.leaderMemberId)
-      throw new ForbiddenException();
+    if (member && member.id === fellowship.leaderMemberId) return;
+    if (
+      permission &&
+      (await hasTeamPermission(
+        this.prisma,
+        'fellowship',
+        fellowshipId,
+        userId,
+        permission,
+      ))
+    )
+      return;
+    throw new ForbiddenException();
+  }
+
+  /** Members, the leader and fellowship managers can see its rota. */
+  async requireRotaViewer(
+    fellowshipId: string,
+    userId: string,
+    asManager: boolean,
+  ) {
+    if (asManager) return this.ensureFellowshipExists(fellowshipId);
+    await this.requireMember(fellowshipId, userId);
   }
 
   private async requireMember(fellowshipId: string, userId: string) {

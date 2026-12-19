@@ -51,7 +51,11 @@ export type CalendarItem = {
   location: string | null;
   /** Where to read more on the website. */
   path: string;
-  host: { kind: 'department' | 'group'; name: string; path: string } | null;
+  host: {
+    kind: 'department' | 'group' | 'fellowship';
+    name: string;
+    path: string;
+  } | null;
   isCsr: boolean;
   repeats: boolean;
   /** The regular event this special one takes the place of, e.g. "Sunday service". */

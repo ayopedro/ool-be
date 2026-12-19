@@ -104,6 +104,12 @@ const fellowshipSchema = {
       nullable: true,
       enum: ['NONE', 'PENDING', 'MEMBER', 'LEADER', null],
     },
+    myPermissions: {
+      type: 'array' as const,
+      items: { type: 'string' as const, enum: ['ROTA', 'REQUESTS', 'WALL'] },
+      description:
+        'What the leader has handed the viewer; only on a single fellowship.',
+    },
   },
 };
 
@@ -193,7 +199,7 @@ export class FellowshipsController {
   @ApiOperation({
     summary: 'List fellowship members',
     description:
-      'Leader first, then by name. Requires fellowship leadership, or the admin role with fellowships:manage.',
+      'Leader first, then by name. Requires fellowship leadership, the rota handed out by the leader, or the admin role with fellowships:manage.',
   })
   members(
     @Param('id', ParseUUIDPipe) id: string,

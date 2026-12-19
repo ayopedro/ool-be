@@ -40,7 +40,7 @@ export class DepartmentWallService extends WallService<DepartmentWallAccess> {
         leader: { select: { member: { select: { userId: true } } } },
         memberships: {
           where: { member: { userId: user.id } },
-          select: { memberId: true },
+          select: { memberId: true, permissions: true },
           take: 1,
         },
       },
@@ -53,6 +53,7 @@ export class DepartmentWallService extends WallService<DepartmentWallAccess> {
         department.leader?.member.userId === user.id,
       canViewAll: hasScope(user, 'departments:view'),
       canEdit: hasRole(user, 'admin') && hasScope(user, 'departments:edit'),
+      permissions: department.memberships[0]?.permissions,
     });
     return { departmentId: department.id, ...access };
   }

@@ -12,8 +12,10 @@ import {
   hasRole,
 } from '../auth/authenticated-request';
 import { PrismaService } from '../database/prisma.service';
+import { hasTeamPermission } from '../teams/team-permissions';
 import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma } from '../generated/prisma/client';
+import { TeamPermission } from '../generated/prisma/enums';
 import type { CreateGroupDto, UpdateGroupDto } from './groups.dto';
 import { visibleGroups } from './group-visibility';
 import {
@@ -258,8 +260,39 @@ export class GroupsService {
       throw new ForbiddenException();
   }
 
-  async requireRosterManager(id: string, user: AuthenticatedUser) {
-    if (hasRole(user, 'worker')) {
+  /** The leader, a member they've handed join requests to, or a group admin. */
+  async requireRequestReviewer(id: string, user: AuthenticatedUser) {
+    if (await this.helps(id, user, TeamPermission.REQUESTS)) return;
+    await this.requireManager(id, user);
+  }
+
+  /** Whether the leader has handed this person a permission on the group. */
+  private async helps(
+    id: string,
+    user: AuthenticatedUser,
+    permission: TeamPermission,
+  ) {
+    const group = await this.prisma.group.findFirst({
+      where: { id, archivedAt: null },
+      select: { id: true },
+    });
+    return Boolean(
+      group &&
+      (await hasTeamPermission(this.prisma, 'group', id, user.id, permission)),
+    );
+  }
+
+  /**
+   * Who plans the rota: workers in the group (unless only deleting it), members the leader has
+   * handed the rota to, the leader and group admins.
+   */
+  async requireRosterManager(
+    id: string,
+    user: AuthenticatedUser,
+    allowWorker = true,
+  ) {
+    if (await this.helps(id, user, TeamPermission.ROTA)) return;
+    if (allowWorker && hasRole(user, 'worker')) {
       const membership = await this.prisma.groupMember.findFirst({
         where: {
           groupId: id,

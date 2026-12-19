@@ -16,5 +16,6 @@ import { NotificationsModule } from '../notifications/notifications.module';
     SundaySchoolManualController,
   ],
   providers: [FellowshipsService, ManualService],
+  exports: [FellowshipsService],
 })
 export class FellowshipsModule {}

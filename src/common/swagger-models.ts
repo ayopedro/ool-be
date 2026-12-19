@@ -371,6 +371,11 @@ export const fellowshipMember = object({
   lastName: text,
   joinedAt: { ...dateTime, nullable: true },
   isLeader: { type: 'boolean' },
+  permissions: {
+    type: 'array',
+    items: { type: 'string', enum: ['ROTA', 'REQUESTS', 'WALL'] },
+    description: 'What the leader has handed them',
+  },
 });
 export const fellowshipLocation = object({
   venueName: nullableText,

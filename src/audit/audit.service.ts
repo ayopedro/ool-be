@@ -95,6 +95,7 @@ export type AuditAction =
   | 'bulletin_replace'
   | 'bulletin_delete'
   | 'roster_save'
+  | 'team_helper_set'
   | 'roster_delete'
   // Getting in: where people get stuck.
   | 'signup'
