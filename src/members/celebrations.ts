@@ -9,7 +9,11 @@ export type CelebrationSource = {
   lastName: string;
   dateOfBirth: Date | null;
   weddingDate: Date | null;
+  /** Their confirmed spouse, whose anniversary is the same one. */
+  spouseId?: string | null;
 };
+
+type Partner = { memberId: string; firstName: string; lastName: string };
 
 export type Celebration = {
   memberId: string;
@@ -21,7 +25,22 @@ export type Celebration = {
   day: number;
   date: string;
   daysAway: number;
+  /** For a couple's anniversary, the other spouse. It's shown once, with both names. */
+  partner?: Partner;
 };
+
+/** "Ada & Tobi Bello", or "Ada Bello & Tobi Adeyemi" when their surnames differ. */
+export function coupleName(
+  a: { firstName: string; lastName: string },
+  b: { firstName: string; lastName: string },
+) {
+  return a.lastName === b.lastName
+    ? `${a.firstName} & ${b.firstName} ${a.lastName}`
+    : `${a.firstName} ${a.lastName} & ${b.firstName} ${b.lastName}`;
+}
+
+const sameDay = (a: Date, b: Date) =>
+  a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate();
 
 const DAY_MS = 86_400_000;
 
@@ -60,13 +79,24 @@ export function upcomingCelebrations(
   days: number,
 ): Celebration[] {
   const celebrations: Celebration[] = [];
+  const byId = new Map(members.map((member) => [member.id, member]));
   for (const member of members) {
+    // A couple both showing their celebrations share one anniversary, listed under one of them.
+    const spouse = member.spouseId ? byId.get(member.spouseId) : undefined;
+    const couple =
+      spouse?.weddingDate &&
+      member.weddingDate &&
+      sameDay(spouse.weddingDate, member.weddingDate)
+        ? spouse
+        : undefined;
     const dates: [CelebrationType, Date | null][] = [
       [CelebrationType.BIRTHDAY, member.dateOfBirth],
       [CelebrationType.WEDDING_ANNIVERSARY, member.weddingDate],
     ];
     for (const [type, date] of dates) {
       if (!date) continue;
+      const shared = type === CelebrationType.WEDDING_ANNIVERSARY && couple;
+      if (shared && couple.id < member.id) continue;
       const month = date.getUTCMonth() + 1;
       const day = date.getUTCDate();
       const next = nextOccurrence(month, day, today);
@@ -75,7 +105,18 @@ export function upcomingCelebrations(
         memberId: member.id,
         firstName: member.firstName,
         lastName: member.lastName,
-        name: `${member.firstName} ${member.lastName}`,
+        name: shared
+          ? coupleName(member, couple)
+          : `${member.firstName} ${member.lastName}`,
+        ...(shared
+          ? {
+              partner: {
+                memberId: couple.id,
+                firstName: couple.firstName,
+                lastName: couple.lastName,
+              },
+            }
+          : {}),
         type,
         month,
         day,

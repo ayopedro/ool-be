@@ -397,6 +397,12 @@ model Member {
   summarySentOn        String?
   /// Secret for the member's personal calendar subscription link. Reset to revoke.
   calendarToken        String?                       @unique
+  /// The member they're married to, once both have confirmed it. Set on both of them.
+  spouseId             String?                       @unique
+  spouse               Member?                       @relation("Spouse", fields: [spouseId], references: [id], onDelete: SetNull)
+  spouseOf             Member?                       @relation("Spouse")
+  spouseRequestSent    SpouseRequest?                @relation("SpouseRequestFrom")
+  spouseRequestsIn     SpouseRequest[]               @relation("SpouseRequestTo")
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   departments          DepartmentMembership[]
   groups               GroupMember[]
@@ -422,6 +428,19 @@ model Member {
   children             ChildGuardian[]
 
   @@map("members")
+}
+
+/// A member asking another to confirm they're married. One waiting request per sender; the other
+/// person confirms or declines it.
+model SpouseRequest {
+  fromMemberId String   @id
+  toMemberId   String
+  createdAt    DateTime @default(now())
+  from         Member   @relation("SpouseRequestFrom", fields: [fromMemberId], references: [id], onDelete: Cascade)
+  to           Member   @relation("SpouseRequestTo", fields: [toMemberId], references: [id], onDelete: Cascade)
+
+  @@index([toMemberId])
+  @@map("spouse_requests")
 }
 
 /// A child a parent has added to their profile. Children have no account and can't sign in;
@@ -757,6 +776,8 @@ enum NotificationType {
   QUESTION_ANSWERED
   /// Someone reported a post, comment or person, for those who review reports.
   REPORT
+  /// Someone asked you to confirm you're married, or answered your request.
+  SPOUSE
 }
 
 /// What a team leader can hand to a member of their department, group or house fellowship.
@@ -785,6 +806,8 @@ enum NotificationTargetKind {
   NEWCOMER
   QUESTION
   REPORT
+  /// A spouse request or answer: opens your own profile. The target is the other member.
+  SPOUSE
 }
 
 model Notification {

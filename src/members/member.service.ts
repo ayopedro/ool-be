@@ -160,6 +160,12 @@ function statusWhere(value?: MemberStatus): Prisma.UserWhereInput {
   }
 }
 
+/** Everyone a celebration is for: one member, or both spouses on their anniversary. */
+const celebrated = (item: {
+  memberId: string;
+  partner?: { memberId: string };
+}) => (item.partner ? [item.memberId, item.partner.memberId] : [item.memberId]);
+
 @Injectable()
 export class MemberService {
   constructor(private readonly prisma: PrismaService) {}
@@ -366,6 +372,7 @@ export class MemberService {
         lastName: true,
         dateOfBirth: true,
         weddingDate: true,
+        spouseId: true,
       },
     });
     const items = upcomingCelebrations(
@@ -381,18 +388,23 @@ export class MemberService {
               author: { userId: viewerUserId },
               // A day and a half covers "today" wherever the viewer is.
               createdAt: { gte: new Date(now.getTime() - 36 * 60 * 60 * 1000) },
-              OR: today.map((item) => ({
-                content: { contains: `](${item.memberId})` },
-              })),
+              OR: today.flatMap((item) =>
+                celebrated(item).map((id) => ({
+                  content: { contains: `](${id})` },
+                })),
+              ),
             },
             select: { content: true },
           })
         : [];
     return items.map((item) => ({
       ...item,
+      // A couple counts as wished when a post mentions either of them.
       wishedByMe:
         item.daysAway === 0 &&
-        posts.some((post) => post.content.includes(`](${item.memberId})`)),
+        posts.some((post) =>
+          celebrated(item).some((id) => post.content.includes(`](${id})`)),
+        ),
     }));
   }
 
@@ -461,6 +473,24 @@ export class MemberService {
       throw new ConflictException(
         'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.',
       );
+    // A couple shares one wedding date: setting it fills it in for a spouse who hasn't.
+    if (data.weddingDate)
+      await client.member.updateMany({
+        where: { spouseId: id, weddingDate: null },
+        data: { weddingDate: data.weddingDate },
+      });
+  }
+
+  /** An admin's correction to a wedding date applies to the couple. */
+  private async shareWeddingDate(
+    id: string,
+    data: ReturnType<MemberService['updateData']>,
+  ) {
+    if (data.weddingDate === undefined) return;
+    await this.prisma.member.updateMany({
+      where: { spouseId: id },
+      data: { weddingDate: data.weddingDate },
+    });
   }
 
   async adminDates(id: string) {
@@ -476,11 +506,13 @@ export class MemberService {
   }
 
   async updateDates(id: string, dto: UpdateMemberDatesDto) {
+    const data = this.updateData(dto);
     const updated = await this.prisma.member.updateMany({
       where: { id },
-      data: this.updateData(dto),
+      data,
     });
     if (!updated.count) throw new NotFoundException('Member profile not found');
+    await this.shareWeddingDate(id, data);
     return this.adminDates(id);
   }
 
@@ -510,11 +542,13 @@ export class MemberService {
   }
 
   async update(id: string, dto: UpdateMemberDto | UpdateOwnMemberDto) {
+    const data = this.updateData(dto);
     const updated = await this.prisma.member.updateMany({
       where: { id },
-      data: this.updateData(dto),
+      data,
     });
     if (!updated.count) throw new NotFoundException('Member profile not found');
+    await this.shareWeddingDate(id, data);
     const member = await this.prisma.member.findUniqueOrThrow({
       where: { id },
       select: memberSelect,
@@ -646,6 +680,14 @@ export class MemberService {
       await tx.group.updateMany({
         where: { leaderMemberId: id },
         data: { leaderMemberId: null },
+      });
+      // They're no longer anyone's spouse, and their spouse requests go.
+      await tx.member.updateMany({
+        where: { OR: [{ id }, { spouseId: id }] },
+        data: { spouseId: null },
+      });
+      await tx.spouseRequest.deleteMany({
+        where: { OR: [{ fromMemberId: id }, { toMemberId: id }] },
       });
       await tx.member.update({
         where: { id },

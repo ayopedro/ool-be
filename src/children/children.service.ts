@@ -85,6 +85,16 @@ export class ChildrenService {
 
   async create(userId: string, dto: CreateChildDto, now = new Date()) {
     const memberId = await this.memberId(userId);
+    // Their spouse can be the other parent from the start.
+    const spouse = dto.withSpouse
+      ? await this.prisma.member.findFirst({
+          where: {
+            spouseId: memberId,
+            user: { deletedAt: null, ...ACTIVE_USER },
+          },
+          select: { id: true },
+        })
+      : null;
     const count = await this.prisma.childGuardian.count({
       where: { memberId },
     });
@@ -98,7 +108,9 @@ export class ChildrenService {
         lastName: cleanName(dto.lastName, 'Last name') as string,
         dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now),
         birthdayShared: dto.birthdayShared ?? false,
-        guardians: { create: { memberId } },
+        guardians: {
+          create: [{ memberId }, ...(spouse ? [{ memberId: spouse.id }] : [])],
+        },
       },
       select: childSelect,
     });

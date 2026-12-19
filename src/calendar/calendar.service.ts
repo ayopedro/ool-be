@@ -66,6 +66,8 @@ export type CalendarItem = {
   mine: boolean;
   /** Only on a child's birthday: the parents to send wishes to. */
   child?: { parents: { memberId: string; name: string }[] };
+  /** Only on a couple's anniversary: both spouses, to send wishes to. */
+  couple?: { memberId: string; name: string }[];
 };
 
 function sortItems(items: CalendarItem[]) {
@@ -425,6 +427,7 @@ export class CalendarService {
           lastName: true,
           dateOfBirth: true,
           weddingDate: true,
+          spouseId: true,
         },
       });
       for (const celebration of upcomingCelebrations(
@@ -447,7 +450,23 @@ export class CalendarService {
           repeats: false,
           replaces: null,
           private: true,
-          mine: celebration.memberId === context.memberId,
+          mine:
+            celebration.memberId === context.memberId ||
+            celebration.partner?.memberId === context.memberId,
+          ...(celebration.partner
+            ? {
+                couple: [
+                  {
+                    memberId: celebration.memberId,
+                    name: `${celebration.firstName} ${celebration.lastName}`,
+                  },
+                  {
+                    memberId: celebration.partner.memberId,
+                    name: `${celebration.partner.firstName} ${celebration.partner.lastName}`,
+                  },
+                ],
+              }
+            : {}),
         });
       }
 

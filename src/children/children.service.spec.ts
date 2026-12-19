@@ -57,7 +57,24 @@ describe('ChildrenService', () => {
     expect(prisma.child.create.mock.calls[0][0].data).toMatchObject({
       firstName: 'Tolu',
       birthdayShared: false,
-      guardians: { create: { memberId: 'parent' } },
+      guardians: { create: [{ memberId: 'parent' }] },
+    });
+  });
+
+  it('adds their spouse as the other parent when asked', async () => {
+    const { service, prisma } = setup();
+    prisma.member.findFirst.mockResolvedValue({ id: 'spouse' });
+    await service.create('user', {
+      firstName: 'Tolu',
+      lastName: 'Ade',
+      dateOfBirth: '2019-12-20',
+      withSpouse: true,
+    });
+    expect(prisma.member.findFirst.mock.calls[0][0].where).toMatchObject({
+      spouseId: 'parent',
+    });
+    expect(prisma.child.create.mock.calls[0][0].data.guardians).toEqual({
+      create: [{ memberId: 'parent' }, { memberId: 'spouse' }],
     });
   });
 

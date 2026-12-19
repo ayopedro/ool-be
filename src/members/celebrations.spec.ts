@@ -106,4 +106,57 @@ describe('celebrationStartDate', () => {
         '2026-11-29T00:00:00.000Z',
       );
   });
+
+  describe('couples', () => {
+    const couple = (lastNames: [string, string]) => [
+      {
+        id: 'b',
+        firstName: 'Tobi',
+        lastName: lastNames[1],
+        dateOfBirth: null,
+        weddingDate: day('2015-12-02'),
+        spouseId: 'a',
+      },
+      {
+        id: 'a',
+        firstName: 'Ada',
+        lastName: lastNames[0],
+        dateOfBirth: null,
+        weddingDate: day('2015-12-02'),
+        spouseId: 'b',
+      },
+    ];
+
+    it('shows a couple’s anniversary once, with both names', () => {
+      const items = upcomingCelebrations(
+        couple(['Bello', 'Bello']),
+        day('2026-12-01'),
+        7,
+      );
+      expect(items).toEqual([
+        expect.objectContaining({
+          memberId: 'a',
+          name: 'Ada & Tobi Bello',
+          partner: { memberId: 'b', firstName: 'Tobi', lastName: 'Bello' },
+        }),
+      ]);
+      expect(
+        upcomingCelebrations(
+          couple(['Bello', 'Adeyemi']),
+          day('2026-12-01'),
+          7,
+        )[0].name,
+      ).toBe('Ada Bello & Tobi Adeyemi');
+    });
+
+    it('shows one spouse alone when the other keeps celebrations hidden', () => {
+      const [, ada] = couple(['Bello', 'Bello']);
+      expect(upcomingCelebrations([ada], day('2026-12-01'), 7)).toEqual([
+        expect.objectContaining({
+          name: 'Ada Bello',
+          type: CelebrationType.WEDDING_ANNIVERSARY,
+        }),
+      ]);
+    });
+  });
 });

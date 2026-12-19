@@ -271,17 +271,25 @@ export const ownMember = object({
   emailVisible: boolean,
   phoneVisible: boolean,
 });
-export const celebration = object({
-  memberId: id,
-  firstName: text,
-  lastName: text,
-  name: text,
-  type: { type: 'string', enum: ['BIRTHDAY', 'WEDDING_ANNIVERSARY'] },
-  month: integer,
-  day: integer,
-  date: { type: 'string', format: 'date' },
-  daysAway: integer,
-});
+export const celebration = object(
+  {
+    memberId: id,
+    firstName: text,
+    lastName: text,
+    name: text,
+    type: { type: 'string', enum: ['BIRTHDAY', 'WEDDING_ANNIVERSARY'] },
+    month: integer,
+    day: integer,
+    date: { type: 'string', format: 'date' },
+    daysAway: integer,
+    partner: {
+      ...object({ memberId: id, firstName: text, lastName: text }),
+      description:
+        'For a couple’s anniversary, the other spouse; name then holds both names.',
+    },
+  },
+  ['partner'],
+);
 export function memberPage(item: SchemaObject): SchemaObject {
   return object({
     data: array(item),

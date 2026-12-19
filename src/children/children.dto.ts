@@ -40,6 +40,14 @@ export class CreateChildDto {
   @IsOptional()
   @IsBoolean()
   birthdayShared?: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Add your confirmed spouse as the child’s other parent too. Ignored if you have no spouse.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  withSpouse?: boolean;
 }
 
 export class UpdateChildDto {
