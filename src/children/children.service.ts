@@ -125,6 +125,14 @@ export class ChildrenService {
 
   /** Changes a child's details. Callers check who may do it. */
   async save(childId: string, dto: UpdateChildDto, now = new Date()) {
+    const linked = await this.prisma.child.findUnique({
+      where: { id: childId },
+      select: { member: { select: { firstName: true } } },
+    });
+    if (linked?.member)
+      throw new ConflictException(
+        `${linked.member.firstName} has their own account now, so they keep their details up to date themselves`,
+      );
     const child = await this.prisma.child.update({
       where: { id: childId },
       data: {
@@ -155,6 +163,40 @@ export class ChildrenService {
         await tx.child.delete({ where: { id: childId } });
     });
     return { name: `${child.firstName} ${child.lastName}` };
+  }
+
+  /**
+   * The parents of the signed-in member, when a parent added them as a child and then gave them
+   * their own account. Empty for everyone else.
+   */
+  async parents(userId: string) {
+    const memberId = await this.memberId(userId);
+    const record = await this.prisma.child.findUnique({
+      where: { memberId },
+      select: {
+        guardians: {
+          orderBy: { createdAt: 'asc' },
+          where: { member: { user: { deletedAt: null } } },
+          select: {
+            member: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                photoUrl: true,
+              },
+            },
+          },
+        },
+      },
+    });
+    return (record?.guardians ?? []).map(({ member }) => ({
+      memberId: member.id,
+      firstName: member.firstName,
+      lastName: member.lastName,
+      name: `${member.firstName} ${member.lastName}`,
+      photoUrl: member.photoUrl,
+    }));
   }
 
   /** Adds another member, such as the other parent, as a guardian. */

@@ -29,6 +29,7 @@ import {
   childList,
   childSchema,
   invitedChild,
+  parentList,
   removedChild,
   sharedChildBirthdays,
 } from './children.swagger';
@@ -51,6 +52,18 @@ export class ChildrenController {
   })
   list(@Req() request: RequestWithUser) {
     return this.children.list(request.user.id);
+  }
+
+  @Get('parents')
+  @ApiEnvelope(200, parentList)
+  @ApiErrors(404)
+  @ApiOperation({
+    summary: 'List your parents',
+    description:
+      'When a parent added you as a child and then gave you your own account. Empty for everyone else.',
+  })
+  parents(@Req() request: RequestWithUser) {
+    return this.children.parents(request.user.id);
   }
 
   @Get('celebrations')
@@ -142,7 +155,7 @@ export class ChildrenController {
   @ApiOperation({
     summary: 'Give a child aged 15 or over their own account',
     description:
-      'Emails them an invitation, moves their date of birth to their new profile and takes them off every guardian’s profile.',
+      'Emails them an invitation and puts their date of birth on their new profile. They stay on every guardian’s profile, linked to their account.',
   })
   invite(
     @Req() request: RequestWithUser,

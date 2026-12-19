@@ -14,6 +14,14 @@ export const childSchema = object({
   dateOfBirth: date,
   age: integer,
   canHaveAccount: { type: 'boolean' },
+  account: {
+    ...object({
+      memberId: text,
+      status: { type: 'string', enum: ['invited', 'joined'] },
+    }),
+    nullable: true,
+  },
+  grownUp: { type: 'boolean' },
   birthdayShared: { type: 'boolean' },
   nextBirthday: object({
     month: integer,
@@ -29,6 +37,15 @@ export const childList = array(childSchema);
 export const childPage = memberPage(childSchema);
 export const removedChild = object({ name: text });
 export const invitedChild = object({ name: text, email: text });
+export const parentList = array(
+  object({
+    memberId: text,
+    firstName: text,
+    lastName: text,
+    name: text,
+    photoUrl: { type: 'string', nullable: true },
+  }),
+);
 
 /** A child's birthday a guardian chose to share with the church. Never their year or age. */
 export const sharedChildBirthday = object({

@@ -1,5 +1,5 @@
 import { nextOccurrence } from '../members/celebrations';
-import { ageOn, MIN_ACCOUNT_AGE } from './child-age';
+import { ageOn, CHILD_MAX_AGE, MIN_ACCOUNT_AGE } from './child-age';
 
 /** What every child query selects. */
 export const childSelect = {
@@ -8,6 +8,15 @@ export const childSelect = {
   lastName: true,
   dateOfBirth: true,
   birthdayShared: true,
+  member: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      dateOfBirth: true,
+      user: { select: { isActive: true } },
+    },
+  },
   guardians: {
     orderBy: { createdAt: 'asc' },
     select: {
@@ -22,6 +31,13 @@ export type ChildRecord = {
   lastName: string;
   dateOfBirth: Date;
   birthdayShared: boolean;
+  member?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    dateOfBirth: Date | null;
+    user: { isActive: boolean };
+  } | null;
   guardians: {
     member: { id: string; firstName: string; lastName: string };
   }[];
@@ -34,7 +50,17 @@ function utcToday(now: Date) {
 }
 
 /** A child as their guardians and admins see them. */
-export function presentChild(child: ChildRecord, now = new Date()) {
+export function presentChild(record: ChildRecord, now = new Date()) {
+  const account = record.member ?? null;
+  // Once they have their own account, its name and birthday win.
+  const child = account
+    ? {
+        ...record,
+        firstName: account.firstName,
+        lastName: account.lastName,
+        dateOfBirth: account.dateOfBirth ?? record.dateOfBirth,
+      }
+    : record;
   const month = child.dateOfBirth.getUTCMonth() + 1;
   const day = child.dateOfBirth.getUTCDate();
   const next = nextOccurrence(month, day, utcToday(now));
@@ -46,8 +72,19 @@ export function presentChild(child: ChildRecord, now = new Date()) {
     name: `${child.firstName} ${child.lastName}`,
     dateOfBirth: child.dateOfBirth.toISOString().slice(0, 10),
     age,
-    /** Old enough for their own account: a guardian can invite them. */
-    canHaveAccount: age >= MIN_ACCOUNT_AGE,
+    /** Old enough for their own account and not invited yet: a guardian can invite them. */
+    canHaveAccount: !account && age >= MIN_ACCOUNT_AGE,
+    /** Their own account: `invited` until they finish signing up, then `joined`. */
+    account: account
+      ? {
+          memberId: account.id,
+          status: account.user.isActive
+            ? ('joined' as const)
+            : ('invited' as const),
+        }
+      : null,
+    /** 18 or over with no account of their own: guardians should invite them or remove them. */
+    grownUp: !account && age >= CHILD_MAX_AGE,
     /** Members can see their birthday (day and month only) and celebrate it. */
     birthdayShared: child.birthdayShared,
     nextBirthday: {

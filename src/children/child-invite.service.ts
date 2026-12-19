@@ -12,8 +12,9 @@ import type { InviteChildDto } from './children.dto';
 
 /**
  * Once a child is old enough, a guardian can give them their own account. The child gets the
- * usual invitation email, their date of birth moves to their new profile, and the child record
- * is removed from every guardian's profile.
+ * usual invitation email and their date of birth goes on their new profile. The child record
+ * stays, linked to the account, so they remain in their parents' family; from then on their own
+ * profile holds their name and birthday.
  */
 @Injectable()
 export class ChildInviteService {
@@ -34,6 +35,10 @@ export class ChildInviteService {
       await this.children.guarded(memberId, childId),
       now,
     );
+    if (child.account)
+      throw new ConflictException(
+        `${child.firstName} already has their own account`,
+      );
     if (!child.canHaveAccount)
       throw new BadRequestException(
         `${child.firstName} can have their own account from age ${MIN_ACCOUNT_AGE}`,
@@ -47,12 +52,23 @@ export class ChildInviteService {
       throw new ConflictException(
         'That email address already has an account. Use a different one.',
       );
+    const member = await this.prisma.member.findUnique({
+      where: { userId: result.userId },
+      select: { id: true },
+    });
     await this.prisma.$transaction([
       this.prisma.member.updateMany({
         where: { userId: result.userId, dateOfBirth: null },
         data: { dateOfBirth: new Date(`${child.dateOfBirth}T00:00:00.000Z`) },
       }),
-      this.prisma.child.delete({ where: { id: childId } }),
+      ...(member
+        ? [
+            this.prisma.child.update({
+              where: { id: childId },
+              data: { memberId: member.id },
+            }),
+          ]
+        : []),
     ]);
     return { name: child.name, email: dto.email.trim().toLowerCase() };
   }

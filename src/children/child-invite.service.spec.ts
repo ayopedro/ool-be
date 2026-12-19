@@ -11,8 +11,11 @@ function setup(
   status: 'invited' | 'existing' = 'invited',
 ) {
   const prisma = {
-    member: { updateMany: vi.fn() },
-    child: { delete: vi.fn() },
+    member: {
+      updateMany: vi.fn(),
+      findUnique: vi.fn().mockResolvedValue({ id: 'new-member' }),
+    },
+    child: { update: vi.fn() },
     $transaction: vi.fn(),
   };
   const children = {
@@ -37,7 +40,7 @@ function setup(
 }
 
 describe('ChildInviteService', () => {
-  it('invites a child of 15, moves their birthday and removes the child record', async () => {
+  it('invites a child of 15, moves their birthday and links the record to their account', async () => {
     const { service, prisma, invites } = setup('2011-12-12');
     const result = await service.invite(
       'user',
@@ -54,8 +57,9 @@ describe('ChildInviteService', () => {
       where: { userId: 'new-user', dateOfBirth: null },
       data: { dateOfBirth: new Date('2011-12-12T00:00:00Z') },
     });
-    expect(prisma.child.delete).toHaveBeenCalledWith({
+    expect(prisma.child.update).toHaveBeenCalledWith({
       where: { id: 'child' },
+      data: { memberId: 'new-member' },
     });
     expect(result).toEqual({ name: 'Tolu Ade', email: 'tolu@example.test' });
   });
@@ -74,5 +78,30 @@ describe('ChildInviteService', () => {
       service.invite('user', 'child', { email: 'a@example.test' }, now),
     ).rejects.toThrow(/already has an account/);
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('refuses a child who already has an account', async () => {
+    const { service, invites } = setup('2011-12-12');
+    const children = (
+      service as unknown as { children: { guarded: ReturnType<typeof vi.fn> } }
+    ).children;
+    children.guarded.mockResolvedValue({
+      id: 'child',
+      firstName: 'Tolu',
+      lastName: 'Ade',
+      dateOfBirth: new Date('2011-12-12T00:00:00Z'),
+      member: {
+        id: 'm',
+        firstName: 'Tolu',
+        lastName: 'Ade',
+        dateOfBirth: null,
+        user: { isActive: false },
+      },
+      guardians: [],
+    });
+    await expect(
+      service.invite('user', 'child', { email: 'a@example.test' }, now),
+    ).rejects.toThrow('already has their own account');
+    expect(invites.inviteOrLink).not.toHaveBeenCalled();
   });
 });

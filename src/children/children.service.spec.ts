@@ -35,6 +35,7 @@ function setup(guardians = ['parent']) {
       findMany: vi.fn().mockResolvedValue([record(guardians)]),
       create: vi.fn().mockResolvedValue(record(['parent'])),
       update: vi.fn(),
+      findUnique: vi.fn().mockResolvedValue({ member: null }),
     },
     childGuardian: {
       count: vi.fn().mockResolvedValue(0),
@@ -134,6 +135,44 @@ describe('ChildrenService', () => {
       birthdayShared: true,
     });
     expect(child.birthdayShared).toBe(true);
+  });
+
+  it('refuses to change a child who has their own account', async () => {
+    const { service, prisma } = setup(['parent']);
+    prisma.child.findUnique.mockResolvedValue({
+      member: { firstName: 'Tolu' },
+    });
+    await expect(
+      service.update('user', 'child', { firstName: 'T' }),
+    ).rejects.toThrow('Tolu has their own account now');
+    expect(prisma.child.update).not.toHaveBeenCalled();
+  });
+
+  it('lists the parents of a member who was added as a child', async () => {
+    const { service, prisma } = setup(['parent']);
+    prisma.child.findUnique.mockResolvedValue({
+      guardians: [
+        {
+          member: {
+            id: 'p1',
+            firstName: 'Ada',
+            lastName: 'Ade',
+            photoUrl: null,
+          },
+        },
+      ],
+    });
+    await expect(service.parents('user')).resolves.toEqual([
+      {
+        memberId: 'p1',
+        firstName: 'Ada',
+        lastName: 'Ade',
+        name: 'Ada Ade',
+        photoUrl: null,
+      },
+    ]);
+    prisma.child.findUnique.mockResolvedValue(null);
+    await expect(service.parents('user')).resolves.toEqual([]);
   });
 
   it('lists only shared birthdays as celebrations', async () => {

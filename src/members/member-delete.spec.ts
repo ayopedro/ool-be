@@ -32,6 +32,7 @@ function setup(
       },
       user: { update: userUpdate },
       department: { updateMany: vi.fn() },
+      child: { updateMany: vi.fn() },
       group: { updateMany: vi.fn() },
     } as Record<string, unknown>,
     { get: (target, key: string) => target[key] ?? noop },

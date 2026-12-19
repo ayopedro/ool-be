@@ -48,6 +48,21 @@ describe('childBirthdays', () => {
     });
   });
 
+  it('leaves out children whose own account is in use', async () => {
+    const { prisma: db } = prisma([
+      {
+        ...child('Kemi', '2010-12-20', [guardian('me')]),
+        member: { user: active },
+      },
+      {
+        ...child('Tolu', '2010-12-21', [guardian('me')]),
+        member: { user: { ...active, isActive: false } },
+      },
+    ]);
+    const birthdays = await childBirthdays(db, 'me', start, 14);
+    expect(birthdays.map((b) => b.firstName)).toEqual(['Tolu']);
+  });
+
   it('names only parents whose accounts are in use', async () => {
     const { prisma: db } = prisma([
       child('Kemi', '2018-12-20', [

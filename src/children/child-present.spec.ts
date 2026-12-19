@@ -43,4 +43,34 @@ describe('presentChild', () => {
     expect(presentChild(child('2011-12-12'), now).canHaveAccount).toBe(true);
     expect(presentChild(child('2011-12-13'), now).canHaveAccount).toBe(false);
   });
+
+  it('shows a linked account and its own name and birthday', () => {
+    const linked = (isActive: boolean) =>
+      presentChild(
+        {
+          ...child('2010-01-01'),
+          member: {
+            id: 'tolu-member',
+            firstName: 'Tolulope',
+            lastName: 'Ade',
+            dateOfBirth: new Date('2010-02-02T00:00:00Z'),
+            user: { isActive },
+          },
+        },
+        now,
+      );
+    expect(linked(false).account).toEqual({
+      memberId: 'tolu-member',
+      status: 'invited',
+    });
+    expect(linked(true).account?.status).toBe('joined');
+    expect(linked(true).firstName).toBe('Tolulope');
+    expect(linked(true).dateOfBirth).toBe('2010-02-02');
+    expect(linked(true).canHaveAccount).toBe(false);
+  });
+
+  it('flags children who turned 18 without an account', () => {
+    expect(presentChild(child('2008-12-12'), now).grownUp).toBe(true);
+    expect(presentChild(child('2008-12-13'), now).grownUp).toBe(false);
+  });
 });
