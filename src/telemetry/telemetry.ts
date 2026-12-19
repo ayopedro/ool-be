@@ -180,12 +180,6 @@ export function telemetryMiddleware(
     meter
       .createHistogram('http.server.request.duration', { unit: 's' })
       .record(Number(process.hrtime.bigint() - started) / 1e9, attributes);
-    logs.getLogger('ool-be').emit({
-      body: 'HTTP request completed',
-      severityNumber: SeverityNumber.INFO,
-      attributes,
-      context: active,
-    });
     span.end();
   };
   res.once('finish', finish);

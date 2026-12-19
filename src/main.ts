@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import type { AppConfig } from './config/configuration';
 import { corsAllows } from './config/validation/cors';
 import { setupSwagger } from './swagger';
+import { OtelLogger } from './telemetry/otel-logger';
 import { startTelemetry, telemetryMiddleware } from './telemetry/telemetry';
 
 async function bootstrap() {
@@ -16,7 +17,8 @@ async function bootstrap() {
     startTelemetry() ? 'Telemetry enabled' : 'Telemetry disabled',
     'Telemetry',
   );
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(new OtelLogger());
   const appConfig = app.get<ConfigService<AppConfig, true>>(ConfigService);
   const cors = appConfig.get('cors', { infer: true });
   if (!cors.origins.length && !cors.allowLocalhost)

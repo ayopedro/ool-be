@@ -17,11 +17,14 @@ import {
   startTelemetry,
   telemetryMiddleware,
 } from './telemetry';
+import { OtelLogger } from './otel-logger';
 
 @Controller()
 class TestController {
   @Get('private/:id')
   get() {
+    new Logger('Members').warn('Lookup took longer than expected');
+    new Logger('RequestInterceptor').log('GET /private private@example.com');
     return { ok: true };
   }
 }
@@ -77,6 +80,7 @@ describe('telemetry', () => {
     expect(startTelemetry()).toBe(true);
     app = await NestFactory.create(TestModule, { logger: false });
     app.use('/telemetry/browser', json({ limit: '16kb' }));
+    app.useLogger(new OtelLogger({ logLevels: ['warn', 'log'] }));
     app.use(telemetryMiddleware);
     app.useGlobalFilters(new HttpExceptionFilter(new Logger()));
     app.useGlobalInterceptors(new ResponseInterceptor(app.get(Reflector)));
@@ -185,7 +189,7 @@ describe('telemetry', () => {
       'http.server.requests',
       'browser.page_load.duration',
       'browser.errors',
-      'HTTP request completed',
+      'Lookup took longer than expected',
       'Browser runtime error',
     ]) {
       expect(output).toContain(name);
@@ -216,18 +220,24 @@ describe('telemetry', () => {
     ) as {
       resourceLogs: {
         scopeLogs: {
-          logRecords: { body?: { stringValue?: string }; traceId?: string }[];
+          logRecords: {
+            body?: { stringValue?: string };
+            traceId?: string;
+            severityText?: string;
+          }[];
         }[];
       }[];
     };
     const records = logPayload.resourceLogs.flatMap((resource) =>
       resource.scopeLogs.flatMap((scope) => scope.logRecords),
     );
-    expect(
-      records.find(
-        (record) => record.body?.stringValue === 'HTTP request completed',
-      )?.traceId,
-    ).toBe(backendSpan?.traceId);
+    const appLog = records.find(
+      (record) =>
+        record.body?.stringValue === 'Lookup took longer than expected',
+    );
+    expect(appLog?.traceId).toBe(backendSpan?.traceId);
+    expect(appLog?.severityText).toBe('WARN');
+    expect(output).not.toContain('HTTP request completed');
     for (const secret of [
       'private@example.com',
       'private-token',
