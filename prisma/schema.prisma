@@ -566,6 +566,7 @@ model Fellowship {
   posts              FellowshipPost[]
   notifications      Notification[]
   notificationMutes  NotificationFellowshipMute[]
+  rosters            Roster[]
 
   @@index([name, id])
   @@index([area, name, id])
@@ -575,9 +576,11 @@ model Fellowship {
 model FellowshipMembership {
   fellowshipId String
   memberId     String
-  createdAt    DateTime   @default(now())
-  fellowship   Fellowship @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
-  member       Member     @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdAt    DateTime         @default(now())
+  /// What the leader has handed this member, beyond what members can do.
+  permissions  TeamPermission[] @default([])
+  fellowship   Fellowship       @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
+  member       Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@id([fellowshipId, memberId])
   @@index([memberId])
@@ -756,6 +759,18 @@ enum NotificationType {
   REPORT
 }
 
+/// What a team leader can hand to a member of their department, group or house fellowship.
+enum TeamPermission {
+  /// Create, edit and delete the team's events (departments and groups).
+  EVENTS
+  /// Plan the team's rota and notify the people on it.
+  ROTA
+  /// Approve or decline requests to join.
+  REQUESTS
+  /// Remove other people's posts on the team's wall.
+  WALL
+}
+
 enum NotificationTargetKind {
   ANNOUNCEMENT
   EVENT
@@ -863,10 +878,12 @@ model Group {
 }
 
 model GroupMember {
-  groupId  String
-  memberId String
-  group    Group  @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  groupId     String
+  memberId    String
+  /// What the leader has handed this member, beyond what members can do.
+  permissions TeamPermission[] @default([])
+  group       Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  member      Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   @@id([groupId, memberId])
   @@index([memberId])
@@ -928,9 +945,11 @@ model DepartmentJoinRequest {
 model DepartmentMembership {
   departmentId   String
   memberId       String
-  department     Department   @relation("DepartmentMemberships", fields: [departmentId], references: [id], onDelete: Cascade)
-  member         Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
-  ledDepartments Department[] @relation("DepartmentLeader")
+  /// What the leader has handed this member, beyond what members can do.
+  permissions    TeamPermission[] @default([])
+  department     Department       @relation("DepartmentMemberships", fields: [departmentId], references: [id], onDelete: Cascade)
+  member         Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  ledDepartments Department[]     @relation("DepartmentLeader")
 
   @@id([departmentId, memberId])
   @@index([memberId])
@@ -1143,14 +1162,17 @@ model AccountInvite {
   @@map("account_invites")
 }
 
-/// A department's or group's duty rota for a month: who serves in which role on which dates.
-/// Exactly one of departmentId and groupId is set.
+/// A department's, group's or house fellowship's duty rota for a month: who serves in which role
+/// on which dates (for a fellowship, who hosts). Exactly one of departmentId, groupId and
+/// fellowshipId is set.
 model Roster {
   id              String      @id @default(uuid())
   departmentId    String?
   department      Department? @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   groupId         String?
   group           Group?      @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  fellowshipId    String?
+  fellowship      Fellowship? @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
   /// YYYY-MM
   month           String
   /// The roles people serve in, e.g. Sound, Camera, Projection.
@@ -1168,6 +1190,7 @@ model Roster {
 
   @@unique([departmentId, month])
   @@unique([groupId, month])
+  @@unique([fellowshipId, month])
   @@map("rosters")
 }
 

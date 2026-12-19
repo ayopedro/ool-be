@@ -31,6 +31,7 @@ function setup(department: Record<string, unknown> | null) {
       update: vi.fn().mockResolvedValue({}),
     },
     department: { findFirst: vi.fn().mockResolvedValue(department) },
+    departmentMembership: { findFirst: vi.fn().mockResolvedValue(null) },
     departmentJoinRequest: {
       upsert,
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),

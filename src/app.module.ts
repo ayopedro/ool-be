@@ -108,6 +108,8 @@ import { GroupWallService } from './groups/group-wall.service';
 import { ChurchSettingsService } from './church-settings/church-settings.service';
 import { CalendarController } from './calendar/calendar.controller';
 import { RostersController } from './rosters/rosters.controller';
+import { TeamHelpersController } from './teams/team-helpers.controller';
+import { TeamHelpersService } from './teams/team-helpers.service';
 import { RostersService } from './rosters/rosters.service';
 import { CalendarService } from './calendar/calendar.service';
 import { TriviaController } from './trivia/trivia.controller';
@@ -177,6 +179,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     GivingController,
     CalendarController,
     RostersController,
+    TeamHelpersController,
     TriviaController,
     ClassQuizzesController,
     QuestionBankController,
@@ -214,6 +217,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     GivingService,
     CalendarService,
     RostersService,
+    TeamHelpersService,
     TriviaService,
     ClassQuizzesService,
     QuestionBankService,

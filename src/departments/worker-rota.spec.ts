@@ -21,6 +21,7 @@ function setup(isMember: boolean) {
   };
   return new DepartmentsService({
     department: { findFirst: vi.fn().mockResolvedValue(department) },
+    departmentMembership: { findFirst: vi.fn().mockResolvedValue(null) },
   } as unknown as PrismaService);
 }
 

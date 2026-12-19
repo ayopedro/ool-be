@@ -104,6 +104,12 @@ const fellowshipSchema = {
       nullable: true,
       enum: ['NONE', 'PENDING', 'MEMBER', 'LEADER', null],
     },
+    myPermissions: {
+      type: 'array' as const,
+      items: { type: 'string' as const, enum: ['ROTA', 'REQUESTS', 'WALL'] },
+      description:
+        'What the leader has handed the viewer; only on a single fellowship.',
+    },
   },
 };
 

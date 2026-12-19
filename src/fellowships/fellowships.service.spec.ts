@@ -143,6 +143,7 @@ describe('FellowshipsService moderation', () => {
     member: { findUnique: memberFindUnique },
     fellowshipPost: { findFirst: postFindFirst, deleteMany: postDeleteMany },
     fellowshipMembershipRequest: { deleteMany: requestDeleteMany },
+    fellowshipMembership: { findFirst: vi.fn().mockResolvedValue(null) },
   } as unknown as PrismaService;
   const membership = vi.fn();
   const service = new FellowshipsService(prisma, {
@@ -239,9 +240,9 @@ describe('FellowshipsService members and leader', () => {
       .mockResolvedValueOnce({
         leader: person('lead', 'Zoe'),
         memberships: [
-          { createdAt: tie, member: person('b', 'Bola') },
-          { createdAt: tie, member: person('lead', 'Zoe') },
-          { createdAt: tie, member: person('a', 'Ada') },
+          { createdAt: tie, member: person('b', 'Bola'), permissions: [] },
+          { createdAt: tie, member: person('lead', 'Zoe'), permissions: [] },
+          { createdAt: tie, member: person('a', 'Ada'), permissions: [] },
         ],
       });
     const members = await service.members('f', 'admin', true);
@@ -257,7 +258,9 @@ describe('FellowshipsService members and leader', () => {
       .mockResolvedValueOnce({ leaderMemberId: 'lead' })
       .mockResolvedValueOnce({
         leader: person('lead', 'Zoe'),
-        memberships: [{ createdAt: tie, member: person('a', 'Ada') }],
+        memberships: [
+          { createdAt: tie, member: person('a', 'Ada'), permissions: [] },
+        ],
       });
     const members = await service.members('f', 'admin', true);
     expect(members.map((m) => m.id)).toEqual(['lead', 'a']);

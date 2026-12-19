@@ -14,8 +14,11 @@ import { errorMessage } from '../common/errors';
 
 export type RosterAssignment = { date: string; role: string; memberId: string };
 
-/** The department or group a rota belongs to. */
-export type RosterTeam = { kind: 'department' | 'group'; id: string };
+/** The department, group or house fellowship a rota belongs to. */
+export type RosterTeam = {
+  kind: 'department' | 'group' | 'fellowship';
+  id: string;
+};
 
 type TeamInfo = {
   kind: RosterTeam['kind'];
@@ -34,16 +37,22 @@ export function assertMonth(month: string) {
     throw new BadRequestException('Use a month like 2026-12');
 }
 
-/** Every Sunday in a month (YYYY-MM): the usual serving days, suggested for a new rota. */
-export function sundays(month: string) {
+/** Every given weekday (0 is Sunday) in a month (YYYY-MM). */
+export function weekdays(month: string, weekday: number) {
   const [year, value] = month.split('-').map(Number);
   const dates: string[] = [];
   for (let day = 1; day <= 31; day += 1) {
     const date = new Date(Date.UTC(year, value - 1, day));
     if (date.getUTCMonth() !== value - 1) break;
-    if (date.getUTCDay() === 0) dates.push(date.toISOString().slice(0, 10));
+    if (date.getUTCDay() === weekday)
+      dates.push(date.toISOString().slice(0, 10));
   }
   return dates;
+}
+
+/** Every Sunday in a month (YYYY-MM): the usual serving days, suggested for a new rota. */
+export function sundays(month: string) {
+  return weekdays(month, 0);
 }
 
 /** The stored assignments, ignoring anything malformed. */
@@ -78,26 +87,37 @@ function monthName(month: string) {
 function teamWhere(team: RosterTeam): Prisma.RosterWhereInput {
   return team.kind === 'department'
     ? { departmentId: team.id }
-    : { groupId: team.id };
+    : team.kind === 'group'
+      ? { groupId: team.id }
+      : { fellowshipId: team.id };
 }
 
 const TEAM_SELECT = {
   department: { select: { id: true, name: true, slug: true } },
   group: { select: { id: true, name: true, slug: true } },
+  fellowship: { select: { id: true, name: true, slug: true } },
 } as const;
 
 type TeamRef = {
   department: { id: string; name: string; slug: string } | null;
   group: { id: string; name: string; slug: string | null } | null;
+  fellowship: { id: string; name: string; slug: string } | null;
 };
 
 function teamOf(roster: TeamRef): TeamInfo {
   if (roster.department) return { kind: 'department', ...roster.department };
+  if (roster.fellowship) return { kind: 'fellowship', ...roster.fellowship };
   const group = roster.group as NonNullable<TeamRef['group']>;
   return { kind: 'group', ...group, slug: group.slug ?? group.id };
 }
 
-/** Monthly duty rotas for departments and groups: who serves in which role on which dates. */
+/** Who takes their turn at a house fellowship: its host. */
+const FELLOWSHIP_ROLES = ['Host'];
+
+/**
+ * Monthly duty rotas for departments, groups and house fellowships: who serves in which role on
+ * which dates.
+ */
 @Injectable()
 export class RostersService {
   private readonly logger = new Logger(RostersService.name);
@@ -110,6 +130,7 @@ export class RostersService {
         select: { id: true, firstName: true, lastName: true, userId: true },
       },
     };
+    if (team.kind === 'fellowship') return this.fellowshipMembers(team.id);
     const found =
       team.kind === 'department'
         ? await this.prisma.department.findFirst({
@@ -142,23 +163,55 @@ export class RostersService {
     };
   }
 
+  /** A house fellowship's members and its leader, who may not have joined as a member. */
+  private async fellowshipMembers(id: string) {
+    const select = {
+      id: true,
+      firstName: true,
+      lastName: true,
+      userId: true,
+    };
+    const found = await this.prisma.fellowship.findUnique({
+      where: { id },
+      select: {
+        name: true,
+        meetingDayOfWeek: true,
+        leader: { select },
+        memberships: { select: { member: { select } } },
+      },
+    });
+    if (!found) throw new NotFoundException('Fellowship not found');
+    const people = found.memberships.map(({ member }) => member);
+    if (found.leader) people.push(found.leader);
+    return {
+      name: found.name,
+      meetingDay: found.meetingDayOfWeek,
+      members: new Map(people.map((member) => [member.id, member])),
+    };
+  }
+
   private where(
     team: RosterTeam,
     month: string,
   ): Prisma.RosterWhereUniqueInput {
     return team.kind === 'department'
       ? { departmentId_month: { departmentId: team.id, month } }
-      : { groupId_month: { groupId: team.id, month } };
+      : team.kind === 'group'
+        ? { groupId_month: { groupId: team.id, month } }
+        : { fellowshipId_month: { fellowshipId: team.id, month } };
   }
 
   /** A month's rota, or a suggested empty one (last month's roles, this month's Sundays). */
   async get(team: RosterTeam, month: string) {
     assertMonth(month);
-    const { members } = await this.members(team);
+    const found = await this.members(team);
+    const { members } = found;
     const roster = await this.prisma.roster.findUnique({
       where: this.where(team, month),
     });
     if (!roster) {
+      // A house fellowship suggests a host on each of its meeting days.
+      const meetingDay = 'meetingDay' in found ? found.meetingDay : undefined;
       const previous = await this.prisma.roster.findFirst({
         where: { ...teamWhere(team), month: { lt: month } },
         orderBy: { month: 'desc' },
@@ -167,8 +220,13 @@ export class RostersService {
       return {
         month,
         exists: false,
-        roles: previous?.roles ?? [],
-        dates: sundays(month),
+        roles:
+          previous?.roles ??
+          (team.kind === 'fellowship' ? FELLOWSHIP_ROLES : []),
+        dates:
+          meetingDay === undefined
+            ? sundays(month)
+            : weekdays(month, meetingDay),
         notes: null,
         assignments: [],
         updatedAt: null,
@@ -214,7 +272,7 @@ export class RostersService {
         );
       if (!members.has(item.memberId))
         throw new BadRequestException(
-          `Only members of the ${team.kind} can be on its rota`,
+          `Only members of the ${team.kind === 'fellowship' ? 'house fellowship' : team.kind} can be on its rota`,
         );
       const key = `${item.date}|${item.role}`;
       if (seen.has(key))
@@ -240,7 +298,9 @@ export class RostersService {
       create: {
         ...(team.kind === 'department'
           ? { departmentId: team.id }
-          : { groupId: team.id }),
+          : team.kind === 'group'
+            ? { groupId: team.id }
+            : { fellowshipId: team.id }),
         month,
         ...data,
       },
@@ -307,7 +367,9 @@ export class RostersService {
           targetKind:
             team.kind === 'department'
               ? ('DEPARTMENT' as const)
-              : ('GROUP' as const),
+              : team.kind === 'group'
+                ? ('GROUP' as const)
+                : ('FELLOWSHIP' as const),
           targetId: team.id,
           groupId: team.kind === 'group' ? team.id : null,
         })),
@@ -337,6 +399,7 @@ export class RostersService {
         OR: [
           { department: { archived: false } },
           { group: { archivedAt: null } },
+          { fellowshipId: { not: null } },
         ],
       },
       select: { id: true, assignments: true, ...TEAM_SELECT },
@@ -366,7 +429,10 @@ export class RostersService {
           if (userId) duties.set(userId, [...(duties.get(userId) ?? []), item]);
         }
         await this.notify(team, duties, (mine) => ({
-          title: `You’re on the ${team.name} rota tomorrow`,
+          title:
+            team.kind === 'fellowship'
+              ? `You’re on the ${team.name} house fellowship rota tomorrow`
+              : `You’re on the ${team.name} rota tomorrow`,
           body: `${mine.map((item) => item.role).join(' and ')} on ${shortDate(tomorrow)}`,
         }));
       } catch (error) {
@@ -390,6 +456,14 @@ export class RostersService {
             },
           },
           { group: { archivedAt: null, members: { some: { memberId } } } },
+          {
+            fellowship: {
+              OR: [
+                { memberships: { some: { memberId } } },
+                { leaderMemberId: memberId },
+              ],
+            },
+          },
         ],
       },
       select: { assignments: true, ...TEAM_SELECT },
