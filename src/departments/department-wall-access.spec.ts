@@ -26,6 +26,7 @@ describe('department wall access', () => {
   ])('%o -> %o', (input, expected) => {
     expect(departmentWallAccess(input)).toEqual({
       isMember: input.isMember,
+      isLeader: input.isLeader,
       permissions: [],
       ...expected,
     });

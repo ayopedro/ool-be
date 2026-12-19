@@ -24,7 +24,10 @@ type Person = { id: string; firstName: string; lastName: string };
 export class TeamHelpersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Only the leader, or an admin who manages that kind of team, chooses who helps. */
+  /**
+   * Only the leader chooses who helps. For groups and house fellowships, so can an admin who
+   * manages them; a department's helpers are the leader's alone.
+   */
   private async requireLeader(
     kind: TeamKind,
     id: string,
@@ -42,8 +45,7 @@ export class TeamHelpersService {
       if (!team) throw new NotFoundException('Department not found');
       if (
         team.leaderUserId === user.id ||
-        team.leader?.member.userId === user.id ||
-        (hasRole(user, 'admin') && hasScope(user, 'departments:manage-members'))
+        team.leader?.member.userId === user.id
       )
         return;
     } else if (kind === 'group') {
