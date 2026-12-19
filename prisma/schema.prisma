@@ -52,6 +52,29 @@ model ChurchSettings {
   @@map("church_settings")
 }
 
+/// Who the church is and where and when it meets, for the website, the app and emails. One row,
+/// id "church". The phone number comes from ChurchSettings.churchPhone.
+model ChurchProfile {
+  id            String   @id
+  /// Short name, as people say it: "Oasis of Life".
+  name          String
+  /// Full name for formal places such as email footers: "RCCG Oasis of Life".
+  formalName    String
+  venueName     String?
+  streetAddress String
+  town          String
+  postcode      String
+  email         String?
+  /// A link to the church on a map. Left out, one is made from the address.
+  mapUrl        String?
+  foundedYear   Int?
+  /// The regular services: [{ name, day, times: string[], online, note }].
+  services      Json     @default("[]")
+  updatedAt     DateTime @updatedAt
+
+  @@map("church_profile")
+}
+
 model LivestreamSettings {
   id      String  @id
   url     String
