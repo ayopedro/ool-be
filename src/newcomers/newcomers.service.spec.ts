@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import type { AccountInvitesService } from './account-invites.service';
@@ -11,7 +15,7 @@ const details = {
   consent: true,
 };
 
-function setup(existing: unknown[] = []) {
+function setup(existing: unknown[] = [], department: unknown = null) {
   const create = vi.fn().mockResolvedValue({
     id: 'n1',
     firstName: 'Thomas',
@@ -31,7 +35,9 @@ function setup(existing: unknown[] = []) {
   const createMany = vi.fn().mockResolvedValue({ count: 1 });
   const userFindMany = vi.fn().mockResolvedValue([{ id: 'team-1' }]);
   const prayerCreate = vi.fn().mockResolvedValue({});
+  const departmentFindFirst = vi.fn().mockResolvedValue(department);
   const prisma = {
+    department: { findFirst: departmentFindFirst },
     prayerRequest: { create: prayerCreate },
     newcomer: { create, update, findMany },
     notification: { createMany, deleteMany },
@@ -51,8 +57,18 @@ function setup(existing: unknown[] = []) {
     deleteMany,
     inviteOrLink,
     prayerCreate,
+    userFindMany,
+    departmentFindFirst,
   };
 }
+
+const member = (id: string, roles: string[] = []) =>
+  ({
+    id,
+    isSuperAdmin: false,
+    roles: roles.map((name) => ({ name, scopes: [] })),
+    permissionProfiles: [],
+  }) as never;
 
 const earlier = {
   id: 'n0',
@@ -231,5 +247,42 @@ describe('NewcomersService', () => {
       joined: 0,
     });
     expect(insights.interests[0]).toEqual({ interest: 'baptism', count: 2 });
+  });
+
+  it('lets the Follow-Up department follow up new members', async () => {
+    const { service, departmentFindFirst } = setup([], {
+      leaderUserId: 'leader-1',
+      leader: null,
+      memberships: [{ memberId: 'm1' }],
+    });
+    await expect(service.access(member('u1'))).resolves.toEqual({
+      canView: true,
+    });
+    expect(departmentFindFirst.mock.calls[0][0].where).toEqual({
+      slug: 'follow-up',
+      archived: false,
+    });
+  });
+
+  it('keeps everyone else out', async () => {
+    const { service } = setup([], {
+      leaderUserId: 'leader-1',
+      leader: null,
+      memberships: [],
+    });
+    await expect(service.requireAccess(member('u1'))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(service.access(member('leader-1'))).resolves.toEqual({
+      canView: true,
+    });
+  });
+
+  it('tells the Follow-Up department about new members too', async () => {
+    const { service, userFindMany } = setup();
+    await service.submit(details);
+    const where = JSON.stringify(userFindMany.mock.calls[0][0].where);
+    expect(where).toContain('"slug":"follow-up"');
+    expect(where).toContain('newcomers:manage');
   });
 });

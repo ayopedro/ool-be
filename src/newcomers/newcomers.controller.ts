@@ -16,7 +16,6 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
-import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { ApiErrors } from '../common/swagger-responses';
@@ -29,8 +28,12 @@ import {
   PublicNewcomerDto,
   UpdateNewcomerDto,
 } from './newcomers.dto';
-import { NEWCOMERS_SCOPE, NewcomersService } from './newcomers.service';
+import { NewcomersService } from './newcomers.service';
 
+/**
+ * The `admin` routes are for everyone who follows up new members: admins with "Follow up new
+ * members" and the Follow-Up department (see `NewcomersService.access`).
+ */
 @ApiTags('New members')
 @Controller('newcomers')
 export class NewcomersController {
@@ -54,17 +57,31 @@ export class NewcomersController {
     return this.newcomers.submit(dto, request.user);
   }
 
+  @Get('access')
+  @Header('Cache-Control', 'no-store')
+  @ApiBearerAuth('access-token')
+  @ApiOperation({
+    summary: 'Whether I follow up new members',
+    description:
+      'True for admins with “Follow up new members” and for the Follow-Up department’s members and leader.',
+  })
+  access(@Req() request: RequestWithUser) {
+    return this.newcomers.access(request.user);
+  }
+
   @Get('admin')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @Header('Cache-Control', 'no-store')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'New members to follow up' })
-  list(@Req() request: RequestWithUser, @Query() query: NewcomerQueryDto) {
+  async list(
+    @Req() request: RequestWithUser,
+    @Query() query: NewcomerQueryDto,
+  ) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.list(query, request.user);
   }
 
   @Get('admin/insights')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @Header('Cache-Control', 'no-store')
   @ApiBearerAuth('access-token')
   @ApiOperation({
@@ -72,77 +89,85 @@ export class NewcomersController {
     description:
       'Arrivals and joins over the last six months, progress, how people heard about us and their interests.',
   })
-  insights() {
+  async insights(@Req() request: RequestWithUser) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.insights();
   }
 
   @Get('admin/team')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'People who follow up new members' })
-  team() {
+  async team(@Req() request: RequestWithUser) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.team();
   }
 
   @Post('admin')
   @Audit('newcomer_create')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Add a new member (e.g. from a welcome card)' })
   @ApiErrors(400, 403)
-  add(@Req() request: RequestWithUser, @Body() dto: NewcomerDetailsDto) {
+  async add(@Req() request: RequestWithUser, @Body() dto: NewcomerDetailsDto) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.add(dto, request.user);
   }
 
   @Get('admin/:id')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @Header('Cache-Control', 'no-store')
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'A new member with their notes' })
   @ApiErrors(404)
-  get(@Param('id', ParseUUIDPipe) id: string) {
+  async get(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.get(id);
   }
 
   @Patch('admin/:id')
   @Audit('newcomer_update')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')
   @ApiOperation({
     summary: 'Update progress, who is following up, or contact details',
   })
   @ApiErrors(400, 404)
-  update(
+  async update(
+    @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateNewcomerDto,
   ) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.update(id, dto);
   }
 
   @Audit('newcomer_note_add')
   @Post('admin/:id/notes')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')
   @ApiOperation({ summary: 'Add a follow-up note' })
   @ApiErrors(400, 404)
-  addNote(
+  async addNote(
     @Req() request: RequestWithUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: NewcomerNoteDto,
   ) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.addNote(id, dto.body, request.user);
   }
 
   @Post('admin/:id/invite')
   @Audit('newcomer_invite')
-  @AdminScopes(NEWCOMERS_SCOPE)
   @ApiBearerAuth('access-token')
   @ApiOperation({
     summary:
-      'Create their account and email an invitation (or send a fresh link)',
+      'Create their account and email an invitation (or send a fresh link). Only for people who asked for an account.',
   })
   @ApiErrors(400, 404, 503)
-  invite(@Param('id', ParseUUIDPipe) id: string) {
+  async invite(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.newcomers.requireAccess(request.user);
     return this.newcomers.invite(id);
   }
 }
