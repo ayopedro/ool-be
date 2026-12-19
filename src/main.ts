@@ -9,6 +9,7 @@ import { AppModule } from './app.module';
 import type { AppConfig } from './config/configuration';
 import { corsAllows } from './config/validation/cors';
 import { setupSwagger } from './swagger';
+import { responseLogger } from './logging/response-logger';
 import { OtelLogger } from './telemetry/otel-logger';
 import { startTelemetry, telemetryMiddleware } from './telemetry/telemetry';
 
@@ -56,6 +57,7 @@ async function bootstrap() {
     snsText(req, res, next),
   );
   app.use(telemetryMiddleware);
+  app.use(responseLogger);
   app.enableShutdownHooks();
   setupSwagger(app);
   await app.listen(appConfig.get('app.port', { infer: true }));
