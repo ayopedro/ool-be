@@ -615,6 +615,32 @@ export class NotificationsService {
     }
   }
 
+  /** A spouse request, or the answer to one. It opens the recipient's own profile. */
+  async spouse(target: {
+    recipientUserId: string;
+    title: string;
+    body: string;
+    /** The other member: one notice per pair, refreshed as things change. */
+    otherMemberId: string;
+  }) {
+    const type = NotificationType.SPOUSE;
+    try {
+      const recipient = await this.recipient(target.recipientUserId, type);
+      if (!recipient) return;
+      await this.refresh(recipient.id, type, target.otherMemberId, {
+        title: target.title,
+        body: target.body,
+        targetKind: 'SPOUSE',
+        fellowshipId: null,
+        groupId: null,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send spouse notification: ${errorMessage(error)}`,
+      );
+    }
+  }
+
   async announcementPublished(
     tx: Prisma.TransactionClient,
     announcement: { id: string; title: string },

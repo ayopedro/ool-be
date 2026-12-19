@@ -28,6 +28,7 @@ function setup(
           user: { ...member.user, passwordHash },
         }),
         update: memberUpdate,
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       user: { update: userUpdate },
       department: { updateMany: vi.fn() },

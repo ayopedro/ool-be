@@ -42,6 +42,8 @@ import { MemberController } from './members/member.controller';
 import { ChildrenController } from './children/children.controller';
 import { ChildrenAdminController } from './children/children-admin.controller';
 import { ChildrenService } from './children/children.service';
+import { SpousesController } from './spouses/spouses.controller';
+import { SpousesService } from './spouses/spouses.service';
 import { ChildrenAdminService } from './children/children-admin.service';
 import { ChildInviteService } from './children/child-invite.service';
 import { SafetyController } from './safety/safety.controller';
@@ -159,6 +161,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     MemberController,
     ChildrenAdminController,
     ChildrenController,
+    SpousesController,
     SafetyController,
     AccessController,
     DepartmentsController,
@@ -196,6 +199,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     AppService,
     MemberService,
     ChildrenService,
+    SpousesService,
     ChildrenAdminService,
     ChildInviteService,
     SafetyService,
