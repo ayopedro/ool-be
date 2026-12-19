@@ -94,7 +94,32 @@ model AuthEmailSettings {
   encryptedPassword String?
   encryptedApiKey   String?
 
+  /// Amazon SES: region, and an IAM user's access key (both encrypted).
+  sesRegion                String?
+  encryptedAccessKeyId     String?
+  encryptedSecretAccessKey String?
+
   @@map("auth_email_settings")
+}
+
+/// Addresses mail must not go to, from Amazon SES bounce and complaint notifications.
+/// A hard bounce stops every email; a complaint (marked as spam) stops all but sign-in codes and
+/// password resets, which the person asked for.
+model EmailSuppression {
+  /// Lower-cased.
+  email     String                 @id
+  reason    EmailSuppressionReason
+  /// What SES said, such as the bounce subtype or the complaint feedback type.
+  detail    String?
+  createdAt DateTime               @default(now())
+  updatedAt DateTime               @updatedAt
+
+  @@map("email_suppressions")
+}
+
+enum EmailSuppressionReason {
+  BOUNCE
+  COMPLAINT
 }
 
 model NewsletterEmailSettings {
@@ -107,6 +132,11 @@ model NewsletterEmailSettings {
   secure            Boolean?
   encryptedUsername String?
   encryptedPassword String?
+
+  /// Amazon SES: region, and an IAM user's access key (both encrypted).
+  sesRegion                String?
+  encryptedAccessKeyId     String?
+  encryptedSecretAccessKey String?
 
   @@map("newsletter_email_settings")
 }

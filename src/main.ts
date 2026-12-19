@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
-import { json } from 'express';
+import { json, text } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import type { AppConfig } from './config/configuration';
@@ -22,6 +22,11 @@ async function bootstrap() {
     '/telemetry/browser',
     (req: Request, res: Response, next: NextFunction) =>
       telemetryJson(req, res, next),
+  );
+  // Amazon SNS posts its JSON as text/plain, which the JSON parser would leave unread.
+  const snsText = text({ type: () => true, limit: '256kb' });
+  app.use('/webhooks/ses', (req: Request, res: Response, next: NextFunction) =>
+    snsText(req, res, next),
   );
   app.use(telemetryMiddleware);
   app.enableShutdownHooks();

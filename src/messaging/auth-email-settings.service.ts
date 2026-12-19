@@ -15,6 +15,13 @@ import {
   smtpComplete,
   smtpView,
 } from './smtp-settings';
+import {
+  rejectSesFields,
+  resolveSes,
+  saveSes,
+  sesComplete,
+  sesView,
+} from './ses-settings';
 
 export class AuthEmailSettingsService {
   private readonly encryption: SettingsEncryption;
@@ -36,15 +43,21 @@ export class AuthEmailSettingsService {
     if (saved) {
       const provider = saved.provider ?? 'resend';
       const smtp = provider === 'smtp';
-      const configured = smtp ? smtpComplete(saved) : !!saved.encryptedApiKey;
+      const ses = provider === 'ses';
+      const configured = smtp
+        ? smtpComplete(saved)
+        : ses
+          ? sesComplete(saved)
+          : !!saved.encryptedApiKey;
       return {
         source: configured
           ? ('saved' as const)
           : ('reconfiguration_required' as const),
         provider,
         from: saved.from,
-        apiKeyConfigured: !smtp && !!saved.encryptedApiKey,
+        apiKeyConfigured: !smtp && !ses && !!saved.encryptedApiKey,
         ...smtpView(smtp ? saved : null),
+        ...sesView(ses ? saved : null),
       };
     }
     const messaging = this.config.get('messaging', { infer: true });
@@ -56,6 +69,7 @@ export class AuthEmailSettingsService {
       provider: 'resend' as const,
       apiKeyConfigured: !!messaging.resendApiKey,
       ...smtpView(null),
+      ...sesView(null),
     };
   }
 
@@ -66,9 +80,22 @@ export class AuthEmailSettingsService {
     const provider = dto.provider ?? 'resend';
     const sameProvider = (existing?.provider ?? 'resend') === provider;
     let data: EmailSettingsData = { from: dto.from, provider };
-    if (provider === 'smtp') {
+    if (provider === 'ses') {
+      if (dto.apiKey !== undefined)
+        throw new BadRequestException('API key is not used by Amazon SES');
+      rejectSmtpFields(dto, 'SMTP fields are not used by Amazon SES');
+      data = {
+        ...data,
+        ...saveSes(
+          dto,
+          sameProvider && existing?.provider === 'ses' ? existing : null,
+          this.encryption,
+        ),
+      };
+    } else if (provider === 'smtp') {
       if (dto.apiKey !== undefined)
         throw new BadRequestException('API key is not used by SMTP');
+      rejectSesFields(dto, 'Amazon SES fields are not used by SMTP');
       data = {
         ...data,
         ...saveSmtp(
@@ -79,6 +106,7 @@ export class AuthEmailSettingsService {
       };
     } else {
       rejectSmtpFields(dto, 'SMTP fields are not used by Resend');
+      rejectSesFields(dto, 'Amazon SES fields are not used by Resend');
       if (!dto.apiKey && (!sameProvider || !existing?.encryptedApiKey))
         throw new BadRequestException(
           'Resend API key is required on first save or provider change',
@@ -111,6 +139,12 @@ export class AuthEmailSettingsService {
           ...resolveSmtp(saved, this.encryption),
         };
       }
+      if (saved.provider === 'ses')
+        return {
+          provider: 'ses' as const,
+          from: saved.from,
+          ...resolveSes(saved, this.encryption),
+        };
       if (!saved.encryptedApiKey) {
         throw new ServiceUnavailableException(
           'Authentication email settings require Resend reconfiguration',

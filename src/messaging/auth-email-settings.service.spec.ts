@@ -179,4 +179,58 @@ describe('authentication email settings', () => {
       ServiceUnavailableException,
     );
   });
+
+  it('saves Amazon SES encrypted, keeps the keys on later saves, and refuses mixed fields', async () => {
+    const ses = {
+      from: 'admin@example.test',
+      provider: 'ses' as const,
+      region: 'eu-west-2',
+      accessKeyId: 'AKIAEXAMPLEEXAMPLE12',
+      secretAccessKey: 'secret/key+value',
+    };
+    expect(await service.save(ses)).toMatchObject({
+      source: 'saved',
+      provider: 'ses',
+      region: 'eu-west-2',
+      accessKeyIdConfigured: true,
+      secretAccessKeyConfigured: true,
+      apiKeyConfigured: false,
+    });
+    expect(JSON.stringify(saved)).not.toContain(ses.secretAccessKey);
+    expect(JSON.stringify(saved)).not.toContain(ses.accessKeyId);
+    await service.save({
+      from: ses.from,
+      provider: 'ses',
+      region: 'eu-west-1',
+    });
+    expect(await service.resolve()).toEqual({
+      provider: 'ses',
+      from: ses.from,
+      region: 'eu-west-1',
+      accessKeyId: ses.accessKeyId,
+      secretAccessKey: ses.secretAccessKey,
+    });
+    await expect(
+      service.save({ ...ses, host: 'smtp.example.test' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.save({
+        from: ses.from,
+        provider: 'smtp',
+        host: 'h',
+        port: 587,
+        secure: false,
+        username: 'u',
+        password: 'p',
+        region: 'eu-west-2',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('needs SES keys when switching to SES', async () => {
+    await service.save(dto);
+    await expect(
+      service.save({ from: dto.from, provider: 'ses', region: 'eu-west-2' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
 });

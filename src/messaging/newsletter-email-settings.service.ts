@@ -19,6 +19,13 @@ import {
   smtpComplete,
   smtpView,
 } from './smtp-settings';
+import {
+  rejectSesFields,
+  resolveSes,
+  saveSes,
+  sesComplete,
+  sesView,
+} from './ses-settings';
 
 const blockingCampaigns: Prisma.NewsletterCampaignWhereInput = {
   cancelledAt: null,
@@ -45,6 +52,13 @@ type NewsletterDeliverySettings =
       secure: boolean;
       username: string;
       password: string;
+    }
+  | {
+      provider: MessageProvider.Ses;
+      from: string;
+      region: string;
+      accessKeyId: string;
+      secretAccessKey: string;
     }
   | {
       provider: MessageProvider.SendGrid | MessageProvider.Resend;
@@ -77,7 +91,9 @@ export class NewsletterEmailSettingsService {
       const configured =
         saved.provider === MessageProvider.Smtp
           ? smtpComplete(saved)
-          : !!saved.encryptedApiKey;
+          : saved.provider === MessageProvider.Ses
+            ? sesComplete(saved)
+            : !!saved.encryptedApiKey;
       return {
         source: configured
           ? ('saved' as const)
@@ -85,8 +101,11 @@ export class NewsletterEmailSettingsService {
         provider: saved.provider,
         from: saved.from,
         apiKeyConfigured:
-          saved.provider !== MessageProvider.Smtp && !!saved.encryptedApiKey,
+          saved.provider !== MessageProvider.Smtp &&
+          saved.provider !== MessageProvider.Ses &&
+          !!saved.encryptedApiKey,
         ...smtpView(saved.provider === MessageProvider.Smtp ? saved : null),
+        ...sesView(saved.provider === MessageProvider.Ses ? saved : null),
         blockingCampaignIds,
       };
     }
@@ -97,6 +116,7 @@ export class NewsletterEmailSettingsService {
       from: settings.apiKey ? settings.from : null,
       apiKeyConfigured: !!settings.apiKey,
       ...smtpView(null),
+      ...sesView(null),
       blockingCampaignIds,
     };
   }
@@ -119,9 +139,22 @@ export class NewsletterEmailSettingsService {
         provider: dto.provider,
         from: dto.from,
       };
-      if (dto.provider === MessageProvider.Smtp) {
+      if (dto.provider === MessageProvider.Ses) {
+        if (dto.apiKey !== undefined)
+          throw new BadRequestException('API key is not used by Amazon SES');
+        rejectSmtpFields(dto, 'SMTP fields are not used by Amazon SES');
+        data = {
+          ...data,
+          ...saveSes(
+            dto,
+            existing?.provider === MessageProvider.Ses ? existing : null,
+            this.encryption,
+          ),
+        };
+      } else if (dto.provider === MessageProvider.Smtp) {
         if (dto.apiKey !== undefined)
           throw new BadRequestException('API key is not used by SMTP');
+        rejectSesFields(dto, 'Amazon SES fields are not used by SMTP');
         data = {
           ...data,
           ...saveSmtp(
@@ -132,6 +165,7 @@ export class NewsletterEmailSettingsService {
         };
       } else {
         rejectSmtpFields(dto, 'SMTP fields are not used by this provider');
+        rejectSesFields(dto, 'Amazon SES fields are not used by this provider');
         if (dto.apiKey)
           data.encryptedApiKey = this.encryption.encrypt(dto.apiKey);
         else if (
@@ -170,6 +204,12 @@ export class NewsletterEmailSettingsService {
           provider: MessageProvider.Smtp,
           from: saved.from,
           ...resolveSmtp(saved, this.encryption),
+        };
+      if (saved.provider === MessageProvider.Ses)
+        return {
+          provider: MessageProvider.Ses,
+          from: saved.from,
+          ...resolveSes(saved, this.encryption),
         };
       if (
         saved.provider !== MessageProvider.SendGrid &&

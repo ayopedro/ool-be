@@ -24,6 +24,16 @@ export function messagingConfiguration() {
     );
   }
   const resendApiKey = env('RESEND_API_KEY', '');
+  // SNS topics Amazon SES sends bounce and complaint notifications to. Only these are trusted.
+  const sesNotificationTopicArns = env('SES_NOTIFICATION_TOPIC_ARNS', '')
+    .split(',')
+    .map((arn) => arn.trim())
+    .filter(Boolean);
+  for (const arn of sesNotificationTopicArns)
+    if (!/^arn:aws(-[a-z]+)?:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]+$/.test(arn))
+      throw new Error(
+        'SES_NOTIFICATION_TOPIC_ARNS must be comma-separated SNS topic ARNs',
+      );
   return {
     provider,
     from: env.require('MESSAGE_FROM'),
@@ -33,5 +43,6 @@ export function messagingConfiguration() {
         : resendApiKey,
     resendApiKey,
     encryptionKey,
+    sesNotificationTopicArns,
   };
 }

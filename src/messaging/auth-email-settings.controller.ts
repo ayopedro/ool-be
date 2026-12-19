@@ -13,13 +13,16 @@ const settingsSchema = object({
     enum: ['saved', 'environment', 'none', 'reconfiguration_required'],
   },
   from: { type: 'string', nullable: true },
-  provider: { type: 'string', enum: ['resend', 'smtp'] },
+  provider: { type: 'string', enum: ['resend', 'smtp', 'ses'] },
   apiKeyConfigured: { type: 'boolean' },
   host: { type: 'string', nullable: true },
   port: { type: 'integer', nullable: true },
   secure: { type: 'boolean', nullable: true },
   usernameConfigured: { type: 'boolean' },
   passwordConfigured: { type: 'boolean' },
+  region: { type: 'string', nullable: true },
+  accessKeyIdConfigured: { type: 'boolean' },
+  secretAccessKeyConfigured: { type: 'boolean' },
 });
 
 @ApiTags('Email settings')

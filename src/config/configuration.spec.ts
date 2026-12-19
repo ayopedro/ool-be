@@ -80,6 +80,7 @@ describe('configuration', () => {
         apiKey: 'test-provider-key',
         encryptionKey: '',
         resendApiKey: 'test-resend-key',
+        sesNotificationTopicArns: [],
       },
     });
   });

@@ -8,9 +8,9 @@ import {
 } from 'class-validator';
 import { IsSenderAddress } from './sender-address';
 import { MessageProvider } from './message-provider.enum';
-import { SmtpSettingsDto } from './smtp-settings.dto';
+import { DeliverySettingsDto } from './ses-settings.dto';
 
-export class NewsletterEmailSettingsDto extends SmtpSettingsDto {
+export class NewsletterEmailSettingsDto extends DeliverySettingsDto {
   @ApiProperty({ enum: MessageProvider })
   @IsEnum(MessageProvider)
   provider: MessageProvider;

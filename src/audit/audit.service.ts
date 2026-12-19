@@ -87,6 +87,7 @@ export type AuditAction =
   | 'testimony_reject'
   | 'auth_email_settings_update'
   | 'newsletter_email_settings_update'
+  | 'email_suppression_remove'
   | 'livestream_settings_update'
   | 'church_settings_update'
   | 'church_profile_update'
