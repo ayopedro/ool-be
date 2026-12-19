@@ -1,6 +1,5 @@
 import { env } from '../env';
 
-/** An origin such as https://example.org: scheme, host and port, nothing else. */
 function origin(value: string, name: string) {
   let url: URL;
   try {
@@ -17,11 +16,7 @@ function origin(value: string, name: string) {
   return url.origin;
 }
 
-/**
- * Websites allowed to call the API from a browser: the website (FRONTEND_URL) and any listed
- * in CORS_ORIGINS. Locally, any localhost port too. The app and servers send no Origin and
- * aren't affected.
- */
+/** Origins browsers may call the API from. The app sends no Origin, so it's unaffected. */
 export function corsConfiguration() {
   const frontend = env('FRONTEND_URL', '').trim();
   const origins = new Set(
@@ -40,7 +35,6 @@ export function corsConfiguration() {
 
 const LOCALHOST = /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
-/** Whether a browser on `requestOrigin` may read the API's responses. */
 export function corsAllows(
   config: ReturnType<typeof corsConfiguration>,
   requestOrigin: string | undefined,

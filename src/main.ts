@@ -24,7 +24,6 @@ async function bootstrap() {
       'No FRONTEND_URL or CORS_ORIGINS: browsers on other websites cannot call the API',
       'Cors',
     );
-  // Only our own websites may call the API from a browser. The app sends no Origin.
   app.enableCors({
     origin: (
       origin: string | undefined,
@@ -34,9 +33,9 @@ async function bootstrap() {
   const local = appConfig.get('app.environment', { infer: true }) === 'local';
   app.use(
     helmet({
-      // The website and emails show images this API serves.
+      // Other sites show images this API serves.
       crossOriginResourcePolicy: { policy: 'cross-origin' },
-      // Locally the API docs are served over http.
+      // Local API docs are served over http.
       contentSecurityPolicy: local
         ? { directives: { upgradeInsecureRequests: null } }
         : true,

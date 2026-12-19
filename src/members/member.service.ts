@@ -20,7 +20,7 @@ import {
 const DATES_LOCKED =
   'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.';
 
-/** Profile changes without the date of birth: for when the same one is sent again. */
+/** For when the same date of birth is sent again. */
 function withoutBirthDate<T extends object>(data: T) {
   const {
     encryptedDateOfBirth: _encrypted,
@@ -484,7 +484,7 @@ export class MemberService {
     client: Pick<Prisma.TransactionClient, 'member'> = this.prisma,
   ) {
     const checks: Prisma.MemberWhereInput[] = [];
-    // Encrypted dates of birth can't be compared in the database: compare the saved one here.
+    // Encrypted values can't be compared in the database.
     const sealed = (data as { encryptedDateOfBirth?: string | null })
       .encryptedDateOfBirth;
     if (sealed !== undefined) {
@@ -499,7 +499,7 @@ export class MemberService {
           throw new ConflictException(DATES_LOCKED);
         data = withoutBirthDate(data);
       } else {
-        // A plaintext one still waiting to be encrypted counts as set, too.
+        // A plaintext date not yet encrypted counts as set.
         checks.push({ encryptedDateOfBirth: null, dateOfBirth: null });
       }
     }

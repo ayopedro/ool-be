@@ -1,15 +1,11 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
-/**
- * Dates of birth are stored encrypted (AES-256-GCM, PERSONAL_DATA_ENCRYPTION_KEY), so a leaked
- * database or backup doesn't reveal anyone's age. The day and month stay readable: birthday
- * lists need them, and they're what members may choose to share anyway.
- */
+/** Dates of birth are encrypted (AES-256-GCM); the day and month stay readable for birthdays. */
 const VERSION = 'v1';
 const PURPOSE = Buffer.from('date-of-birth');
 let key: Buffer | null = null;
 
-/** Set once at startup from the configuration (and by tests). */
+/** Set at startup and by tests. */
 export function useBirthDateKey(base64: string) {
   key = Buffer.from(base64, 'base64');
 }
@@ -26,7 +22,7 @@ export type SealedBirthDate = {
   dateOfBirth: null;
 };
 
-/** What to write for a date of birth. Also empties the legacy plaintext column. */
+/** Also empties the legacy plaintext column. */
 export function sealBirthDate(date: Date | null): SealedBirthDate {
   if (!date)
     return {
@@ -52,7 +48,6 @@ export function sealBirthDate(date: Date | null): SealedBirthDate {
   };
 }
 
-/** The stored date of birth, or null when none is saved. */
 export function openBirthDate(encrypted: string | null): Date | null {
   if (!encrypted) return null;
   const [version, iv, tag, sealed] = encrypted.split('.');
@@ -72,10 +67,7 @@ export function openBirthDate(encrypted: string | null): Date | null {
   return new Date(`${text}T00:00:00.000Z`);
 }
 
-/**
- * A birthday without its year, for birthday lists: the day and month in the year 2000, a leap
- * year so 29 February works. Anything reading it must ignore the year.
- */
+/** The birthday in 2000, a leap year so 29 February works. Ignore its year. */
 export function birthdayOf(row: {
   birthMonth: number | null;
   birthDay: number | null;
