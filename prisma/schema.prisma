@@ -449,6 +449,8 @@ model Member {
   blockedBy            MemberBlock[]
   /// Children this member looks after (see Child).
   children             ChildGuardian[]
+  /// The child record a parent kept for this member before they had their own account.
+  childRecord          Child?                        @relation("ChildAccount")
 
   @@map("members")
 }
@@ -475,6 +477,10 @@ model Child {
   dateOfBirth    DateTime        @db.Date
   /// A guardian chose to show their birthday (day and month only) to the church.
   birthdayShared Boolean         @default(false)
+  /// Their own account, once a guardian invited them (from 15). They then manage their own name
+  /// and birthday; the record keeps them in their parents' family.
+  memberId       String?         @unique
+  member         Member?         @relation("ChildAccount", fields: [memberId], references: [id], onDelete: SetNull)
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   guardians      ChildGuardian[]

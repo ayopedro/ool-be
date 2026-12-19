@@ -24,8 +24,9 @@ type Prisma = Pick<PrismaService, 'child'>;
 /**
  * Children's birthdays from `start` (UTC midnight) through `days` days ahead, soonest first:
  * those this member looks after (`memberId`), and those any guardian chose to share with the
- * church. Shared birthdays only count while a guardian's account is in use. Only the day and
- * month are given: never the year or age.
+ * church. Shared birthdays only count while a guardian's account is in use. Children with an
+ * account in use are left out: their own profile decides. Only the day and month are given:
+ * never the year or age.
  */
 export async function childBirthdays(
   prisma: Prisma,
@@ -48,6 +49,7 @@ export async function childBirthdays(
       firstName: true,
       lastName: true,
       dateOfBirth: true,
+      member: { select: { user: { select: ACTIVE_USER_FIELDS } } },
       guardians: {
         orderBy: { createdAt: 'asc' },
         select: {
@@ -65,6 +67,8 @@ export async function childBirthdays(
   });
   const birthdays: ChildBirthday[] = [];
   for (const child of children) {
+    // Once they've joined, their birthday is theirs to share from their own profile.
+    if (child.member && isActive(child.member.user)) continue;
     const month = child.dateOfBirth.getUTCMonth() + 1;
     const day = child.dateOfBirth.getUTCDate();
     const next = nextOccurrence(month, day, start);

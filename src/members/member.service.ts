@@ -689,6 +689,11 @@ export class MemberService {
       await tx.spouseRequest.deleteMany({
         where: { OR: [{ fromMemberId: id }, { toMemberId: id }] },
       });
+      // A child record that pointed at this account goes back to being kept by the parents.
+      await tx.child.updateMany({
+        where: { memberId: id },
+        data: { memberId: null },
+      });
       await tx.member.update({
         where: { id },
         data: {
