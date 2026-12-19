@@ -5,18 +5,14 @@ import { sealBirthDate } from './birth-date';
 
 const BATCH = 200;
 
-/**
- * Moves plaintext dates of birth into the encrypted columns and empties them: on startup, then
- * hourly to catch anything an older instance wrote during a deploy. A later migration drops the
- * plaintext columns.
- */
+/** Encrypts plaintext dates of birth at startup, and hourly for any an older instance writes. */
 @Injectable()
 export class BirthDateBackfillService implements OnApplicationBootstrap {
   private readonly logger = new Logger(BirthDateBackfillService.name);
 
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Finishes before the API takes requests. If the database fails, it retries hourly. */
+  /** Runs before the API takes requests; a failure is retried hourly. */
   async onApplicationBootstrap() {
     try {
       await this.run();
@@ -70,8 +66,7 @@ export class BirthDateBackfillService implements OnApplicationBootstrap {
     save: (id: string, dateOfBirth: Date) => Promise<{ count: number }>,
   ) {
     let done = 0;
-    // Rows changed by someone else meanwhile stay plaintext: skip past them, and the next run
-    // picks them up.
+    // Rows changed meanwhile are skipped and picked up next run.
     let skipped = 0;
     for (;;) {
       const rows = await load(skipped);

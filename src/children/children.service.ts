@@ -61,7 +61,7 @@ export class ChildrenService {
       where: { guardians: { some: { memberId } } },
       select: childSelect,
     });
-    // Oldest first. Dates of birth are encrypted, so this sorts here rather than in the database.
+    // Oldest first, sorted here because dates of birth are encrypted.
     return children
       .map((child) => presentChild(child, now))
       .sort(
