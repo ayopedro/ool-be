@@ -296,8 +296,8 @@ export class MemberService {
   }
 
   /**
-   * Marks the welcome step as done, so it isn't shown again. Their gender and date of birth must
-   * be on their profile first: the welcome step asks for both.
+   * Marks the welcome step as done, so it isn't shown again. Their date of birth must be on their
+   * profile first. The welcome step also asks for gender, where "prefer not to say" stays UNSPECIFIED.
    */
   async finishOnboarding(userId: string) {
     const member = await this.prisma.member.findUnique({
@@ -305,18 +305,14 @@ export class MemberService {
       select: {
         id: true,
         onboardedAt: true,
-        gender: true,
         encryptedDateOfBirth: true,
       },
     });
     if (!member) throw new NotFoundException('Member profile not found');
     if (member.onboardedAt) return { onboardedAt: member.onboardedAt };
-    if (
-      member.gender === MemberGender.UNSPECIFIED ||
-      !member.encryptedDateOfBirth
-    )
+    if (!member.encryptedDateOfBirth)
       throw new BadRequestException(
-        'Add your gender and date of birth to finish setting up your profile',
+        'Add your date of birth to finish setting up your profile',
       );
     return this.prisma.member.update({
       where: { id: member.id },

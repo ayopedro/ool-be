@@ -165,7 +165,7 @@ export class MemberController {
   @ApiOperation({
     summary: 'Finish (or skip) the welcome step',
     description:
-      'Their gender and date of birth must be on their profile first (PATCH /members/me); otherwise 400.',
+      'Their date of birth must be on their profile first (PATCH /members/me); otherwise 400. Gender may be left unspecified ("prefer not to say").',
   })
   @ApiEnvelope(200, {
     type: 'object',

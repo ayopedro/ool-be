@@ -32,18 +32,16 @@ describe('finishing the welcome step', () => {
     expect(update).toHaveBeenCalled();
   });
 
-  it('needs a gender', async () => {
+  it('finishes when they preferred not to say their gender', async () => {
     const { service, update } = setup({ gender: 'UNSPECIFIED' });
-    await expect(service.finishOnboarding('u1')).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
-    expect(update).not.toHaveBeenCalled();
+    await service.finishOnboarding('u1');
+    expect(update).toHaveBeenCalled();
   });
 
   it('needs a date of birth', async () => {
     const { service } = setup(sealBirthDate(null));
     await expect(service.finishOnboarding('u1')).rejects.toThrow(
-      /gender and date of birth/,
+      /date of birth/,
     );
   });
 
