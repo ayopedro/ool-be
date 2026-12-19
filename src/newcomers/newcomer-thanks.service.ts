@@ -25,6 +25,7 @@ export function thanksDue(now: Date) {
 /**
  * Every Sunday at 6pm, thanks the week's first-time visitors for coming, once each. Only
  * people who gave an email address, and not anyone who has told us they're not interested.
+ * It doesn't invite them to Oasis Connect: only people who asked for an account get that.
  */
 @Injectable()
 export class NewcomerThanksService {
@@ -89,7 +90,6 @@ export function newcomerThanks(firstName: string, email: string) {
   const site = frontendUrl();
   const base = site.startsWith('http') ? site : null;
   const newUrl = base ? `${base}/new` : null;
-  const signupUrl = base ? `${base}/signup` : null;
   const privacyUrl = base ? `${base}/privacy` : null;
   const text = [
     `Thank you for joining us, ${firstName}!`,
@@ -97,9 +97,6 @@ export function newcomerThanks(firstName: string, email: string) {
     'It was a joy to have you at Oasis of Life. We hope you felt at home, and that God met with you.',
     'We’d love to see you again. We meet every Sunday, and there’s plenty happening during the week too: house fellowships, groups and prayer.',
     ...(newUrl ? ['', `Find out what’s next: ${newUrl}`] : []),
-    ...(signupUrl
-      ? [`Join Oasis Connect, our members’ space: ${signupUrl}`]
-      : []),
     '',
     'God bless you,',
     'The Oasis of Life welcome team',
@@ -110,6 +107,6 @@ export function newcomerThanks(firstName: string, email: string) {
     to: email,
     subject: 'Thank you for joining us at Oasis of Life',
     text,
-    html: newcomerThanksEmailHtml({ firstName, newUrl, signupUrl, privacyUrl }),
+    html: newcomerThanksEmailHtml({ firstName, newUrl, privacyUrl }),
   };
 }

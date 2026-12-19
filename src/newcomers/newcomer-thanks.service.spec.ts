@@ -103,19 +103,20 @@ describe('NewcomerThanksService', () => {
 });
 
 describe('newcomerThanks', () => {
-  it('thanks them by name, with links to what next, joining and the privacy policy', () => {
+  it('thanks them by name, with links to what next and the privacy policy, but no Oasis Connect invitation', () => {
     process.env.FRONTEND_URL = 'https://oasis.example';
     const message = newcomerThanks('Grace', 'grace@example.com');
     expect(message.text).toContain('Thank you for joining us, Grace!');
     expect(message.text).toContain('https://oasis.example/new');
-    expect(message.text).toContain('https://oasis.example/signup');
+    expect(message.text).not.toContain('/signup');
+    expect(message.html).not.toContain('Oasis Connect');
     expect(message.html).toContain("href='https://oasis.example/privacy'");
     expect(message.html).toContain('just reply and let us know');
   });
 
   it('leaves out links when the website address is not set, and escapes names', () => {
     const message = newcomerThanks('<i>Eve</i>', 'eve@example.com');
-    expect(message.text).not.toContain('/signup');
+    expect(message.text).not.toContain('https://');
     expect(message.html).not.toContain('<i>Eve</i>');
   });
 });

@@ -167,7 +167,6 @@ export function signupReminderEmailHtml(view: {
 export function newcomerThanksEmailHtml(view: {
   firstName: string;
   newUrl: string | null;
-  signupUrl: string | null;
   privacyUrl: string | null;
 }): string {
   return render(newcomerThanks(view), 'It was lovely to have you with us');

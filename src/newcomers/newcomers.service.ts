@@ -1,13 +1,17 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationType, Prisma } from '../generated/prisma/client';
-import type { AuthenticatedUser } from '../auth/authenticated-request';
+import {
+  isAdminWith,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
 import { AccountInvitesService } from './account-invites.service';
 import { normalizePhoneNumber } from '../members/phone-number';
 
@@ -28,10 +32,15 @@ import type {
   UpdateNewcomerDto,
 } from './newcomers.dto';
 import { errorMessage } from '../common/errors';
-import { adminsWithScope } from '../auth/active-user';
 import { pageResult, pageWindow } from '../common/pagination';
+import {
+  NEWCOMERS_SCOPE,
+  followUpDepartmentSlug,
+  followUpTeam,
+  newcomersAccess,
+} from './newcomers-access';
 
-export const NEWCOMERS_SCOPE = 'newcomers:manage';
+export { NEWCOMERS_SCOPE };
 
 const listSelect = {
   id: true,
@@ -83,6 +92,41 @@ export class NewcomersService {
     private readonly prisma: PrismaService,
     private readonly invites: AccountInvitesService,
   ) {}
+
+  /** Whether this person follows up new members: an admin with the scope, or in the Follow-Up department. */
+  async access(user: AuthenticatedUser) {
+    if (isAdminWith(user, NEWCOMERS_SCOPE))
+      return newcomersAccess({
+        isAdminWithScope: true,
+        isDepartmentMember: false,
+        isDepartmentLeader: false,
+      });
+    const department = await this.prisma.department.findFirst({
+      where: { slug: followUpDepartmentSlug(), archived: false },
+      select: {
+        leaderUserId: true,
+        leader: { select: { member: { select: { userId: true } } } },
+        memberships: {
+          where: { member: { userId: user.id } },
+          select: { memberId: true },
+          take: 1,
+        },
+      },
+    });
+    return newcomersAccess({
+      isAdminWithScope: false,
+      isDepartmentMember: Boolean(department?.memberships.length),
+      isDepartmentLeader:
+        department?.leaderUserId === user.id ||
+        department?.leader?.member.userId === user.id,
+    });
+  }
+
+  async requireAccess(user: AuthenticatedUser) {
+    const access = await this.access(user);
+    if (!access.canView) throw new ForbiddenException();
+    return access;
+  }
 
   /** Someone new tells us about themselves on the website. */
   async submit(dto: PublicNewcomerDto, user?: AuthenticatedUser) {
@@ -296,7 +340,7 @@ export class NewcomersService {
     return result.status;
   }
 
-  /** Tells everyone who follows up new members. Never throws. */
+  /** Tells everyone who follows up new members, the Follow-Up department included. Never throws. */
   private async notifyTeam(
     record: { id: string; firstName: string; lastName: string },
     source: 'website' | 'team' | 'again',
@@ -305,7 +349,7 @@ export class NewcomersService {
     try {
       const team = await this.prisma.user.findMany({
         where: {
-          ...adminsWithScope(NEWCOMERS_SCOPE),
+          ...followUpTeam(),
           notificationTypeMutes: { none: { type } },
         },
         select: { id: true },
@@ -391,11 +435,7 @@ export class NewcomersService {
   async update(id: string, dto: UpdateNewcomerDto) {
     if (dto.assignedToUserId) {
       const assignee = await this.prisma.user.findFirst({
-        where: {
-          id: dto.assignedToUserId,
-          isActive: true,
-          roles: { some: { name: 'admin' } },
-        },
+        where: { id: dto.assignedToUserId, ...followUpTeam() },
         select: { id: true },
       });
       if (!assignee)
@@ -541,7 +581,7 @@ export class NewcomersService {
   /** People who can be given someone to follow up. */
   async team() {
     const users = await this.prisma.user.findMany({
-      where: adminsWithScope(NEWCOMERS_SCOPE),
+      where: followUpTeam(),
       select: {
         id: true,
         email: true,
