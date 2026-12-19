@@ -35,7 +35,8 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     environment:
-      name: production
+      # Created by Railway's GitHub integration; RAILWAY_TOKEN is stored here.
+      name: oasis-of-life / production
     steps:
       - uses: actions/checkout@v7
       - name: Install the Railway CLI
