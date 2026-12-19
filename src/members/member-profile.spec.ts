@@ -2,6 +2,7 @@ import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const memberId = '0d9f2c3e-1111-4a5b-8c9d-000000000001';
 
@@ -13,7 +14,7 @@ function record(overrides: Record<string, unknown> = {}) {
     lastName: 'Eze',
     phone: null,
     gender: 'FEMALE',
-    dateOfBirth: new Date('1990-12-08T00:00:00Z'),
+    ...sealBirthDate(new Date('1990-12-08T00:00:00Z')),
     ageVisible: false,
     weddingDate: new Date('2015-06-20T00:00:00Z'),
     celebrationsVisible: true,
@@ -105,7 +106,7 @@ describe('member profiles', () => {
   it('counts every member with a date of birth in the age statistics', async () => {
     const findMany = vi
       .fn()
-      .mockResolvedValue([{ dateOfBirth: new Date('1990-06-01T00:00:00Z') }]);
+      .mockResolvedValue([sealBirthDate(new Date('1990-06-01T00:00:00Z'))]);
     const prisma = {
       member: {
         count: vi.fn().mockResolvedValue(1),
@@ -115,7 +116,9 @@ describe('member profiles', () => {
     } as unknown as PrismaService;
     const overview = await new MemberService(prisma).overview();
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { dateOfBirth: { not: null } } }),
+      expect.objectContaining({
+        where: { encryptedDateOfBirth: { not: null } },
+      }),
     );
     expect(overview.ageBands).toHaveLength(1);
   });

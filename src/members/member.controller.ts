@@ -244,6 +244,7 @@ export class MemberController {
     return this.members.profile(request.user.id, id);
   }
 
+  @Audit('member_dates_view')
   @Get('admin/:id/dates')
   @ApiEnvelope(200, {
     type: 'object',

@@ -11,6 +11,7 @@ import type { CelebrationQueryDto } from '../members/member.dto';
 import { parseChildDateOfBirth } from './child-age';
 import { childBirthdays } from './child-birthdays';
 import { childSelect, presentChild } from './child-present';
+import { sealBirthDate } from '../personal-data/birth-date';
 import type {
   AddGuardianDto,
   CreateChildDto,
@@ -58,10 +59,16 @@ export class ChildrenService {
     const memberId = await this.memberId(userId);
     const children = await this.prisma.child.findMany({
       where: { guardians: { some: { memberId } } },
-      orderBy: [{ dateOfBirth: 'asc' }, { id: 'asc' }],
       select: childSelect,
     });
-    return children.map((child) => presentChild(child, now));
+    // Oldest first. Dates of birth are encrypted, so this sorts here rather than in the database.
+    return children
+      .map((child) => presentChild(child, now))
+      .sort(
+        (a, b) =>
+          a.dateOfBirth.localeCompare(b.dateOfBirth) ||
+          a.id.localeCompare(b.id),
+      );
   }
 
   /** Upcoming birthdays guardians chose to share with the church, soonest first. */
@@ -106,7 +113,7 @@ export class ChildrenService {
       data: {
         firstName: cleanName(dto.firstName, 'First name') as string,
         lastName: cleanName(dto.lastName, 'Last name') as string,
-        dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now),
+        ...sealBirthDate(parseChildDateOfBirth(dto.dateOfBirth, now)),
         birthdayShared: dto.birthdayShared ?? false,
         guardians: {
           create: [{ memberId }, ...(spouse ? [{ memberId: spouse.id }] : [])],
@@ -139,7 +146,7 @@ export class ChildrenService {
         firstName: cleanName(dto.firstName, 'First name'),
         lastName: cleanName(dto.lastName, 'Last name'),
         ...(dto.dateOfBirth !== undefined
-          ? { dateOfBirth: parseChildDateOfBirth(dto.dateOfBirth, now) }
+          ? sealBirthDate(parseChildDateOfBirth(dto.dateOfBirth, now))
           : {}),
         birthdayShared: dto.birthdayShared,
       },

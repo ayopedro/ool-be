@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { presentChild, type ChildRecord } from './child-present';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const child = (dateOfBirth: string): ChildRecord => ({
   id: 'child',
   firstName: 'Tolu',
   lastName: 'Ade',
-  dateOfBirth: new Date(`${dateOfBirth}T00:00:00Z`),
+  ...sealBirthDate(new Date(`${dateOfBirth}T00:00:00Z`)),
   guardians: [{ member: { id: 'parent', firstName: 'Ayo', lastName: 'Ade' } }],
 });
 
@@ -53,7 +54,7 @@ describe('presentChild', () => {
             id: 'tolu-member',
             firstName: 'Tolulope',
             lastName: 'Ade',
-            dateOfBirth: new Date('2010-02-02T00:00:00Z'),
+            ...sealBirthDate(new Date('2010-02-02T00:00:00Z')),
             user: { isActive },
           },
         },

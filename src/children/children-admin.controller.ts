@@ -30,6 +30,7 @@ import {
 export class ChildrenAdminController {
   constructor(private readonly children: ChildrenAdminService) {}
 
+  @Audit('children_admin_view')
   @Get()
   @AdminScopes('children:read')
   @ApiEnvelope(200, childPage)
@@ -42,6 +43,7 @@ export class ChildrenAdminController {
     return this.children.list(query);
   }
 
+  @Audit('children_admin_view')
   @Get('birthdays')
   @AdminScopes('children:read')
   @ApiEnvelope(200, childList)

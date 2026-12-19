@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { childBirthdayItems, childBirthdays } from './child-birthdays';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const active = { isActive: true, isSuspended: false, emailVerified: true };
 const guardian = (id: string, user = active) => ({
@@ -10,7 +11,7 @@ const child = (id: string, dateOfBirth: string, guardians: unknown[]) => ({
   id,
   firstName: id,
   lastName: 'Ade',
-  dateOfBirth: new Date(`${dateOfBirth}T00:00:00Z`),
+  ...sealBirthDate(new Date(`${dateOfBirth}T00:00:00Z`)),
   guardians,
 });
 

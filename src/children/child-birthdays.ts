@@ -48,7 +48,8 @@ export async function childBirthdays(
       id: true,
       firstName: true,
       lastName: true,
-      dateOfBirth: true,
+      birthMonth: true,
+      birthDay: true,
       member: { select: { user: { select: ACTIVE_USER_FIELDS } } },
       guardians: {
         orderBy: { createdAt: 'asc' },
@@ -69,8 +70,8 @@ export async function childBirthdays(
   for (const child of children) {
     // Once they've joined, their birthday is theirs to share from their own profile.
     if (child.member && isActive(child.member.user)) continue;
-    const month = child.dateOfBirth.getUTCMonth() + 1;
-    const day = child.dateOfBirth.getUTCDate();
+    const { birthMonth: month, birthDay: day } = child;
+    if (!month || !day) continue;
     const next = nextOccurrence(month, day, start);
     if (next.daysAway > days) continue;
     birthdays.push({

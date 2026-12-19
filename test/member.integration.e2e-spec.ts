@@ -25,6 +25,7 @@ import {
 } from '../src/members/member.dto';
 import { MemberService } from '../src/members/member.service';
 import { AuthEmailProcessor } from '../src/messaging/auth-email.processor';
+import { sealBirthDate } from '../src/personal-data/birth-date';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const redisUrl = process.env.TEST_REDIS_URL;
@@ -149,7 +150,7 @@ describe.skipIf(!databaseUrl || !redisUrl)(
               lastName: 'Example',
               gender: 'FEMALE',
               ageBand: 'AGE_55_PLUS',
-              dateOfBirth: new Date(`${dob}T00:00:00Z`),
+              ...sealBirthDate(new Date(`${dob}T00:00:00Z`)),
             },
           },
         },

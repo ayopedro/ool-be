@@ -15,6 +15,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule, JwtService } from '@nestjs/jwt';
 import { BullModule } from '@nestjs/bullmq';
 import { ScheduleModule } from '@nestjs/schedule';
+import { PersonalDataModule } from './personal-data/personal-data.module';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -148,6 +149,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     MessagingModule,
     LoggingModule,
     DatabaseModule,
+    PersonalDataModule,
     AuditModule,
     GroupsModule,
     FellowshipsModule,
