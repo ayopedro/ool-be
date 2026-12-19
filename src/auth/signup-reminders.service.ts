@@ -178,16 +178,14 @@ export function signupReminder(view: {
   const text = [
     greeting,
     '',
-    'You started creating an account on Oasis Connect, the Oasis of Life members’ space, but didn’t finish.',
-    `Finish signing up here, and we’ll send you a new code: ${link}`,
+    'Finish creating your Oasis Connect account. It takes a minute.',
+    link,
     ...(removeOn
       ? [
           '',
-          `If you don’t finish by ${removeOn}, we’ll delete the details you gave us. You can always sign up again later.`,
+          `Not finished by ${removeOn}? We’ll delete the details you gave us.`,
         ]
       : []),
-    '',
-    'If this wasn’t you, you can ignore this email.',
   ].join('\n');
   return {
     to: view.email,

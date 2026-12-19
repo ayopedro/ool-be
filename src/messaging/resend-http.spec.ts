@@ -104,6 +104,11 @@ describe('Resend HTTP delivery', () => {
         filename: 'rccg-logo.png',
         content_id: 'rccg-logo',
       },
+      {
+        content: expect.stringMatching(/^iVBORw0KGgo/),
+        filename: 'oasis-logo-white.png',
+        content_id: 'oasis-logo',
+      },
     ]);
   });
 });

@@ -1,26 +1,21 @@
-<h1 style='margin:0 0 6px;color:#1f0f3e;font-size:24px;line-height:32px;'>Your week at Oasis of Life</h1>
-<p style='margin:0 0 24px;color:#6e6377;'>Hello {{firstName}}, here's what's coming up{{#if announcements.length}} and what's new{{/if}}.</p>
+{{#> heading}}Your week, {{firstName}}{{/heading}}
 {{#if serving.length}}
-<h2 style='margin:0 0 10px;color:#3c1076;font-size:17px;'>You're serving</h2>
-<ul style='margin:0 0 24px;padding:0;list-style:none;'>
-  {{#each serving}}<li style='margin:0 0 8px;'><strong>{{title}}</strong><br><span style='color:#6e6377;font-size:14px;'>{{when}}</span></li>{{/each}}
-</ul>
+<h2 class='ool-h2' style='margin:24px 0 4px;color:#1c162b;font-family:Sora,"Segoe UI",Arial,sans-serif;font-size:18px;line-height:25px;font-weight:700;'>You're serving</h2>
+<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0'>
+  {{#each serving}}<tr><td class='ool-rule' style='padding:10px 0;border-bottom:1px solid #ebe5ef;'><span class='ool-strong' style='color:#1c162b;font-weight:700;'>{{title}}</span><br /><span class='ool-muted' style='color:#645770;font-size:15px;'>{{when}}</span></td></tr>{{/each}}
+</table>
 {{/if}}
 {{#if events.length}}
-<h2 style='margin:0 0 10px;color:#3c1076;font-size:17px;'>Coming up this week</h2>
-<ul style='margin:0 0 24px;padding:0;list-style:none;'>
-  {{#each events}}<li style='margin:0 0 12px;'>{{#if url}}<a href='{{url}}' style='color:#1f0f3e;font-weight:bold;text-decoration:none;'>{{title}}</a>{{else}}<strong>{{title}}</strong>{{/if}}<br><span style='color:#6e6377;font-size:14px;'>{{when}}{{#if location}} · {{location}}{{/if}}{{#if host}} · {{host}}{{/if}}</span></li>{{/each}}
-</ul>
+<h2 class='ool-h2' style='margin:24px 0 4px;color:#1c162b;font-family:Sora,"Segoe UI",Arial,sans-serif;font-size:18px;line-height:25px;font-weight:700;'>Coming up</h2>
+<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0'>
+  {{#each events}}<tr><td class='ool-rule' style='padding:10px 0;border-bottom:1px solid #ebe5ef;'>{{#if url}}<a class='ool-link' href='{{url}}' style='color:#3c1076;font-weight:700;text-decoration:none;'>{{title}}</a>{{else}}<span class='ool-strong' style='color:#1c162b;font-weight:700;'>{{title}}</span>{{/if}}<br /><span class='ool-muted' style='color:#645770;font-size:15px;'>{{when}}{{#if location}} · {{location}}{{/if}}</span></td></tr>{{/each}}
+</table>
 {{/if}}
 {{#if announcements.length}}
-<h2 style='margin:0 0 10px;color:#3c1076;font-size:17px;'>Announcements</h2>
-<ul style='margin:0 0 24px;padding:0;list-style:none;'>
-  {{#each announcements}}<li style='margin:0 0 14px;'>{{#if url}}<a href='{{url}}' style='color:#1f0f3e;font-weight:bold;text-decoration:none;'>{{title}}</a>{{else}}<strong>{{title}}</strong>{{/if}}<br><span style='color:#4c3e5d;font-size:14px;'>{{excerpt}}</span></li>{{/each}}
-</ul>
+<h2 class='ool-h2' style='margin:24px 0 4px;color:#1c162b;font-family:Sora,"Segoe UI",Arial,sans-serif;font-size:18px;line-height:25px;font-weight:700;'>News</h2>
+<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0'>
+  {{#each announcements}}<tr><td class='ool-rule' style='padding:10px 0;border-bottom:1px solid #ebe5ef;'>{{#if url}}<a class='ool-link' href='{{url}}' style='color:#3c1076;font-weight:700;text-decoration:none;'>{{title}}</a>{{else}}<span class='ool-strong' style='color:#1c162b;font-weight:700;'>{{title}}</span>{{/if}}</td></tr>{{/each}}
+</table>
 {{/if}}
-{{#unless hasContent}}<p style='margin:0 0 24px;'>Nothing new this week. See you on Sunday!</p>{{/unless}}
-{{#if hasCalendar}}<p style='margin:0 0 24px;color:#6e6377;font-size:14px;'>The attached calendar file adds this week's events to your calendar.</p>{{/if}}
-<p style='margin:28px 0 0;padding-top:20px;border-top:1px solid #e8edf1;font-size:13px;line-height:20px;color:#6e6377;'>
-  You get this because you chose the weekly summary.{{#if settingsUrl}} <a href='{{settingsUrl}}' style='color:#391171;'>Email settings</a> ·{{/if}}
-  <a href='{{unsubscribeUrl}}' style='color:#391171;text-decoration:underline;'>Unsubscribe</a>
-</p>
+{{#unless hasContent}}<p style='margin:0;'>Nothing new this week. See you on Sunday!</p>{{/unless}}
+{{#> mailing-note}}Weekly summary.{{/mailing-note}}

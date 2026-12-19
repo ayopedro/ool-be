@@ -47,7 +47,7 @@ export class AuthEmailProcessor extends WorkerHost {
     await this.messaging.sendAuth({
       to: user.email,
       subject: isVerification ? 'Verify your email' : 'Reset your password',
-      text: `Your ${isVerification ? 'verification' : 'password reset'} code is ${code}. It expires 10 minutes after it was generated.`,
+      text: `Your ${isVerification ? 'verification' : 'password reset'} code is ${code}. It expires in 10 minutes. Never share it.`,
       html: authenticationEmailHtml(isVerification, code),
     });
   }

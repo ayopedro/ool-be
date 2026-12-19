@@ -4,6 +4,12 @@ import { join } from 'node:path';
 import { emailChurch } from './email-church';
 
 const templatesPath = join(__dirname, 'templates');
+// Shared pieces every email uses, so buttons, headings and small print look the same everywhere.
+for (const name of ['button', 'heading', 'small-print', 'mailing-note'])
+  Handlebars.registerPartial(
+    name,
+    readFileSync(join(templatesPath, 'partials', `${name}.hbs`), 'utf8'),
+  );
 const layout = Handlebars.compile(
   readFileSync(join(templatesPath, 'layout.hbs'), 'utf8'),
 );
@@ -33,6 +39,7 @@ const newcomerThanks = Handlebars.compile(
 );
 
 export const EMAIL_LOGO_CID = 'rccg-logo';
+export const EMAIL_OASIS_LOGO_CID = 'oasis-logo';
 
 export interface InlineImage {
   cid: string;
@@ -41,19 +48,27 @@ export interface InlineImage {
   content: Buffer;
 }
 
-const logo: InlineImage = {
-  cid: EMAIL_LOGO_CID,
-  filename: 'rccg-logo.png',
-  contentType: 'image/png',
-  content: readFileSync(join(templatesPath, 'assets', 'rccg-logo.png')),
-};
+function image(cid: string, filename: string): InlineImage {
+  return {
+    cid,
+    filename,
+    contentType: 'image/png',
+    content: readFileSync(join(templatesPath, 'assets', filename)),
+  };
+}
+
+/** The RCCG emblem in the footer, and the white Oasis of Life logo in the header. */
+const images = [
+  image(EMAIL_LOGO_CID, 'rccg-logo.png'),
+  image(EMAIL_OASIS_LOGO_CID, 'oasis-logo-white.png'),
+];
 
 /**
  * Images the HTML embeds with `cid:` references. Providers attach them inline,
  * so they show without the recipient allowing remote images.
  */
 export function inlineImagesFor(html: string | undefined): InlineImage[] {
-  return html?.includes(`cid:${EMAIL_LOGO_CID}`) ? [logo] : [];
+  return images.filter((item) => html?.includes(`cid:${item.cid}`));
 }
 
 /** The public website, for links in the footer (left out when it isn't configured). */
@@ -66,6 +81,7 @@ function render(body: string, preheader?: string): string {
   return layout({
     body,
     logoCid: EMAIL_LOGO_CID,
+    oasisLogoCid: EMAIL_OASIS_LOGO_CID,
     preheader,
     siteUrl: siteUrl(),
     church: emailChurch(),

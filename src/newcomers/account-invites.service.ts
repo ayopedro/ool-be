@@ -112,7 +112,7 @@ export class AccountInvitesService {
       await this.messaging.sendAuth({
         to: email,
         subject: 'Welcome to Oasis of Life: finish your profile',
-        text: `Welcome to Oasis of Life, ${firstName}! Choose a password to finish your profile: ${link}\n\nThis link works for ${INVITE_DAYS} days.`,
+        text: `Welcome, ${firstName}! Your Oasis Connect account is ready. Choose a password to get started: ${link}\n\nThis link works for ${INVITE_DAYS} days.`,
         html: inviteEmailHtml(firstName, link),
       });
     } catch (error) {

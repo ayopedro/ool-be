@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   EMAIL_LOGO_CID,
+  EMAIL_OASIS_LOGO_CID,
   inlineImagesFor,
   authenticationEmailHtml,
   newsletterCampaignEmailHtml,
@@ -8,7 +9,7 @@ import {
 } from './email-templates';
 
 describe('email templates', () => {
-  it('shows the RCCG logo in every email as an inline image', () => {
+  it('shows the Oasis of Life logo and the RCCG emblem in every email as inline images', () => {
     for (const html of [
       authenticationEmailHtml(false, '123456'),
       newsletterConfirmationEmailHtml('https://example.test'),
@@ -16,13 +17,17 @@ describe('email templates', () => {
     ]) {
       expect(html).toContain(`src='cid:${EMAIL_LOGO_CID}'`);
       expect(html).toContain("alt='RCCG logo'");
-      const [logo] = inlineImagesFor(html);
-      expect(logo).toMatchObject({
-        cid: EMAIL_LOGO_CID,
-        contentType: 'image/png',
-      });
-      // PNG signature
-      expect(logo.content.subarray(1, 4).toString()).toBe('PNG');
+      expect(html).toContain(`src='cid:${EMAIL_OASIS_LOGO_CID}'`);
+      const images = inlineImagesFor(html);
+      expect(images.map((image) => image.cid)).toEqual([
+        EMAIL_LOGO_CID,
+        EMAIL_OASIS_LOGO_CID,
+      ]);
+      for (const image of images) {
+        expect(image.contentType).toBe('image/png');
+        // PNG signature
+        expect(image.content.subarray(1, 4).toString()).toBe('PNG');
+      }
     }
     expect(inlineImagesFor('<p>No logo</p>')).toEqual([]);
     expect(inlineImagesFor(undefined)).toEqual([]);
@@ -34,7 +39,7 @@ describe('email templates', () => {
     expect(html).toContain('RCCG Oasis of Life');
     expect(html).toContain('Verify your email');
     expect(html).toContain('&lt;123&amp;&gt;');
-    expect(html).toContain('It expires 10 minutes after it was generated.');
+    expect(html).toContain('It expires in 10 minutes.');
     expect(html).toMatch(/role=['"]presentation['"]/);
   });
 
@@ -46,10 +51,8 @@ describe('email templates', () => {
     expect(html).toContain(
       'https://example.test/confirm?a&#x3D;1&amp;b&#x3D;2',
     );
-    expect(html).toMatch(
-      /Confirm your newsletter subscription within 24\s+hours:/,
-    );
-    expect(html).toContain('If you did not request this, ignore this email.');
+    expect(html).toContain('Confirm your subscription');
+    expect(html).toContain('This link works for 24 hours.');
   });
 
   it('keeps newsletter-authored HTML intact and escapes the unsubscribe URL', () => {
@@ -65,5 +68,11 @@ describe('email templates', () => {
       'https://example.test/unsubscribe?a&#x3D;1&amp;b&#x3D;2',
     );
     expect(html).toContain('>Unsubscribe</a>');
+  });
+
+  it('supports dark mode', () => {
+    const html = authenticationEmailHtml(true, '123456');
+    expect(html).toContain("name='color-scheme' content='light dark'");
+    expect(html).toContain('@media (prefers-color-scheme: dark)');
   });
 });
