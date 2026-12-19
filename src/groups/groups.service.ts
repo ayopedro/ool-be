@@ -94,7 +94,12 @@ export class GroupsService {
     return group;
   }
 
-  create(data: CreateGroupDto) {
+  create(dto: CreateGroupDto) {
+    const data = {
+      ...dto,
+      leader: dto.leader ?? '',
+      activities: dto.activities ?? '',
+    };
     return this.prisma.$transaction(
       async (tx) => {
         await lockOwnerMemberships(tx);
