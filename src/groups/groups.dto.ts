@@ -25,15 +25,21 @@ export class CreateGroupDto {
   @MaxLength(10000)
   description: string;
 
+  @ApiPropertyOptional({
+    description: "The leader's name as shown on the group. Empty for none yet.",
+  })
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(200)
-  leader: string;
+  leader?: string;
 
+  @ApiPropertyOptional({
+    description: 'One activity per line. Empty for none yet.',
+  })
+  @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(10000)
-  activities: string;
+  activities?: string;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
