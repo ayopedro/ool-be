@@ -1,0 +1,47 @@
+# Publishing a GitHub release (for example v1.4.0) checks that tag and deploys
+# it to the Railway production environment. Merges to main keep going to staging.
+name: Release to production
+
+on:
+  release:
+    types: [published]
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+        env:
+          # prisma generate needs a URL; nothing connects to it.
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      - run: pnpm exec tsc -p tsconfig.build.json --noEmit
+      - run: pnpm run lint
+      - run: pnpm test
+
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Railway CLI
+        run: npm install --global @railway/cli@5
+      - name: Deploy ool-be to production
+        run: railway up --ci --service ool-be
+        env:
+          # A Railway project token for the production environment.
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
