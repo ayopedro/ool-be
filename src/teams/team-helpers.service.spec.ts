@@ -112,4 +112,26 @@ describe('Team helpers', () => {
       hasTeamPermission(db, 'fellowship', 'f1', 'u2', 'ROTA'),
     ).resolves.toBe(false);
   });
+
+  it('keeps a department’s helpers to its leader, even from admins', async () => {
+    const findFirst = vi.fn().mockResolvedValue({
+      leaderUserId: 'u1',
+      leader: null,
+    });
+    const helpers = new TeamHelpersService({
+      department: { findFirst },
+    } as unknown as PrismaService);
+    const admin = {
+      id: 'u3',
+      isSuperAdmin: true,
+      roles: [{ name: 'admin', scopes: [] }],
+      permissionProfiles: [],
+    } as unknown as AuthenticatedUser;
+    await expect(
+      helpers.list('department', 'd1', admin),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      helpers.list('department', 'd1', member),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
 });

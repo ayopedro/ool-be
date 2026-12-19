@@ -3,6 +3,8 @@ import { TeamPermission } from '../generated/prisma/enums';
 export type DepartmentWallAccess = {
   /** Whether they belong to it (managers can use the wall without joining). */
   isMember: boolean;
+  /** Whether they lead it. Only the leader chooses a department's helpers. */
+  isLeader: boolean;
   canView: boolean;
   canPost: boolean;
   canModerate: boolean;
@@ -31,6 +33,7 @@ export function departmentWallAccess(input: {
   const canPost = input.isMember || canManage;
   return {
     isMember: input.isMember,
+    isLeader: input.isLeader,
     canView: canPost || input.canViewAll,
     canPost,
     canModerate: canManage || permissions.includes(TeamPermission.WALL),
