@@ -32,7 +32,7 @@ const message = {
 describe('inline logo delivery', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('embeds the logo as a cid attachment over SMTP', async () => {
+  it('embeds the logos as cid attachments over SMTP', async () => {
     sendMail.mockResolvedValue({ accepted: [message.to] });
     await service({
       provider: MessageProvider.Smtp,
@@ -50,10 +50,16 @@ describe('inline logo delivery', () => {
         contentType: 'image/png',
         cid: 'rccg-logo',
       },
+      {
+        filename: 'oasis-logo-white.png',
+        content: expect.any(Buffer),
+        contentType: 'image/png',
+        cid: 'oasis-logo',
+      },
     ]);
   });
 
-  it('embeds the logo as an inline attachment with SendGrid', async () => {
+  it('embeds the logos as inline attachments with SendGrid', async () => {
     const fetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetch);
     await service({
@@ -69,6 +75,13 @@ describe('inline logo delivery', () => {
         type: 'image/png',
         disposition: 'inline',
         content_id: 'rccg-logo',
+      },
+      {
+        content: expect.stringMatching(/^iVBORw0KGgo/),
+        filename: 'oasis-logo-white.png',
+        type: 'image/png',
+        disposition: 'inline',
+        content_id: 'oasis-logo',
       },
     ]);
   });

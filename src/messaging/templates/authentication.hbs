@@ -1,7 +1,4 @@
-<h1 style='margin:0 0 12px;color:#1f0f3e;font-size:24px;line-height:32px;'>{{#if isVerification}}Verify your email{{else}}Reset your password{{/if}}</h1>
-<p style='margin:0 0 20px;'>{{#if isVerification}}Welcome to the Oasis of Life family! We’re so glad you’re here.{{else}}We received a request to reset the password on your Oasis of Life account.{{/if}} Your
-  {{#if isVerification}}verification{{else}}password reset{{/if}}
-  code is:</p>
-<p style='margin:0 0 20px;padding:18px;text-align:center;background-color:#f8f5fa;border:1px dashed #b89fc7;border-radius:12px;color:#1f0f3e;font-family:"Courier New",Courier,monospace;font-size:32px;font-weight:bold;letter-spacing:10px;line-height:38px;'>{{code}}</p>
-<p style='margin:0 0 16px;'>It expires 10 minutes after it was generated.</p>
-<p style='margin:0;padding:12px 16px;background-color:#f7f6f8;border-radius:8px;color:#60516d;font-size:13px;line-height:20px;'>🔒 Never share this code. Our team will never ask you for it. If you didn’t ask for this, you can safely ignore this email.</p>
+{{#> heading}}{{#if isVerification}}Verify your email{{else}}Reset your password{{/if}}{{/heading}}
+<p style='margin:0 0 16px;'>Your code:</p>
+<p class='ool-code' style='margin:0 0 20px;padding:20px 12px;text-align:center;background-color:#f5f0f9;border:1px solid #e4d9ee;border-radius:12px;color:#21123f;font-family:Sora,"Segoe UI",Arial,sans-serif;font-size:36px;font-weight:700;letter-spacing:12px;line-height:42px;'>{{code}}</p>
+{{#> small-print}}It expires in 10 minutes. Never share it. Didn’t ask for this? Ignore this email.{{/small-print}}

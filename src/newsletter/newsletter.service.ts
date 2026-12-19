@@ -100,7 +100,7 @@ export class NewsletterService {
     await this.messaging.send({
       to: email,
       subject: 'Confirm your newsletter subscription',
-      text: `Confirm your newsletter subscription within 24 hours: ${link}\n\nIf you did not request this, ignore this email.`,
+      text: `Confirm your newsletter subscription: ${link}\n\nThis link works for 24 hours. Didn’t sign up? Ignore this email.`,
       html: newsletterConfirmationEmailHtml(link),
     });
   }

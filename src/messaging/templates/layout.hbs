@@ -1,75 +1,82 @@
 <!doctype html>
-<html lang='en-GB'>
+<html lang='en-GB' xmlns='http://www.w3.org/1999/xhtml'>
   <head>
     <meta charset='utf-8' />
     <meta name='viewport' content='width=device-width, initial-scale=1' />
-    <meta name='color-scheme' content='light' />
+    <meta name='x-apple-disable-message-reformatting' />
+    <meta name='color-scheme' content='light dark' />
+    <meta name='supported-color-schemes' content='light dark' />
     <title>Oasis of Life</title>
+    <link href='https://fonts.googleapis.com/css2?family=Sora:wght@600;700&amp;family=Source+Sans+3:wght@400;600;700&amp;display=swap' rel='stylesheet' />
+    <style>
+      :root { color-scheme: light dark; supported-color-schemes: light dark; }
+      body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+      a { color: #3c1076; }
+      .ool-content h2 { margin: 28px 0 10px; color: #1c162b; font-family: Sora, 'Segoe UI', Arial, sans-serif; font-size: 20px; line-height: 28px; font-weight: 700; }
+      .ool-content h3 { margin: 24px 0 8px; color: #1c162b; font-family: Sora, 'Segoe UI', Arial, sans-serif; font-size: 17px; line-height: 24px; font-weight: 700; }
+      .ool-content p { margin: 0 0 16px; }
+      .ool-content ul, .ool-content ol { margin: 0 0 16px; padding-left: 22px; }
+      .ool-content li { margin: 0 0 6px; }
+      .ool-content blockquote { margin: 0 0 16px; padding: 0 0 0 18px; color: #3c1076; font-family: Sora, 'Segoe UI', Arial, sans-serif; font-size: 19px; line-height: 29px; }
+      .ool-content a { color: #3c1076; text-decoration: underline; }
+      @media (max-width: 620px) {
+        .ool-pad { padding-left: 22px !important; padding-right: 22px !important; }
+        .ool-h1 { font-size: 24px !important; line-height: 31px !important; }
+        .ool-code { font-size: 30px !important; letter-spacing: 8px !important; }
+      }
+      /* Dark mode: Apple Mail, iOS Mail, Outlook for Mac and others that honour the system setting. */
+      @media (prefers-color-scheme: dark) {
+        .ool-page, body { background-color: #0d0718 !important; }
+        .ool-card { background-color: #1a1130 !important; border-color: #2c2145 !important; }
+        .ool-text, .ool-content { color: #ddd2ec !important; }
+        .ool-h1, .ool-h2, .ool-strong, .ool-content h2, .ool-content h3 { color: #ffffff !important; }
+        .ool-muted { color: #b3a5c8 !important; }
+        .ool-faint { color: #968aab !important; }
+        .ool-link, .ool-content a, a.ool-link { color: #d9c8f2 !important; }
+        .ool-rule { border-color: #2f2448 !important; }
+        .ool-panel { background-color: #231839 !important; border-color: #33264f !important; }
+        .ool-code { background-color: #231839 !important; color: #ffffff !important; border-color: #3d2d5e !important; }
+        .ool-btn { background-color: #d9c8f2 !important; }
+        .ool-btn a { color: #1c162b !important; }
+        .ool-content blockquote { color: #d9c8f2 !important; }
+        .ool-emblem { background-color: #ffffff !important; }
+      }
+      /* Outlook.com and the Outlook apps mark dark mode with these attributes. */
+      [data-ogsc] .ool-text, [data-ogsc] .ool-content { color: #ddd2ec !important; }
+      [data-ogsc] .ool-h1, [data-ogsc] .ool-h2, [data-ogsc] .ool-strong { color: #ffffff !important; }
+      [data-ogsc] .ool-muted { color: #b3a5c8 !important; }
+      [data-ogsc] .ool-link { color: #d9c8f2 !important; }
+      [data-ogsb] .ool-page { background-color: #0d0718 !important; }
+      [data-ogsb] .ool-card { background-color: #1a1130 !important; }
+      [data-ogsb] .ool-panel, [data-ogsb] .ool-code { background-color: #231839 !important; }
+      [data-ogsb] .ool-btn { background-color: #d9c8f2 !important; }
+      [data-ogsc] .ool-btn a { color: #1c162b !important; }
+    </style>
   </head>
-  <body style='margin:0;padding:0;background-color:#f1eef3;color:#281d3d;font-family:Arial,Helvetica,sans-serif;'>
-    {{#if preheader}}<div style='display:none;max-height:0;overflow:hidden;opacity:0;color:#f1eef3;'>{{preheader}}</div>{{/if}}
-    <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='background-color:#f1eef3;'>
+  <body class='ool-page' style='margin:0;padding:0;background-color:#f3eff6;'>
+    {{#if preheader}}<div style='display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px;color:#f3eff6;'>{{preheader}}&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;&#8199;&#847;</div>{{/if}}
+    <table role='presentation' class='ool-page' width='100%' cellpadding='0' cellspacing='0' border='0' style='background-color:#f3eff6;'>
       <tr>
-        <td align='center' style='padding:32px 12px;'>
+        <td align='center' style='padding:28px 12px 8px;'>
           <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='max-width:600px;'>
+            <!-- Header: a flat brand panel with the white Oasis of Life logo, the same in light and dark. -->
             <tr>
-              <td style='padding:28px 32px;background-color:#3c1076;background-image:linear-gradient(135deg,#1f0f3e 0%,#3c1076 65%,#622896 100%);border-radius:16px 16px 0 0;'>
-                <table role='presentation' cellpadding='0' cellspacing='0' border='0'>
-                  <tr>
-                    <td style='padding:0 16px 0 0;vertical-align:middle;'>
-                      <img src='cid:{{logoCid}}' width='60' height='60' alt='RCCG logo' style='display:block;width:60px;height:60px;border:0;border-radius:50%;background-color:#ffffff;outline:none;text-decoration:none;' />
-                    </td>
-                    <td style='vertical-align:middle;'>
-                      <p style='margin:0;color:#ffffff;font-size:20px;font-weight:bold;letter-spacing:0.2px;'>Oasis of Life</p>
-                      <p style='margin:4px 0 0;color:#decfe7;font-size:13px;line-height:19px;'>RCCG Oasis of Life · A parish of the Redeemed Christian Church of God</p>
-                    </td>
-                  </tr>
-                </table>
+              <td class='ool-pad' style='padding:26px 36px;background-color:#21123f;border-radius:14px 14px 0 0;'>
+                <img src='cid:{{oasisLogoCid}}' width='132' height='66' alt='RCCG Oasis of Life' style='display:block;width:132px;height:66px;border:0;outline:none;text-decoration:none;color:#ffffff;font-family:Arial,sans-serif;font-size:18px;font-weight:bold;' />
               </td>
             </tr>
+            <!-- Body -->
             <tr>
-              <td style='height:4px;line-height:4px;font-size:0;background-color:#e0338a;'>&nbsp;</td>
-            </tr>
-            <tr>
-              <td style='padding:36px 32px 28px;background-color:#ffffff;font-size:16px;line-height:26px;color:#382b4c;'>
+              <td class='ool-card ool-pad ool-text' style='padding:40px 36px 36px;background-color:#ffffff;border:1px solid #ebe5ef;border-top:0;border-radius:0 0 14px 14px;color:#3d3350;font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;font-size:17px;line-height:27px;'>
                 {{{body}}}
               </td>
             </tr>
-            {{#if church.services.length}}
+            <!-- Footer -->
             <tr>
-              <td style='padding:0 32px 28px;background-color:#ffffff;'>
-                <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='background-color:#f8f5fa;border:1px solid #e8e0ec;border-radius:12px;'>
-                  <tr>
-                    <td style='padding:20px 22px;'>
-                      <p style='margin:0 0 12px;color:#3c1076;font-size:12px;font-weight:bold;letter-spacing:1.2px;text-transform:uppercase;'>Join us this week</p>
-                      <table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' style='font-size:14px;line-height:21px;color:#382b4c;'>
-                        {{#each church.services}}
-                        <tr>
-                          <td style='padding:4px 0;font-weight:bold;'>{{label}}</td>
-                          <td align='right' style='padding:4px 0;color:#60516d;'>{{times}}</td>
-                        </tr>
-                        {{/each}}
-                      </table>
-                      {{#if church.where}}<p style='margin:12px 0 0;color:#60516d;font-size:13px;line-height:20px;'>{{church.where}}</p>{{/if}}
-                      {{#if siteUrl}}<p style='margin:14px 0 0;'><a href='{{siteUrl}}/visit' style='display:inline-block;padding:10px 18px;background-color:#3c1076;border-radius:999px;color:#ffffff;font-size:14px;font-weight:bold;text-decoration:none;'>Plan your visit</a></p>{{/if}}
-                    </td>
-                  </tr>
-                </table>
-              </td>
-            </tr>
-            {{/if}}
-            <tr>
-              <td style='padding:0 32px 32px;background-color:#ffffff;border-radius:0 0 16px 16px;'>
-                <p style='margin:0;padding:16px 20px;border-left:3px solid #e0338a;background-color:#fbf0f6;color:#4a1f45;font-family:Georgia,"Times New Roman",serif;font-size:15px;font-style:italic;line-height:24px;'>“The Lord bless you and keep you; the Lord make his face shine on you and be gracious to you.” <span style='font-style:normal;font-size:13px;color:#8a3a6e;'>Numbers 6:24–25</span></p>
-              </td>
-            </tr>
-            <tr>
-              <td style='padding:24px 32px;color:#6e6377;font-size:12px;line-height:19px;text-align:center;'>
-                <p style='margin:0 0 6px;font-weight:bold;color:#493a5c;'>{{church.formalName}}</p>
-                <p style='margin:0 0 6px;'>{{church.address}}</p>
-                {{#if church.contact}}<p style='margin:0 0 6px;'>{{church.contact}}</p>{{/if}}
-                {{#if siteUrl}}<p style='margin:0 0 6px;'><a href='{{siteUrl}}' style='color:#3c1076;text-decoration:underline;'>Visit our website</a> · <a href='{{siteUrl}}/prayer' style='color:#3c1076;text-decoration:underline;'>Share a prayer request</a></p>{{/if}}
-                <p style='margin:10px 0 0;color:#948a9a;'>You’re receiving this because of your account or subscription with {{church.name}}.</p>
+              <td class='ool-pad' align='center' style='padding:28px 36px 36px;font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;font-size:13px;line-height:20px;'>
+                <img class='ool-emblem' src='cid:{{logoCid}}' width='40' height='40' alt='RCCG logo' style='display:block;width:40px;height:40px;margin:0 auto 12px;border:0;border-radius:50%;background-color:#ffffff;' />
+                <p class='ool-muted' style='margin:0;color:#645770;'><span class='ool-strong' style='color:#1c162b;font-weight:700;'>{{church.formalName}}</span> · {{church.address}}</p>
+                {{#if siteUrl}}<p style='margin:8px 0 0;'><a class='ool-link' href='{{siteUrl}}' style='color:#645770;text-decoration:underline;'>Website</a><span class='ool-faint' style='color:#8a7f95;'>&nbsp;·&nbsp;</span><a class='ool-link' href='{{siteUrl}}/prayer' style='color:#645770;text-decoration:underline;'>Prayer request</a></p>{{/if}}
               </td>
             </tr>
           </table>

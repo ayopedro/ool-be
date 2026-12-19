@@ -92,20 +92,16 @@ export function newcomerThanks(firstName: string, email: string) {
   const newUrl = base ? `${base}/new` : null;
   const privacyUrl = base ? `${base}/privacy` : null;
   const text = [
-    `Thank you for joining us, ${firstName}!`,
+    `Thanks for coming, ${firstName}!`,
     '',
-    'It was a joy to have you at Oasis of Life. We hope you felt at home, and that God met with you.',
-    'We’d love to see you again. We meet every Sunday, and there’s plenty happening during the week too: house fellowships, groups and prayer.',
-    ...(newUrl ? ['', `Find out what’s next: ${newUrl}`] : []),
+    'It was lovely to have you. We’d love to see you again.',
+    ...(newUrl ? ['', `See what’s next: ${newUrl}`] : []),
     '',
-    'God bless you,',
-    'The Oasis of Life welcome team',
-    '',
-    `You’re getting this because you gave us your details when you visited. We keep them so our welcome team can stay in touch${privacyUrl ? ` (see ${privacyUrl})` : ''}. If you’d rather we didn’t, just reply and let us know.`,
+    `Rather we didn’t keep in touch? Just reply and let us know.${privacyUrl ? ` Privacy: ${privacyUrl}` : ''}`,
   ].join('\n');
   return {
     to: email,
-    subject: 'Thank you for joining us at Oasis of Life',
+    subject: 'Thanks for coming to Oasis of Life',
     text,
     html: newcomerThanksEmailHtml({ firstName, newUrl, privacyUrl }),
   };

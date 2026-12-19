@@ -73,7 +73,7 @@ describe('NewcomerThanksService', () => {
     expect(send).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'grace@example.com',
-        subject: 'Thank you for joining us at Oasis of Life',
+        subject: 'Thanks for coming to Oasis of Life',
       }),
     );
   });
@@ -106,12 +106,12 @@ describe('newcomerThanks', () => {
   it('thanks them by name, with links to what next and the privacy policy, but no Oasis Connect invitation', () => {
     process.env.FRONTEND_URL = 'https://oasis.example';
     const message = newcomerThanks('Grace', 'grace@example.com');
-    expect(message.text).toContain('Thank you for joining us, Grace!');
+    expect(message.text).toContain('Thanks for coming, Grace!');
     expect(message.text).toContain('https://oasis.example/new');
     expect(message.text).not.toContain('/signup');
     expect(message.html).not.toContain('Oasis Connect');
     expect(message.html).toContain("href='https://oasis.example/privacy'");
-    expect(message.html).toContain('just reply and let us know');
+    expect(message.html).toContain('Just reply and let us know');
   });
 
   it('leaves out links when the website address is not set, and escapes names', () => {

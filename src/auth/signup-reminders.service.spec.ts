@@ -140,7 +140,7 @@ describe('signupReminder', () => {
     expect(message.text).toContain(
       'https://oasis.example/signup?verify=1&email=grace%2Bx%40example.com',
     );
-    expect(message.text).toContain('If you don’t finish by 14 December');
+    expect(message.text).toContain('Not finished by 14 December');
     expect(message.html).toContain('Finish signing up');
     expect(message.html).toContain('14 December');
   });
