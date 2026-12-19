@@ -12,7 +12,7 @@ const settingsSchema = object({
     type: 'string',
     enum: ['saved', 'environment', 'none', 'reconfiguration_required'],
   },
-  provider: { type: 'string', enum: ['sendgrid', 'resend', 'smtp'] },
+  provider: { type: 'string', enum: ['sendgrid', 'resend', 'smtp', 'ses'] },
   from: { type: 'string', nullable: true },
   apiKeyConfigured: { type: 'boolean' },
   host: { type: 'string', nullable: true },
@@ -20,6 +20,9 @@ const settingsSchema = object({
   secure: { type: 'boolean', nullable: true },
   usernameConfigured: { type: 'boolean' },
   passwordConfigured: { type: 'boolean' },
+  region: { type: 'string', nullable: true },
+  accessKeyIdConfigured: { type: 'boolean' },
+  secretAccessKeyConfigured: { type: 'boolean' },
   blockingCampaignIds: {
     type: 'array',
     items: { type: 'string', format: 'uuid' },

@@ -23,6 +23,9 @@ export type EmailSettingsData = {
   secure?: boolean;
   encryptedUsername?: string;
   encryptedPassword?: string;
+  sesRegion?: string;
+  encryptedAccessKeyId?: string;
+  encryptedSecretAccessKey?: string;
 };
 
 /** Whether every SMTP column needed to send is saved. */

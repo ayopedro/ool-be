@@ -7,6 +7,8 @@ import type { Prisma } from '../generated/prisma/client';
 import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 import nodemailer from 'nodemailer';
 import { inlineImagesFor } from './email-templates';
+import { SesProvider } from './ses-provider';
+import type { EmailSuppressionService } from './email-suppression.service';
 
 export interface Message {
   to: string;
@@ -191,7 +193,18 @@ export class MessagingService {
     _config: ConfigService<AppConfig, true>,
     private readonly authSettings: AuthEmailSettingsService,
     private readonly newsletterSettings: NewsletterEmailSettingsService,
+    private readonly suppressions?: EmailSuppressionService,
   ) {}
+
+  /** True when SES told us not to mail this address (logged, then the send is skipped). */
+  private async suppressed(to: string, kind: 'general' | 'auth') {
+    if (!this.suppressions || !(await this.suppressions.blocks(to, kind)))
+      return false;
+    this.logger.warn(
+      'Skipped an email to an address that bounced or complained',
+    );
+    return true;
+  }
 
   async send(message: Message): Promise<void> {
     const send = await this.prepare();
@@ -212,25 +225,31 @@ export class MessagingService {
     const provider =
       settings.provider === MessageProvider.Smtp
         ? new SmtpProvider(settings)
-        : settings.provider === MessageProvider.SendGrid
-          ? new SendGridProvider(settings.apiKey, settings.from)
-          : new ResendProvider(settings.apiKey, settings.from);
-    return (message) => provider.send(message);
+        : settings.provider === MessageProvider.Ses
+          ? new SesProvider(settings)
+          : settings.provider === MessageProvider.SendGrid
+            ? new SendGridProvider(settings.apiKey, settings.from)
+            : new ResendProvider(settings.apiKey, settings.from);
+    return async (message) => {
+      if (await this.suppressed(message.to, 'general')) return;
+      await provider.send(message);
+    };
   }
 
   async sendAuth(message: Message): Promise<void> {
     const settings = await this.authSettings.resolve();
+    if (await this.suppressed(message.to, 'auth')) return;
+    const names = { smtp: 'SMTP', ses: 'Amazon SES', resend: 'Resend' };
     try {
       const provider =
         settings.provider === 'smtp'
           ? new SmtpProvider(settings)
-          : new ResendProvider(settings.apiKey, settings.from);
+          : settings.provider === 'ses'
+            ? new SesProvider(settings)
+            : new ResendProvider(settings.apiKey, settings.from);
       await provider.send(message);
     } catch {
-      const message =
-        settings.provider === 'smtp'
-          ? 'SMTP authentication email delivery failed'
-          : 'Resend authentication email delivery failed';
+      const message = `${names[settings.provider]} authentication email delivery failed`;
       this.logger.error(message);
       throw new Error(message);
     }

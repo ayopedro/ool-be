@@ -7,13 +7,13 @@ import {
   IsIn,
 } from 'class-validator';
 import { IsSenderAddress } from './sender-address';
-import { SmtpSettingsDto } from './smtp-settings.dto';
+import { DeliverySettingsDto } from './ses-settings.dto';
 
-export class AuthEmailSettingsDto extends SmtpSettingsDto {
-  @ApiPropertyOptional({ enum: ['resend', 'smtp'], default: 'resend' })
+export class AuthEmailSettingsDto extends DeliverySettingsDto {
+  @ApiPropertyOptional({ enum: ['resend', 'smtp', 'ses'], default: 'resend' })
   @ValidateIf((dto: AuthEmailSettingsDto) => dto.provider !== undefined)
-  @IsIn(['resend', 'smtp'])
-  provider?: 'resend' | 'smtp';
+  @IsIn(['resend', 'smtp', 'ses'])
+  provider?: 'resend' | 'smtp' | 'ses';
   @ApiProperty({
     description:
       'Sender: an email address, or a name and address such as `Oasis of Life <info@example.org>`.',

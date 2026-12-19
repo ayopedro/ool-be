@@ -12,12 +12,21 @@ import { AuthEmailSettingsService } from './auth-email-settings.service';
 import { AuthEmailSettingsController } from './auth-email-settings.controller';
 import { NewsletterEmailSettingsController } from './newsletter-email-settings.controller';
 import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
+import { EmailSuppressionService } from './email-suppression.service';
+import { EmailSuppressionsController } from './email-suppressions.controller';
+import { SesNotificationsController } from './ses-notifications.controller';
 
 @Global()
 @Module({
   imports: [BullModule.registerQueue({ name: AUTH_EMAIL_QUEUE })],
-  controllers: [AuthEmailSettingsController, NewsletterEmailSettingsController],
+  controllers: [
+    AuthEmailSettingsController,
+    NewsletterEmailSettingsController,
+    EmailSuppressionsController,
+    SesNotificationsController,
+  ],
   providers: [
+    EmailSuppressionService,
     {
       provide: NewsletterEmailSettingsService,
       useFactory: (
@@ -46,11 +55,19 @@ import { NewsletterEmailSettingsService } from './newsletter-email-settings.serv
         config: ConfigService<AppConfig, true>,
         settings: AuthEmailSettingsService,
         newsletterSettings: NewsletterEmailSettingsService,
-      ) => new MessagingService(config, settings, newsletterSettings),
+        suppressions: EmailSuppressionService,
+      ) =>
+        new MessagingService(
+          config,
+          settings,
+          newsletterSettings,
+          suppressions,
+        ),
       inject: [
         ConfigService,
         AuthEmailSettingsService,
         NewsletterEmailSettingsService,
+        EmailSuppressionService,
       ],
     },
     {
