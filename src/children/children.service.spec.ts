@@ -2,12 +2,13 @@ import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { ChildrenService } from './children.service';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const record = (guardians: string[]) => ({
   id: 'child',
   firstName: 'Tolu',
   lastName: 'Ade',
-  dateOfBirth: new Date('2019-12-20T00:00:00Z'),
+  ...sealBirthDate(new Date('2019-12-20T00:00:00Z')),
   birthdayShared: false,
   guardians: guardians.map((id) => ({
     member: { id, firstName: id, lastName: 'Ade' },

@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const now = new Date('2026-11-30T10:00:00Z');
 const today = (id: string) => ({
   id,
   firstName: 'Grace',
   lastName: 'Eze',
-  dateOfBirth: new Date('1990-11-30T00:00:00Z'),
+  ...sealBirthDate(new Date('1990-11-30T00:00:00Z')),
   weddingDate: null,
 });
 
@@ -60,7 +61,7 @@ describe('celebration wishes', () => {
       id,
       firstName,
       lastName: 'Eze',
-      dateOfBirth: null,
+      ...sealBirthDate(null),
       weddingDate: new Date('2016-11-30T00:00:00Z'),
       spouseId,
     });

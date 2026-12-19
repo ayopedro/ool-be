@@ -1,5 +1,7 @@
 import { env } from './env';
 import { messagingConfiguration } from './validation/messaging';
+import { personalDataConfiguration } from './validation/personal-data';
+import { corsConfiguration } from './validation/cors';
 
 export function configuration() {
   const messaging = messagingConfiguration();
@@ -33,6 +35,8 @@ export function configuration() {
       timeZone: env('BIBLE_TIMEZONE') || 'UTC',
     },
     messaging,
+    personalData: personalDataConfiguration(),
+    cors: corsConfiguration(),
   };
 }
 

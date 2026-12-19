@@ -16,6 +16,7 @@ import { upcomingCelebrations } from '../members/celebrations';
 import { RostersService } from '../rosters/rosters.service';
 import type { RosterTeam } from '../rosters/rosters.service';
 import { buildCalendar, type IcsEvent } from './ics';
+import { birthdayOf } from '../personal-data/birth-date';
 import {
   addDays,
   daysBetween,
@@ -419,19 +420,23 @@ export class CalendarService {
         where: {
           celebrationsVisible: true,
           user: { isActive: true, emailVerified: true, isSuspended: false },
-          OR: [{ dateOfBirth: { not: null } }, { weddingDate: { not: null } }],
+          OR: [{ birthMonth: { not: null } }, { weddingDate: { not: null } }],
         },
         select: {
           id: true,
           firstName: true,
           lastName: true,
-          dateOfBirth: true,
+          birthMonth: true,
+          birthDay: true,
           weddingDate: true,
           spouseId: true,
         },
       });
       for (const celebration of upcomingCelebrations(
-        members,
+        members.map((member) => ({
+          ...member,
+          dateOfBirth: birthdayOf(member),
+        })),
         new Date(dayToTime(from)),
         daysBetween(from, to),
       )) {

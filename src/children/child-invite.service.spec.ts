@@ -3,6 +3,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { AccountInvitesService } from '../newcomers/account-invites.service';
 import { ChildInviteService } from './child-invite.service';
 import type { ChildrenService } from './children.service';
+import { openBirthDate, sealBirthDate } from '../personal-data/birth-date';
 
 const now = new Date('2026-12-12T10:00:00Z');
 
@@ -24,7 +25,7 @@ function setup(
       id: 'child',
       firstName: 'Tolu',
       lastName: 'Ade',
-      dateOfBirth: new Date(`${dateOfBirth}T00:00:00Z`),
+      ...sealBirthDate(new Date(`${dateOfBirth}T00:00:00Z`)),
       guardians: [],
     }),
   };
@@ -54,9 +55,17 @@ describe('ChildInviteService', () => {
       lastName: 'Ade',
     });
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
-      where: { userId: 'new-user', dateOfBirth: null },
-      data: { dateOfBirth: new Date('2011-12-12T00:00:00Z') },
+      where: { userId: 'new-user', encryptedDateOfBirth: null },
+      data: expect.objectContaining({
+        birthMonth: 12,
+        birthDay: 12,
+        dateOfBirth: null,
+      }),
     });
+    const sealed = vi.mocked(prisma.member.updateMany).mock.calls[0][0].data;
+    expect(openBirthDate(sealed.encryptedDateOfBirth)).toEqual(
+      new Date('2011-12-12T00:00:00Z'),
+    );
     expect(prisma.child.update).toHaveBeenCalledWith({
       where: { id: 'child' },
       data: { memberId: 'new-member' },
@@ -89,12 +98,12 @@ describe('ChildInviteService', () => {
       id: 'child',
       firstName: 'Tolu',
       lastName: 'Ade',
-      dateOfBirth: new Date('2011-12-12T00:00:00Z'),
+      ...sealBirthDate(new Date('2011-12-12T00:00:00Z')),
       member: {
         id: 'm',
         firstName: 'Tolu',
         lastName: 'Ade',
-        dateOfBirth: null,
+        ...sealBirthDate(null),
         user: { isActive: false },
       },
       guardians: [],

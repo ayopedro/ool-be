@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const finished = new Date('2026-12-18T10:00:00Z');
 
@@ -13,7 +14,7 @@ function setup(member: Record<string, unknown>) {
         id: 'm1',
         onboardedAt: null,
         gender: 'FEMALE',
-        dateOfBirth: new Date('1990-04-02T00:00:00Z'),
+        ...sealBirthDate(new Date('1990-04-02T00:00:00Z')),
         ...member,
       }),
       update,
@@ -40,7 +41,7 @@ describe('finishing the welcome step', () => {
   });
 
   it('needs a date of birth', async () => {
-    const { service } = setup({ dateOfBirth: null });
+    const { service } = setup(sealBirthDate(null));
     await expect(service.finishOnboarding('u1')).rejects.toThrow(
       /gender and date of birth/,
     );
@@ -50,7 +51,7 @@ describe('finishing the welcome step', () => {
     const { service, update } = setup({
       onboardedAt: finished,
       gender: 'UNSPECIFIED',
-      dateOfBirth: null,
+      ...sealBirthDate(null),
     });
     await expect(service.finishOnboarding('u1')).resolves.toEqual({
       onboardedAt: finished,

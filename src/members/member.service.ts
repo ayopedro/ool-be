@@ -11,6 +11,26 @@ import { AgeBand, MemberGender } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
 import { ageBandFor, parseDateOfBirth } from './member-age';
 import { assertOldEnoughForAccount } from '../children/child-age';
+import {
+  birthdayOf,
+  openBirthDate,
+  sealBirthDate,
+} from '../personal-data/birth-date';
+
+const DATES_LOCKED =
+  'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.';
+
+/** Profile changes without the date of birth: for when the same one is sent again. */
+function withoutBirthDate<T extends object>(data: T) {
+  const {
+    encryptedDateOfBirth: _encrypted,
+    birthMonth: _month,
+    birthDay: _day,
+    dateOfBirth: _legacy,
+    ...rest
+  } = data as T & Record<string, unknown>;
+  return rest as T;
+}
 
 /** A member's own date of birth: valid, and old enough to have an account. */
 function ownDateOfBirth(value: string | null) {
@@ -41,7 +61,9 @@ const memberSelect = {
   lastName: true,
   phone: true,
   gender: true,
-  dateOfBirth: true,
+  encryptedDateOfBirth: true,
+  birthMonth: true,
+  birthDay: true,
   weddingDate: true,
   celebrationsVisible: true,
   emailVisible: true,
@@ -79,7 +101,9 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     phone: admin || member.phoneVisible ? member.phone : null,
     gender: member.gender,
     // Age bands are for the church's anonymous statistics: only admins see them per person.
-    ageBand: admin ? ageBandFor(member.dateOfBirth, now) : null,
+    ageBand: admin
+      ? ageBandFor(openBirthDate(member.encryptedDateOfBirth), now)
+      : null,
     ...(admin
       ? { status: status(member.user), lastLogin: member.user.lastLogin }
       : {}),
@@ -213,14 +237,14 @@ export class MemberService {
         this.prisma.member.groupBy({ by: ['gender'], _count: { _all: true } }),
         this.prisma.member.findMany({
           // Every member who has added a date of birth counts towards the age statistics.
-          where: { dateOfBirth: { not: null } },
-          select: { dateOfBirth: true },
+          where: { encryptedDateOfBirth: { not: null } },
+          select: { encryptedDateOfBirth: true },
         }),
       ]);
     const now = new Date();
     const counts = new Map<AgeBand, number>();
-    for (const { dateOfBirth } of visibleBirthDates) {
-      const band = ageBandFor(dateOfBirth, now);
+    for (const { encryptedDateOfBirth } of visibleBirthDates) {
+      const band = ageBandFor(openBirthDate(encryptedDateOfBirth), now);
       if (band) counts.set(band, (counts.get(band) ?? 0) + 1);
     }
     const ageBands = Object.values(AgeBand)
@@ -242,10 +266,11 @@ export class MemberService {
       select: memberSelect,
     });
     if (!member) throw new NotFoundException('Member profile not found');
+    const dateOfBirth = openBirthDate(member.encryptedDateOfBirth);
     return {
       ...presentMember(member, false),
-      ageBand: ageBandFor(member.dateOfBirth, new Date()),
-      dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+      ageBand: ageBandFor(dateOfBirth, new Date()),
+      dateOfBirth: dateOfBirth?.toISOString().slice(0, 10) ?? null,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
       celebrationsVisible: member.celebrationsVisible,
       // Your own details are always shown to you, with your sharing choices.
@@ -277,11 +302,19 @@ export class MemberService {
   async finishOnboarding(userId: string) {
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true, onboardedAt: true, gender: true, dateOfBirth: true },
+      select: {
+        id: true,
+        onboardedAt: true,
+        gender: true,
+        encryptedDateOfBirth: true,
+      },
     });
     if (!member) throw new NotFoundException('Member profile not found');
     if (member.onboardedAt) return { onboardedAt: member.onboardedAt };
-    if (member.gender === MemberGender.UNSPECIFIED || !member.dateOfBirth)
+    if (
+      member.gender === MemberGender.UNSPECIFIED ||
+      !member.encryptedDateOfBirth
+    )
       throw new BadRequestException(
         'Add your gender and date of birth to finish setting up your profile',
       );
@@ -342,7 +375,7 @@ export class MemberService {
     return {
       ...presentMember(member, isSelf, now),
       isSelf,
-      birthday: dayMonth(member.dateOfBirth),
+      birthday: dayMonth(birthdayOf(member)),
       weddingAnniversary: dayMonth(member.weddingDate),
       groups: member.groups.map((entry) => entry.group),
       departments: member.departments.map((entry) => entry.department),
@@ -364,19 +397,20 @@ export class MemberService {
       where: {
         celebrationsVisible: true,
         user: statusWhere(MemberStatus.ACTIVE),
-        OR: [{ dateOfBirth: { not: null } }, { weddingDate: { not: null } }],
+        OR: [{ birthMonth: { not: null } }, { weddingDate: { not: null } }],
       },
       select: {
         id: true,
         firstName: true,
         lastName: true,
-        dateOfBirth: true,
+        birthMonth: true,
+        birthDay: true,
         weddingDate: true,
         spouseId: true,
       },
     });
     const items = upcomingCelebrations(
-      members,
+      members.map((member) => ({ ...member, dateOfBirth: birthdayOf(member) })),
       celebrationStartDate(query.from, now),
       query.days,
     );
@@ -450,16 +484,32 @@ export class MemberService {
     client: Pick<Prisma.TransactionClient, 'member'> = this.prisma,
   ) {
     const checks: Prisma.MemberWhereInput[] = [];
-    for (const field of ['dateOfBirth', 'weddingDate'] as const) {
-      if (data[field] !== undefined) {
-        checks.push({
-          OR: [
-            { [field]: null },
-            ...(data[field] ? [{ [field]: data[field] }] : []),
-          ],
-        });
+    // Encrypted dates of birth can't be compared in the database: compare the saved one here.
+    const sealed = (data as { encryptedDateOfBirth?: string | null })
+      .encryptedDateOfBirth;
+    if (sealed !== undefined) {
+      const current = await client.member.findUnique({
+        where: { id },
+        select: { encryptedDateOfBirth: true },
+      });
+      const saved = openBirthDate(current?.encryptedDateOfBirth ?? null);
+      if (saved) {
+        const wanted = openBirthDate(sealed);
+        if (wanted?.getTime() !== saved.getTime())
+          throw new ConflictException(DATES_LOCKED);
+        data = withoutBirthDate(data);
+      } else {
+        // A plaintext one still waiting to be encrypted counts as set, too.
+        checks.push({ encryptedDateOfBirth: null, dateOfBirth: null });
       }
     }
+    if (data.weddingDate !== undefined)
+      checks.push({
+        OR: [
+          { weddingDate: null },
+          ...(data.weddingDate ? [{ weddingDate: data.weddingDate }] : []),
+        ],
+      });
     // Gender, like the dates, is set once: after that only an admin can change it.
     if (data.gender !== undefined)
       checks.push({
@@ -469,10 +519,7 @@ export class MemberService {
       where: { id, AND: checks },
       data,
     });
-    if (!updated.count)
-      throw new ConflictException(
-        'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.',
-      );
+    if (!updated.count) throw new ConflictException(DATES_LOCKED);
     // A couple shares one wedding date: setting it fills it in for a spouse who hasn't.
     if (data.weddingDate)
       await client.member.updateMany({
@@ -496,11 +543,14 @@ export class MemberService {
   async adminDates(id: string) {
     const member = await this.prisma.member.findUnique({
       where: { id },
-      select: { dateOfBirth: true, weddingDate: true },
+      select: { encryptedDateOfBirth: true, weddingDate: true },
     });
     if (!member) throw new NotFoundException('Member profile not found');
     return {
-      dateOfBirth: member.dateOfBirth?.toISOString().slice(0, 10) ?? null,
+      dateOfBirth:
+        openBirthDate(member.encryptedDateOfBirth)
+          ?.toISOString()
+          .slice(0, 10) ?? null,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
     };
   }
@@ -526,7 +576,7 @@ export class MemberService {
     const data = {
       ...fields,
       ...(dateOfBirth !== undefined
-        ? { dateOfBirth: ownDateOfBirth(dateOfBirth) }
+        ? sealBirthDate(ownDateOfBirth(dateOfBirth))
         : {}),
       ...(weddingDate !== undefined
         ? { weddingDate: parseDateOfBirth(weddingDate, 'Wedding date') }
@@ -701,7 +751,7 @@ export class MemberService {
           lastName: 'account',
           phone: null,
           ageBand: null,
-          dateOfBirth: null,
+          ...sealBirthDate(null),
           weddingDate: null,
           calendarToken: null,
           ageVisible: false,

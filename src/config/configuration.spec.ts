@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { configuration } from './configuration';
+import { corsAllows } from './validation/cors';
 import { env } from './env';
 
 afterEach(() => vi.unstubAllEnvs());
@@ -82,7 +83,39 @@ describe('configuration', () => {
         resendApiKey: 'test-resend-key',
         sesNotificationTopicArns: [],
       },
+      personalData: {
+        encryptionKey: process.env.PERSONAL_DATA_ENCRYPTION_KEY,
+      },
+      cors: { origins: [], allowLocalhost: false },
     });
+  });
+
+  it('needs a valid key for dates of birth', () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
+    vi.stubEnv('PERSONAL_DATA_ENCRYPTION_KEY', undefined);
+    expect(configuration).toThrow('PERSONAL_DATA_ENCRYPTION_KEY is required');
+    vi.stubEnv('PERSONAL_DATA_ENCRYPTION_KEY', 'short');
+    expect(configuration).toThrow('PERSONAL_DATA_ENCRYPTION_KEY must be');
+  });
+
+  it('allows the website and listed origins to call the API', () => {
+    vi.stubEnv('DATABASE_URL', 'postgres://localhost/ool');
+    vi.stubEnv('FRONTEND_URL', 'https://church.example/portal');
+    vi.stubEnv('CORS_ORIGINS', ' https://www.church.example ,');
+    const cors = configuration().cors;
+    expect(cors).toEqual({
+      origins: ['https://www.church.example', 'https://church.example'],
+      allowLocalhost: false,
+    });
+    expect(corsAllows(cors, 'https://church.example')).toBe(true);
+    expect(corsAllows(cors, undefined)).toBe(true);
+    expect(corsAllows(cors, 'https://evil.example')).toBe(false);
+    expect(corsAllows(cors, 'http://localhost:5173')).toBe(false);
+    expect(
+      corsAllows({ ...cors, allowLocalhost: true }, 'http://localhost:5173'),
+    ).toBe(true);
+    vi.stubEnv('CORS_ORIGINS', 'not a url');
+    expect(configuration).toThrow('CORS_ORIGINS must be');
   });
 
   it('parses a configured port', () => {

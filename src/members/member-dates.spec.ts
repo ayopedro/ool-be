@@ -10,6 +10,7 @@ import { ADMIN_ONLY_KEY } from '../common/decorators/admin-scopes.decorator';
 import { MemberController } from './member.controller';
 import { UpdateMemberDatesDto, UpdateMemberDto } from './member.dto';
 import { MemberService } from './member.service';
+import { openBirthDate, sealBirthDate } from '../personal-data/birth-date';
 
 const birth = new Date('1990-01-02T00:00:00Z');
 const wedding = new Date('2010-03-04T00:00:00Z');
@@ -26,7 +27,8 @@ function setup(
     lastName: 'Smith',
     phone: null,
     gender: 'UNSPECIFIED',
-    ...dates,
+    ...sealBirthDate(dates.dateOfBirth),
+    weddingDate: dates.weddingDate,
     celebrationsVisible: false,
     emailVisible: true,
     phoneVisible: true,
@@ -38,33 +40,33 @@ function setup(
       lastLogin: null,
     },
   };
-  const updateMany = vi
-    .fn()
-    .mockImplementation(
-      ({
-        where,
-        data,
-      }: {
-        where: { AND?: { OR: Record<string, unknown>[] }[] };
-        data: Record<string, unknown>;
-      }) => {
-        const same = (actual: unknown, expected: unknown) =>
-          actual instanceof Date || expected instanceof Date
-            ? (actual as Date | null)?.getTime() ===
-              (expected as Date | null)?.getTime()
-            : actual === expected;
-        const matches = (where.AND ?? []).every(({ OR }) =>
-          OR.some((condition) =>
-            Object.entries(condition).every(([field, expected]) =>
-              same(member[field as keyof typeof member], expected),
-            ),
+  const updateMany = vi.fn().mockImplementation(
+    ({
+      where,
+      data,
+    }: {
+      where: {
+        AND?: (Record<string, unknown> & { OR?: Record<string, unknown>[] })[];
+      };
+      data: Record<string, unknown>;
+    }) => {
+      const same = (actual: unknown, expected: unknown) =>
+        actual instanceof Date || expected instanceof Date
+          ? (actual as Date | null)?.getTime() ===
+            (expected as Date | null)?.getTime()
+          : actual === expected;
+      const matches = (where.AND ?? []).every((check) =>
+        (check.OR ?? [check]).some((condition) =>
+          Object.entries(condition).every(([field, expected]) =>
+            same(member[field as keyof typeof member], expected),
           ),
-        );
-        if (!matches) return { count: 0 };
-        Object.assign(member, data);
-        return { count: 1 };
-      },
-    );
+        ),
+      );
+      if (!matches) return { count: 0 };
+      Object.assign(member, data);
+      return { count: 1 };
+    },
+  );
   const prisma = {
     member: {
       findUnique: vi.fn().mockResolvedValue(member),
@@ -82,17 +84,42 @@ describe('member special dates', () => {
       dateOfBirth: '1990-01-02',
       weddingDate: '2010-03-04',
     });
+    // The same date of birth again is dropped; the wedding date is checked in the database.
     expect(updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
           id: 'member',
-          AND: [
-            { OR: [{ dateOfBirth: null }, { dateOfBirth: birth }] },
-            { OR: [{ weddingDate: null }, { weddingDate: wedding }] },
-          ],
+          AND: [{ OR: [{ weddingDate: null }, { weddingDate: wedding }] }],
         },
       }),
     );
+    const { data } = updateMany.mock.calls[0][0] as {
+      data: Record<string, unknown>;
+    };
+    expect(data).not.toHaveProperty('encryptedDateOfBirth');
+  });
+
+  it('only sets an empty date of birth, and stores it encrypted', async () => {
+    const { service, updateMany } = setup({
+      dateOfBirth: null,
+      weddingDate: null,
+    });
+    await service.updateOwn('user', { dateOfBirth: '1990-01-02' });
+    const { where, data } = updateMany.mock.calls[0][0] as {
+      where: unknown;
+      data: Record<string, unknown>;
+    };
+    expect(where).toEqual({
+      id: 'member',
+      AND: [{ encryptedDateOfBirth: null, dateOfBirth: null }],
+    });
+    expect(data).toMatchObject({
+      birthMonth: 1,
+      birthDay: 2,
+      dateOfBirth: null,
+    });
+    expect(String(data.encryptedDateOfBirth)).not.toContain('1990');
+    expect(openBirthDate(data.encryptedDateOfBirth as string)).toEqual(birth);
   });
 
   it('keeps their gender when a member tries to clear it', async () => {
@@ -165,11 +192,19 @@ describe('member special dates', () => {
     });
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: 'member' },
-      data: {
-        dateOfBirth: new Date('1991-01-02T00:00:00Z'),
+      data: expect.objectContaining({
+        birthMonth: 1,
+        birthDay: 2,
+        dateOfBirth: null,
         weddingDate: null,
-      },
+      }),
     });
+    const { data } = updateMany.mock.calls[0][0] as {
+      data: { encryptedDateOfBirth: string };
+    };
+    expect(openBirthDate(data.encryptedDateOfBirth)).toEqual(
+      new Date('1991-01-02T00:00:00Z'),
+    );
   });
 
   it('requires the dedicated scope for reading and correcting dates', () => {

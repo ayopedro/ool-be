@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { RostersService } from '../rosters/rosters.service';
 import { CalendarService } from './calendar.service';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const event = (overrides: Record<string, unknown>) => ({
   id: 'e1',
@@ -51,7 +52,7 @@ function service(
           id: 'child',
           firstName: 'Tolu',
           lastName: 'Ade',
-          dateOfBirth: new Date('2019-06-05T00:00:00Z'),
+          ...sealBirthDate(new Date('2019-06-05T00:00:00Z')),
           guardians: [],
         },
       ]),
@@ -63,7 +64,7 @@ function service(
           id: 'm2',
           firstName: 'Tobi',
           lastName: 'Adeyemi',
-          dateOfBirth: new Date('1990-12-10T00:00:00Z'),
+          ...sealBirthDate(new Date('1990-12-10T00:00:00Z')),
           weddingDate: null,
         },
       ]),

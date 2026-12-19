@@ -432,7 +432,13 @@ model Member {
   phone                String?
   gender               MemberGender                  @default(UNSPECIFIED)
   ageBand              AgeBand?
+  /// Legacy plaintext date of birth: emptied at startup into the encrypted fields below. Dropped next.
   dateOfBirth          DateTime?                     @db.Date
+  /// Date of birth, encrypted with PERSONAL_DATA_ENCRYPTION_KEY (AES-256-GCM).
+  encryptedDateOfBirth String?
+  /// Birthday day and month, kept readable for birthday lists. Never the year.
+  birthMonth           Int?                          @db.SmallInt
+  birthDay             Int?                          @db.SmallInt
   ageVisible           Boolean                       @default(false)
   weddingDate          DateTime?                     @db.Date
   celebrationsVisible  Boolean                       @default(false)
@@ -501,19 +507,25 @@ model SpouseRequest {
 /// A child a parent has added to their profile. Children have no account and can't sign in;
 /// only their guardians and admins with children:read can see them.
 model Child {
-  id             String          @id @default(uuid())
-  firstName      String
-  lastName       String
-  dateOfBirth    DateTime        @db.Date
+  id                   String          @id @default(uuid())
+  firstName            String
+  lastName             String
+  /// Legacy plaintext date of birth: emptied at startup into the encrypted fields below. Dropped next.
+  dateOfBirth          DateTime?       @db.Date
+  /// Date of birth, encrypted with PERSONAL_DATA_ENCRYPTION_KEY (AES-256-GCM).
+  encryptedDateOfBirth String?
+  /// Birthday day and month, kept readable for birthday lists. Never the year.
+  birthMonth           Int?            @db.SmallInt
+  birthDay             Int?            @db.SmallInt
   /// A guardian chose to show their birthday (day and month only) to the church.
-  birthdayShared Boolean         @default(false)
+  birthdayShared       Boolean         @default(false)
   /// Their own account, once a guardian invited them (from 15). They then manage their own name
   /// and birthday; the record keeps them in their parents' family.
-  memberId       String?         @unique
-  member         Member?         @relation("ChildAccount", fields: [memberId], references: [id], onDelete: SetNull)
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
-  guardians      ChildGuardian[]
+  memberId             String?         @unique
+  member               Member?         @relation("ChildAccount", fields: [memberId], references: [id], onDelete: SetNull)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  guardians            ChildGuardian[]
 
   @@map("children")
 }

@@ -17,6 +17,8 @@ export type AuditAction =
   | 'member_suspension_update'
   | 'member_delete'
   | 'member_self_delete'
+  | 'member_dates_view'
+  | 'children_admin_view'
   | 'child_create'
   | 'child_update'
   | 'child_remove'

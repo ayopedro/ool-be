@@ -1,4 +1,5 @@
 import { nextOccurrence } from '../members/celebrations';
+import { openBirthDate } from '../personal-data/birth-date';
 import { ageOn, CHILD_MAX_AGE, MIN_ACCOUNT_AGE } from './child-age';
 
 /** What every child query selects. */
@@ -6,14 +7,14 @@ export const childSelect = {
   id: true,
   firstName: true,
   lastName: true,
-  dateOfBirth: true,
+  encryptedDateOfBirth: true,
   birthdayShared: true,
   member: {
     select: {
       id: true,
       firstName: true,
       lastName: true,
-      dateOfBirth: true,
+      encryptedDateOfBirth: true,
       user: { select: { isActive: true } },
     },
   },
@@ -29,13 +30,13 @@ export type ChildRecord = {
   id: string;
   firstName: string;
   lastName: string;
-  dateOfBirth: Date;
+  encryptedDateOfBirth: string | null;
   birthdayShared: boolean;
   member?: {
     id: string;
     firstName: string;
     lastName: string;
-    dateOfBirth: Date | null;
+    encryptedDateOfBirth: string | null;
     user: { isActive: boolean };
   } | null;
   guardians: {
@@ -53,14 +54,18 @@ function utcToday(now: Date) {
 export function presentChild(record: ChildRecord, now = new Date()) {
   const account = record.member ?? null;
   // Once they have their own account, its name and birthday win.
+  const dateOfBirth =
+    openBirthDate(account?.encryptedDateOfBirth ?? null) ??
+    openBirthDate(record.encryptedDateOfBirth);
+  if (!dateOfBirth) throw new Error(`Child ${record.id} has no date of birth`);
   const child = account
     ? {
         ...record,
         firstName: account.firstName,
         lastName: account.lastName,
-        dateOfBirth: account.dateOfBirth ?? record.dateOfBirth,
+        dateOfBirth,
       }
-    : record;
+    : { ...record, dateOfBirth };
   const month = child.dateOfBirth.getUTCMonth() + 1;
   const day = child.dateOfBirth.getUTCDate();
   const next = nextOccurrence(month, day, utcToday(now));
