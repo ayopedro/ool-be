@@ -211,9 +211,17 @@ export class FellowshipsService {
     return this.get(id, userId);
   }
 
-  /** Everyone in the fellowship, its leader first, for the leader and fellowship managers. */
+  /**
+   * Everyone in the fellowship, its leader first, for the leader, members they've handed the rota
+   * to (who pick hosts from it) and fellowship managers.
+   */
   async members(fellowshipId: string, userId: string, asManager = false) {
-    await this.requireLeader(fellowshipId, userId, asManager);
+    await this.requireLeader(
+      fellowshipId,
+      userId,
+      asManager,
+      TeamPermission.ROTA,
+    );
     const fellowship = await this.prisma.fellowship.findUnique({
       where: { id: fellowshipId },
       select: {
