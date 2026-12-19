@@ -238,6 +238,7 @@ describe('telemetry', () => {
     expect(appLog?.traceId).toBe(backendSpan?.traceId);
     expect(appLog?.severityText).toBe('WARN');
     expect(output).not.toContain('HTTP request completed');
+    expect(output).toContain('GET /private p***@e***.com');
     for (const secret of [
       'private@example.com',
       'private-token',

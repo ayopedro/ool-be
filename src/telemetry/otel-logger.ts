@@ -1,6 +1,7 @@
 import { ConsoleLogger, type LogLevel } from '@nestjs/common';
 import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 import { inspect } from 'node:util';
+import { maskEmails, maskEmailText } from '../logging/mask-emails';
 
 const severities: Record<LogLevel, SeverityNumber> = {
   verbose: SeverityNumber.TRACE,
@@ -11,29 +12,25 @@ const severities: Record<LogLevel, SeverityNumber> = {
   fatal: SeverityNumber.FATAL,
 };
 
-// Request payloads and the route list printed at start-up stay in the console only.
-const consoleOnly = new Set([
-  'RequestInterceptor',
-  'RouterExplorer',
-  'RoutesResolver',
-]);
-
 function text(message: unknown): string {
   if (typeof message === 'string') return message;
   if (message instanceof Error) return message.message;
   return inspect(message, { depth: 4, breakLength: Infinity });
 }
 
-/** Prints like Nest's console logger and also sends each line to OpenTelemetry. */
+/** Prints like Nest's console logger and also sends each line to OpenTelemetry, with email addresses masked. */
 export class OtelLogger extends ConsoleLogger {
   protected printMessages(
-    messages: unknown[],
+    rawMessages: unknown[],
     context = '',
     logLevel: LogLevel = 'log',
     writeStreamType?: 'stdout' | 'stderr',
-    errorStack?: unknown,
+    rawStack?: unknown,
     params?: Record<string, unknown>,
   ): void {
+    const messages = rawMessages.map((message) => maskEmails(message));
+    const errorStack =
+      typeof rawStack === 'string' ? maskEmailText(rawStack) : rawStack;
     super.printMessages(
       messages,
       context,
@@ -42,7 +39,6 @@ export class OtelLogger extends ConsoleLogger {
       errorStack,
       params,
     );
-    if (consoleOnly.has(context)) return;
     const logger = logs.getLogger('ool-be');
     for (const message of messages) {
       const stack =
