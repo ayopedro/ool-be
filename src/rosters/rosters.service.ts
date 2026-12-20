@@ -8,7 +8,7 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationType, Prisma } from '../generated/prisma/client';
-import type { SaveRosterDto } from './rosters.dto';
+import { MAX_ROTA_MONTHS, type SaveRosterDto } from './rosters.dto';
 import { addDays, ukNow } from '../common/uk-time';
 import { errorMessage } from '../common/errors';
 
@@ -32,9 +32,33 @@ const REMINDER_HOUR = 17;
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-export function assertMonth(month: string) {
-  if (!MONTH.test(month))
-    throw new BadRequestException('Use a month like 2026-12');
+function nextMonth(month: string) {
+  const [year, value] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, value, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+/**
+ * The months a rota covers: one month (YYYY-MM) or a span of up to six (YYYY-MM..YYYY-MM).
+ * Rotas are still kept month by month; a span plans several at once.
+ */
+export function rotaMonths(span: string) {
+  const [from, to = from, ...rest] = span.split('..');
+  if (rest.length || !MONTH.test(from) || !MONTH.test(to))
+    throw new BadRequestException(
+      'Use a month like 2026-12, or a span like 2026-12..2027-02',
+    );
+  if (to < from)
+    throw new BadRequestException('The span must end after it starts');
+  const months = [from];
+  while (months[months.length - 1] < to) {
+    if (months.length === MAX_ROTA_MONTHS)
+      throw new BadRequestException(
+        `Plan up to ${MAX_ROTA_MONTHS} months at a time`,
+      );
+    months.push(nextMonth(months[months.length - 1]));
+  }
+  return months;
 }
 
 /** Every given weekday (0 is Sunday) in a month (YYYY-MM). */
@@ -82,6 +106,14 @@ function monthName(month: string) {
     month: 'long',
     timeZone: 'UTC',
   }).format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** "March", or "March to May" for a span. */
+function spanName(months: string[]) {
+  const first = monthName(months[0]);
+  return months.length > 1
+    ? `${first} to ${monthName(months[months.length - 1])}`
+    : first;
 }
 
 function teamWhere(team: RosterTeam): Prisma.RosterWhereInput {
@@ -201,68 +233,82 @@ export class RostersService {
         : { fellowshipId_month: { fellowshipId: team.id, month } };
   }
 
-  /** A month's rota, or a suggested empty one (last month's roles, this month's Sundays). */
-  async get(team: RosterTeam, month: string) {
-    assertMonth(month);
+  /**
+   * The rota for a month or a span of months. A month with no saved rota is suggested: the last
+   * rota's roles and that month's Sundays (or a house fellowship's meeting days).
+   */
+  async get(team: RosterTeam, span: string) {
+    const months = rotaMonths(span);
     const found = await this.members(team);
     const { members } = found;
-    const roster = await this.prisma.roster.findUnique({
-      where: this.where(team, month),
+    const saved = await this.prisma.roster.findMany({
+      where: { ...teamWhere(team), month: { in: months } },
+      orderBy: { month: 'asc' },
     });
-    if (!roster) {
-      // A house fellowship suggests a host on each of its meeting days.
-      const meetingDay = 'meetingDay' in found ? found.meetingDay : undefined;
+    const byMonth = new Map(saved.map((roster) => [roster.month, roster]));
+    // A house fellowship suggests a host on each of its meeting days.
+    const meetingDay = 'meetingDay' in found ? found.meetingDay : undefined;
+    const suggest = (month: string) =>
+      meetingDay === undefined ? sundays(month) : weekdays(month, meetingDay);
+    let roles = [...new Set(saved.flatMap((roster) => roster.roles))];
+    if (!roles.length) {
       const previous = await this.prisma.roster.findFirst({
-        where: { ...teamWhere(team), month: { lt: month } },
+        where: { ...teamWhere(team), month: { lt: months[0] } },
         orderBy: { month: 'desc' },
         select: { roles: true },
       });
-      return {
-        month,
-        exists: false,
-        roles:
-          previous?.roles ??
-          (team.kind === 'fellowship' ? FELLOWSHIP_ROLES : []),
-        dates:
-          meetingDay === undefined
-            ? sundays(month)
-            : weekdays(month, meetingDay),
-        notes: null,
-        assignments: [],
-        updatedAt: null,
-      };
+      roles =
+        previous?.roles ?? (team.kind === 'fellowship' ? FELLOWSHIP_ROLES : []);
     }
+    const updatedAt = saved.reduce<Date | null>(
+      (latest, roster) =>
+        !latest || roster.updatedAt > latest ? roster.updatedAt : latest,
+      null,
+    );
     return {
-      month,
-      exists: true,
-      roles: roster.roles,
-      dates: roster.dates,
-      notes: roster.notes,
-      assignments: readAssignments(roster.assignments).map((item) => {
-        const member = members.get(item.memberId);
-        return {
-          ...item,
-          name: member
-            ? `${member.firstName} ${member.lastName}`
-            : 'Former member',
-        };
-      }),
-      updatedAt: roster.updatedAt,
+      month: span,
+      exists: saved.length > 0,
+      months: months.map((month) => ({ month, exists: byMonth.has(month) })),
+      roles,
+      dates: months.flatMap(
+        (month) => byMonth.get(month)?.dates ?? suggest(month),
+      ),
+      notes: saved.find((roster) => roster.notes)?.notes ?? null,
+      assignments: saved.flatMap((roster) =>
+        readAssignments(roster.assignments).map((item) => {
+          const member = members.get(item.memberId);
+          return {
+            ...item,
+            name: member
+              ? `${member.firstName} ${member.lastName}`
+              : 'Former member',
+          };
+        }),
+      ),
+      updatedAt,
     };
   }
 
+  /**
+   * Saves the rota for a month or a span, one rota per month. A month in the span left with no
+   * dates has its rota removed.
+   */
   async save(
     team: RosterTeam,
-    month: string,
+    span: string,
     dto: SaveRosterDto,
     userId: string,
   ) {
-    assertMonth(month);
+    const months = rotaMonths(span);
     const { name, members } = await this.members(team);
     const roles = [...new Set(dto.roles)];
     const dates = [...new Set(dto.dates)].sort();
-    if (dates.some((date) => !date.startsWith(`${month}-`)))
-      throw new BadRequestException('Every date must be in this month');
+    if (dates.some((date) => !months.includes(date.slice(0, 7))))
+      throw new BadRequestException(
+        months.length > 1
+          ? 'Every date must be in the months being planned'
+          : 'Every date must be in this month',
+      );
     const seen = new Set<string>();
     const assignments: RosterAssignment[] = [];
     for (const item of dto.assignments) {
@@ -286,26 +332,42 @@ export class RostersService {
         memberId: item.memberId,
       });
     }
-    const data = {
-      roles,
-      dates,
-      assignments,
-      notes: dto.notes || null,
-      updatedByUserId: userId,
-    };
-    await this.prisma.roster.upsert({
-      where: this.where(team, month),
-      create: {
-        ...(team.kind === 'department'
-          ? { departmentId: team.id }
-          : team.kind === 'group'
-            ? { groupId: team.id }
-            : { fellowshipId: team.id }),
-        month,
-        ...data,
-      },
-      update: data,
-    });
+    const owner =
+      team.kind === 'department'
+        ? { departmentId: team.id }
+        : team.kind === 'group'
+          ? { groupId: team.id }
+          : { fellowshipId: team.id };
+    const inMonth = (month: string) => (date: string) =>
+      date.slice(0, 7) === month;
+    const empty = months.filter((month) => !dates.some(inMonth(month)));
+    await this.prisma.$transaction([
+      ...months
+        .filter((month) => dates.some(inMonth(month)))
+        .map((month) => {
+          const data = {
+            roles,
+            dates: dates.filter(inMonth(month)),
+            assignments: assignments.filter((item) =>
+              inMonth(month)(item.date),
+            ),
+            notes: dto.notes || null,
+            updatedByUserId: userId,
+          };
+          return this.prisma.roster.upsert({
+            where: this.where(team, month),
+            create: { ...owner, month, ...data },
+            update: data,
+          });
+        }),
+      ...(empty.length
+        ? [
+            this.prisma.roster.deleteMany({
+              where: { ...teamWhere(team), month: { in: empty } },
+            }),
+          ]
+        : []),
+    ]);
     if (dto.notify) {
       const duties = new Map<string, RosterAssignment[]>();
       for (const item of assignments) {
@@ -313,20 +375,21 @@ export class RostersService {
         if (userId) duties.set(userId, [...(duties.get(userId) ?? []), item]);
       }
       await this.notify(team, duties, (items) => ({
-        title: `Your ${name} rota for ${monthName(month)}`,
+        title: `Your ${name} rota for ${spanName(months)}`,
         body: items
           .sort((a, b) => a.date.localeCompare(b.date))
           .map((item) => `${item.role} on ${shortDate(item.date)}`)
           .join(', '),
       }));
     }
-    return this.get(team, month);
+    return this.get(team, span);
   }
 
-  async remove(team: RosterTeam, month: string) {
-    assertMonth(month);
+  /** Deletes the rota for a month, or every month in a span. */
+  async remove(team: RosterTeam, span: string) {
+    const months = rotaMonths(span);
     await this.prisma.roster.deleteMany({
-      where: { ...teamWhere(team), month },
+      where: { ...teamWhere(team), month: { in: months } },
     });
   }
 
