@@ -14,6 +14,9 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+/** The most months a leader can plan in one go. */
+export const MAX_ROTA_MONTHS = 6;
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -57,17 +60,18 @@ export class SaveRosterDto {
   @ApiProperty({
     type: [String],
     example: ['2026-12-06', '2026-12-13'],
-    description: 'The dates the department serves this month.',
+    description:
+      'The dates the team serves in the month, or across the months of a span.',
   })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(31)
+  @ArrayMaxSize(31 * MAX_ROTA_MONTHS)
   @Matches(DAY, { each: true })
   dates: string[];
 
   @ApiProperty({ type: [RosterAssignmentDto] })
   @IsArray()
-  @ArrayMaxSize(620)
+  @ArrayMaxSize(620 * MAX_ROTA_MONTHS)
   @ValidateNested({ each: true })
   @Type(() => RosterAssignmentDto)
   assignments: RosterAssignmentDto[];

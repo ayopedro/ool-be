@@ -40,7 +40,8 @@ export class RostersController {
   @Get('departments/:id/rosters/:month')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
-    summary: 'A department’s rota for a month (YYYY-MM)',
+    summary:
+      'A department’s rota for a month (YYYY-MM) or up to six (YYYY-MM..YYYY-MM)',
     description:
       'For its members, leader and admins who can view departments. Without a saved rota, a suggestion: last month’s roles and this month’s Sundays.',
   })
@@ -58,7 +59,7 @@ export class RostersController {
   @Put('departments/:id/rosters/:month')
   @Audit('roster_save')
   @ApiOperation({
-    summary: 'Save a department’s rota for a month',
+    summary: 'Save a department’s rota for a month or a span of months',
     description:
       'For workers in the department, its leader and admins who edit departments. With notify, everyone on it is told their duties.',
   })
@@ -81,7 +82,9 @@ export class RostersController {
   @Delete('departments/:id/rosters/:month')
   @HttpCode(200)
   @Audit('roster_delete')
-  @ApiOperation({ summary: 'Delete a department’s rota for a month' })
+  @ApiOperation({
+    summary: 'Delete a department’s rota for a month or a span of months',
+  })
   @ApiErrors(400, 401, 403, 404)
   async removeDepartment(
     @Req() request: RequestWithUser,
@@ -96,7 +99,8 @@ export class RostersController {
   @Get('groups/:id/rosters/:month')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
-    summary: 'A group’s rota for a month (YYYY-MM)',
+    summary:
+      'A group’s rota for a month (YYYY-MM) or up to six (YYYY-MM..YYYY-MM)',
     description:
       'For its members, leader and admins who can view group members. Without a saved rota, a suggestion: last month’s roles and this month’s Sundays.',
   })
@@ -113,7 +117,7 @@ export class RostersController {
   @Put('groups/:id/rosters/:month')
   @Audit('roster_save')
   @ApiOperation({
-    summary: 'Save a group’s rota for a month',
+    summary: 'Save a group’s rota for a month or a span of months',
     description:
       'For workers in the group, its leader and admins who manage group members. With notify, everyone on it is told their duties.',
   })
@@ -136,7 +140,9 @@ export class RostersController {
   @Delete('groups/:id/rosters/:month')
   @HttpCode(200)
   @Audit('roster_delete')
-  @ApiOperation({ summary: 'Delete a group’s rota for a month' })
+  @ApiOperation({
+    summary: 'Delete a group’s rota for a month or a span of months',
+  })
   @ApiErrors(400, 401, 403, 404)
   async removeGroup(
     @Req() request: RequestWithUser,
@@ -151,7 +157,8 @@ export class RostersController {
   @Get('fellowships/:id/rosters/:month')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
-    summary: 'A house fellowship’s hosting rota for a month (YYYY-MM)',
+    summary:
+      'A house fellowship’s hosting rota for a month (YYYY-MM) or up to six (YYYY-MM..YYYY-MM)',
     description:
       'For its members, leader and admins who manage fellowships. Without a saved rota, a suggestion: last month’s roles (or Host) and this month’s meeting days.',
   })
@@ -172,7 +179,8 @@ export class RostersController {
   @Put('fellowships/:id/rosters/:month')
   @Audit('roster_save')
   @ApiOperation({
-    summary: 'Save a house fellowship’s hosting rota for a month',
+    summary:
+      'Save a house fellowship’s hosting rota for a month or a span of months',
     description:
       'For its leader, members the leader has handed the rota to, and admins who manage fellowships. With notify, everyone on it is told their turns. Hosts are reminded the day before.',
   })
@@ -200,7 +208,9 @@ export class RostersController {
   @Delete('fellowships/:id/rosters/:month')
   @HttpCode(200)
   @Audit('roster_delete')
-  @ApiOperation({ summary: 'Delete a house fellowship’s rota for a month' })
+  @ApiOperation({
+    summary: 'Delete a house fellowship’s rota for a month or a span of months',
+  })
   @ApiErrors(400, 401, 403, 404)
   async removeFellowship(
     @Req() request: RequestWithUser,

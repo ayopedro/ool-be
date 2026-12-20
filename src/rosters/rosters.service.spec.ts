@@ -42,6 +42,7 @@ function setup(saved: unknown = null) {
       ]),
     },
     user: { findMany: vi.fn().mockResolvedValue([]) },
+    $transaction: vi.fn((operations: unknown[]) => Promise.all(operations)),
     notification: { createMany, deleteMany },
   };
   return {
@@ -105,6 +106,88 @@ describe('RostersService', () => {
     });
   });
 
+  it('plans several months at once, one rota per month', async () => {
+    const { rosters, upsert, createMany, prisma } = setup();
+    prisma.roster.findMany.mockResolvedValueOnce([
+      {
+        month: '2027-02',
+        roles: ['Sound', 'Lights'],
+        dates: ['2027-02-07'],
+        notes: 'Arrive early',
+        assignments: [{ date: '2027-02-07', role: 'Sound', memberId: 'm2' }],
+        updatedAt: new Date('2027-01-20'),
+      },
+    ]);
+    await expect(rosters.get(media, '2027-01..2027-03')).resolves.toMatchObject(
+      {
+        month: '2027-01..2027-03',
+        exists: true,
+        months: [
+          { month: '2027-01', exists: false },
+          { month: '2027-02', exists: true },
+          { month: '2027-03', exists: false },
+        ],
+        roles: ['Sound', 'Lights'],
+        notes: 'Arrive early',
+        assignments: [{ date: '2027-02-07', name: 'Tobi Adeyemi' }],
+      },
+    );
+    const span = await rosters.get(media, '2027-01..2027-03');
+    expect(span.dates).toContain('2027-01-03');
+    expect(span.dates).toContain('2027-02-07');
+    expect(span.dates).toContain('2027-03-28');
+
+    upsert.mockClear();
+    await rosters.save(
+      media,
+      '2027-01..2027-03',
+      {
+        roles: ['Sound'],
+        dates: ['2027-03-07', '2027-01-03'],
+        assignments: [
+          { date: '2027-01-03', role: 'Sound', memberId: 'm1' },
+          { date: '2027-03-07', role: 'Sound', memberId: 'm1' },
+        ],
+        notify: true,
+      },
+      'u9',
+    );
+    expect(upsert.mock.calls.map(([call]) => call.create)).toMatchObject([
+      { month: '2027-01', dates: ['2027-01-03'] },
+      { month: '2027-03', dates: ['2027-03-07'] },
+    ]);
+    // February was left with no dates, so its rota goes.
+    expect(prisma.roster.deleteMany).toHaveBeenCalledWith({
+      where: { departmentId: 'd1', month: { in: ['2027-02'] } },
+    });
+    expect(createMany.mock.calls[0][0].data[0]).toMatchObject({
+      title: 'Your Media rota for January to March',
+      body: 'Sound on Sun 3 Jan, Sound on Sun 7 Mar',
+    });
+  });
+
+  it('plans up to six months, with dates inside them', async () => {
+    const { rosters } = setup();
+    for (const span of [
+      '2027-01..2027-07',
+      '2027-03..2027-01',
+      '2027-1',
+      '2027-01..',
+    ])
+      await expect(rosters.get(media, span)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+    await expect(rosters.get(media, '2026-11..2027-04')).resolves.toBeTruthy();
+    await expect(
+      rosters.save(
+        media,
+        '2027-01..2027-02',
+        { roles: ['Sound'], dates: ['2027-03-07'], assignments: [] },
+        'u9',
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
   it('only takes department members, the rota’s dates and roles, and one person per role', async () => {
     const { rosters } = setup();
     const bad = [
@@ -150,7 +233,9 @@ describe('RostersService', () => {
 
   it('includes duties on enabled group and department calendars', async () => {
     const { rosters, prisma } = setup();
-    prisma.roster.findMany.mockResolvedValue([{ assignments: rota.assignments }]);
+    prisma.roster.findMany.mockResolvedValue([
+      { assignments: rota.assignments },
+    ]);
     for (const team of [media, { kind: 'group' as const, id: 'g1' }]) {
       await expect(
         rosters.teamDuties(team, '2026-12-06', '2026-12-06'),

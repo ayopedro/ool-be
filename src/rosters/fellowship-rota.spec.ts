@@ -34,6 +34,7 @@ function setup() {
       ]),
     },
     user: { findMany: vi.fn().mockResolvedValue([]) },
+    $transaction: vi.fn((operations: unknown[]) => Promise.all(operations)),
     notification: { createMany, deleteMany: vi.fn() },
   };
   return {
