@@ -199,7 +199,7 @@ export class FellowshipsController {
   @ApiOperation({
     summary: 'List fellowship members',
     description:
-      'Leader first, then by name. Requires fellowship leadership, the rota handed out by the leader, or the admin role with fellowships:manage.',
+      'Leader first, then by name. For the fellowship’s members; what each person was handed (permissions) only shows to its leader, rota helpers and admins with fellowships:manage.',
   })
   members(
     @Param('id', ParseUUIDPipe) id: string,
