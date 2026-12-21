@@ -214,12 +214,14 @@ describe('FellowshipsService members and leader', () => {
   const fellowshipUpdate = vi.fn();
   const memberFindUnique = vi.fn();
   const membershipFindFirst = vi.fn();
+  const membershipFindUnique = vi.fn();
   const membershipDeleteMany = vi.fn();
   const prisma = {
     fellowship: { findUnique: fellowshipFindUnique, update: fellowshipUpdate },
     member: { findUnique: memberFindUnique },
     fellowshipMembership: {
       findFirst: membershipFindFirst,
+      findUnique: membershipFindUnique,
       deleteMany: membershipDeleteMany,
     },
   } as unknown as PrismaService;
@@ -266,12 +268,32 @@ describe('FellowshipsService members and leader', () => {
     expect(members.map((m) => m.id)).toEqual(['lead', 'a']);
   });
 
-  it('stops ordinary members listing the fellowship', async () => {
+  it('stops people outside the fellowship listing it', async () => {
     fellowshipFindUnique.mockResolvedValue({ leaderMemberId: 'lead' });
     memberFindUnique.mockResolvedValue({ id: 'someone' });
+    membershipFindUnique.mockResolvedValue(null);
     await expect(service.members('f', 'user')).rejects.toBeInstanceOf(
       ForbiddenException,
     );
+  });
+
+  it('shows its members the names but not what each was handed', async () => {
+    fellowshipFindUnique
+      .mockResolvedValueOnce({ leaderMemberId: 'lead' })
+      .mockResolvedValueOnce({ leaderMemberId: 'lead' })
+      .mockResolvedValueOnce({
+        leader: person('lead', 'Zoe'),
+        memberships: [
+          { createdAt: tie, member: person('a', 'Ada'), permissions: ['ROTA'] },
+        ],
+      });
+    memberFindUnique.mockResolvedValue({ id: 'a' });
+    membershipFindUnique.mockResolvedValue({ memberId: 'a' });
+    const members = await service.members('f', 'user');
+    expect(members.map((m) => [m.id, m.permissions])).toEqual([
+      ['lead', []],
+      ['a', []],
+    ]);
   });
 
   it('only lets an active member of the fellowship lead it', async () => {

@@ -215,13 +215,24 @@ export class FellowshipsService {
    * Everyone in the fellowship, its leader first, for the leader, members they've handed the rota
    * to (who pick hosts from it) and fellowship managers.
    */
+  /**
+   * The fellowship's members, leader first. Its members see the names; the leader, rota helpers and
+   * fellowship admins also see what each person was handed.
+   */
   async members(fellowshipId: string, userId: string, asManager = false) {
-    await this.requireLeader(
-      fellowshipId,
-      userId,
-      asManager,
-      TeamPermission.ROTA,
-    );
+    let canManage = true;
+    try {
+      await this.requireLeader(
+        fellowshipId,
+        userId,
+        asManager,
+        TeamPermission.ROTA,
+      );
+    } catch (error) {
+      if (!(error instanceof ForbiddenException)) throw error;
+      await this.requireMember(fellowshipId, userId);
+      canManage = false;
+    }
     const fellowship = await this.prisma.fellowship.findUnique({
       where: { id: fellowshipId },
       select: {
@@ -241,7 +252,9 @@ export class FellowshipsService {
         ...member,
         joinedAt: createdAt,
         isLeader: member.id === fellowship.leader?.id,
-        permissions: allowedPermissions('fellowship', permissions),
+        permissions: canManage
+          ? allowedPermissions('fellowship', permissions)
+          : [],
       }),
     );
     // A leader set before memberships were recorded still shows in the list.
