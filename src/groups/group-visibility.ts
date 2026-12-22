@@ -1,23 +1,36 @@
-import { hasRole, hasScope, type AuthenticatedUser } from '../auth/authenticated-request';
+import {
+  hasRole,
+  hasScope,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
 import type { Prisma } from '../generated/prisma/client';
 
 export function canManagePrivateGroups(user?: AuthenticatedUser): boolean {
-  return Boolean(user &&
+  return Boolean(
+    user &&
     hasRole(user, 'admin') &&
-    ['groups:write', 'groups:delete', 'groups:members:read', 'groups:members:write']
-      .some((scope) => hasScope(user, scope))
+    [
+      'groups:write',
+      'groups:delete',
+      'groups:members:read',
+      'groups:members:write',
+    ].some((scope) => hasScope(user, scope)),
   );
 }
 
-export function visibleGroups(user?: AuthenticatedUser): Prisma.GroupWhereInput {
+export function visibleGroups(
+  user?: AuthenticatedUser,
+): Prisma.GroupWhereInput {
   if (canManagePrivateGroups(user)) return {};
   return {
     OR: [
       { isPrivate: false },
-      ...(user ? [
-        { members: { some: { member: { userId: user.id } } } },
-        { leaderMember: { userId: user.id } },
-      ] : []),
+      ...(user
+        ? [
+            { members: { some: { member: { userId: user.id } } } },
+            { leaderMember: { userId: user.id } },
+          ]
+        : []),
     ],
   };
 }
