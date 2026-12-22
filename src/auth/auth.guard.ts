@@ -7,7 +7,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { JsonWebTokenError } from 'jsonwebtoken';
+import { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken';
+import type { Response } from 'express';
 import type { AppConfig } from '../config/configuration';
 import {
   AUTH_STRATEGY_KEY,
@@ -20,6 +21,7 @@ import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest } from './authenticated-request';
 import { AuthTokenStore } from './auth-token.store';
 import { AUTH_TOKEN_TYPE } from './auth.constants';
+import { noteLogReason } from '../logging/log-reason';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -50,12 +52,22 @@ export class AuthGuard implements CanActivate {
         targets,
       ) ?? AUTH_TOKEN_TYPE.ACCESS;
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const response = context.switchToHttp().getResponse<Response>();
+    // The client only ever hears "Unauthorized"; the reason goes to the request's log line.
+    const deny = (reason: string) => {
+      noteLogReason(response, reason);
+      return new UnauthorizedException();
+    };
     const token = /^Bearer\s+(\S+)$/i.exec(
       request.headers.authorization ?? '',
     )?.[1];
     if (!token) {
       if (optionalAuth && !request.headers.authorization) return true;
-      throw new UnauthorizedException();
+      throw deny(
+        request.headers.authorization
+          ? 'Authorization header is not a Bearer token'
+          : `no ${strategy} token`,
+      );
     }
 
     let payload: unknown;
@@ -68,10 +80,22 @@ export class AuthGuard implements CanActivate {
         algorithms: ['HS256'],
       });
     } catch (error) {
-      if (error instanceof JsonWebTokenError) throw new UnauthorizedException();
+      if (error instanceof TokenExpiredError)
+        throw deny(`${strategy} token expired`);
+      if (error instanceof JsonWebTokenError)
+        throw deny(`invalid ${strategy} token: ${error.message}`);
       throw error;
     }
 
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      'type' in payload &&
+      payload.type !== strategy
+    )
+      throw deny(
+        `${String(payload.type)} token sent where ${strategy} expected`,
+      );
     if (
       !payload ||
       typeof payload !== 'object' ||
@@ -86,7 +110,7 @@ export class AuthGuard implements CanActivate {
       !('ver' in payload) ||
       !Number.isInteger(payload.ver)
     ) {
-      throw new UnauthorizedException();
+      throw deny(`${strategy} token is missing claims`);
     }
 
     const user = await this.prisma.user.findUnique({
@@ -113,14 +137,15 @@ export class AuthGuard implements CanActivate {
         },
       },
     });
-    if (
-      !user?.isActive ||
-      !user.emailVerified ||
-      user.isSuspended ||
-      payload.ver !== user.tokenVersion
-    ) {
-      throw new UnauthorizedException();
-    }
+    if (!user) throw deny('account not found');
+    if (!user.isActive) throw deny('account not active');
+    if (!user.emailVerified) throw deny('email not verified');
+    if (user.isSuspended) throw deny('account suspended');
+    // Bumped when the password changes or the account is suspended, ending every session.
+    if (payload.ver !== user.tokenVersion)
+      throw deny(
+        `${strategy} token revoked: password changed or account updated`,
+      );
 
     if (strategy === AUTH_TOKEN_TYPE.REFRESH) {
       if (
@@ -128,11 +153,13 @@ export class AuthGuard implements CanActivate {
         typeof payload.sid !== 'string' ||
         !payload.sid
       ) {
-        throw new UnauthorizedException();
+        throw deny('refresh token has no session');
       }
       const tokenHash = AppUtilities.hashRefreshToken(token);
       if (!(await this.tokens.hasSession(user.id, payload.sid, tokenHash)))
-        throw new UnauthorizedException();
+        throw deny(
+          'session ended: signed out, expired or refresh token reused',
+        );
       request.refreshSession = { id: payload.sid, tokenHash };
     }
 
