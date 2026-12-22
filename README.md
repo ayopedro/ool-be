@@ -100,8 +100,8 @@ Public directory routes are `GET /groups`, `GET /groups/:id`
 (UUID or slug), `GET /departments/public`, and
 `GET /departments/public/:slug`. Archived records are excluded. Public
 departments expose their configured `leaderName`, not member details.
-Workers can request to join departments and private groups and create or edit
-rotas for teams they belong to. They cannot delete rotas or manage team members,
+Any member can join an open group or ask to join a closed one, which its leader
+approves. Workers can create or edit rotas for teams they belong to. They cannot delete rotas or manage team members,
 posts or events by virtue of the worker role. Access managers assign worker
 alongside the member role; admin access and its scopes remain separate.
 Creating a department requires `leaderUserId` instead of `leaderName`. Call

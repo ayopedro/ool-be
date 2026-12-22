@@ -384,13 +384,9 @@ export class GroupsService {
         });
         if (!group) throw new NotFoundException('Group not found');
         if (group.isPrivate) throw new NotFoundException('Group not found');
-        // Groups saved without a type take requests, like closed groups.
+        // Anyone can ask to join a closed group (or one saved without a type); the leader approves.
         if (group.access === 'information-only')
           throw new ConflictException('This group does not accept members');
-        if (group.access !== 'open' && !hasRole(user, 'worker'))
-          throw new ForbiddenException(
-            'Only workers can request to join a closed group',
-          );
         const member = await tx.member.findUnique({
           where: { userId: user.id },
           select: { id: true, gender: true },

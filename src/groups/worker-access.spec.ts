@@ -36,18 +36,20 @@ function setup(access: string, membership = false) {
 }
 
 describe('worker group access', () => {
-  it('allows ordinary members to join open groups, but only workers to request private groups', async () => {
+  it('lets anyone join open groups and ask to join closed ones', async () => {
     const open = setup('open');
     await expect(open.service.join('g1', member)).resolves.toEqual({
       status: 'member',
     });
-    const closed = setup('closed');
-    await expect(closed.service.join('g1', member)).rejects.toBeInstanceOf(
-      ForbiddenException,
-    );
-    await expect(closed.service.join('g1', worker)).resolves.toEqual({
-      status: 'pending',
-    });
+    for (const access of ['closed', '']) {
+      for (const who of [member, worker]) {
+        const closed = setup(access);
+        await expect(closed.service.join('g1', who)).resolves.toEqual({
+          status: 'pending',
+        });
+        expect(closed.tx.groupMember.create).not.toHaveBeenCalled();
+      }
+    }
   });
 
   it('permits workers to manage only rotas for groups they belong to', async () => {

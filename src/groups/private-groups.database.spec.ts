@@ -10,7 +10,9 @@ import { GroupsService } from './groups.service';
 const databaseUrl = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!databaseUrl)('private groups with PostgreSQL', () => {
-  const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl! }) });
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString: databaseUrl! }),
+  });
   const groups = new GroupsService(prisma as PrismaService);
   const notifications = new NotificationsService(prisma as PrismaService);
   const suffix = randomUUID();
@@ -28,7 +30,13 @@ describe.skipIf(!databaseUrl)('private groups with PostgreSQL', () => {
         },
         include: { member: true },
       });
-      return { user, identity: { ...user, roles: [{ name: role, scopes: [] }] } as AuthenticatedUser };
+      return {
+        user,
+        identity: {
+          ...user,
+          roles: [{ name: role, scopes: [] }],
+        } as AuthenticatedUser,
+      };
     };
     const owner = await makeUser('leader', 'member');
     const outsider = await makeUser('worker', 'worker');
@@ -37,8 +45,12 @@ describe.skipIf(!databaseUrl)('private groups with PostgreSQL', () => {
     memberId = outsider.user.member!.id;
     const group = await prisma.group.create({
       data: {
-        name: `Private test ${suffix}`, tagline: 'Test', description: 'Test',
-        leader: 'Leader', activities: 'Test', access: 'closed',
+        name: `Private test ${suffix}`,
+        tagline: 'Test',
+        description: 'Test',
+        leader: 'Leader',
+        activities: 'Test',
+        access: 'closed',
         leaderMemberId: owner.user.member!.id,
         members: { create: { memberId: owner.user.member!.id } },
         requests: { create: { memberId } },
@@ -46,10 +58,24 @@ describe.skipIf(!databaseUrl)('private groups with PostgreSQL', () => {
     });
     groupId = group.id;
     await prisma.recognition.create({
-      data: { content: 'Thanks', authorName: 'Test', recipientType: 'GROUP', recipientId: groupId, recipientName: group.name },
+      data: {
+        content: 'Thanks',
+        authorName: 'Test',
+        recipientType: 'GROUP',
+        recipientId: groupId,
+        recipientName: group.name,
+      },
     });
     await prisma.notification.create({
-      data: { userId: worker.id, type: 'MEMBERSHIP', title: 'Request', body: group.name, targetKind: 'GROUP', targetId: groupId, groupId },
+      data: {
+        userId: worker.id,
+        type: 'MEMBERSHIP',
+        title: 'Request',
+        body: group.name,
+        targetKind: 'GROUP',
+        targetId: groupId,
+        groupId,
+      },
     });
   });
 
@@ -59,23 +85,44 @@ describe.skipIf(!databaseUrl)('private groups with PostgreSQL', () => {
       await prisma.group.deleteMany({ where: { id: groupId } });
     }
     if (leader?.id || worker?.id)
-      await prisma.user.deleteMany({ where: { id: { in: [leader?.id, worker?.id].filter((id): id is string => Boolean(id)) } } });
+      await prisma.user.deleteMany({
+        where: {
+          id: {
+            in: [leader?.id, worker?.id].filter((id): id is string =>
+              Boolean(id),
+            ),
+          },
+        },
+      });
     await prisma.$disconnect();
   });
 
   it('hides a converted group and its notifications until the leader adds the member', async () => {
     await groups.update(groupId, { isPrivate: true, access: 'open' });
     expect(await prisma.groupJoinRequest.count({ where: { groupId } })).toBe(0);
-    expect(await prisma.recognition.findFirst({ where: { recipientId: groupId } })).toMatchObject({ hiddenForPrivateGroup: true });
-    expect((await groups.list()).some((group) => group.id === groupId)).toBe(false);
-    await expect(groups.get(groupId, worker)).rejects.toMatchObject({ status: 404 });
-    await expect(groups.join(groupId, worker)).rejects.toMatchObject({ status: 404 });
+    expect(
+      await prisma.recognition.findFirst({ where: { recipientId: groupId } }),
+    ).toMatchObject({ hiddenForPrivateGroup: true });
+    expect((await groups.list()).some((group) => group.id === groupId)).toBe(
+      false,
+    );
+    await expect(groups.get(groupId, worker)).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(groups.join(groupId, worker)).rejects.toMatchObject({
+      status: 404,
+    });
     expect((await notifications.list(worker.id, {})).items).toHaveLength(0);
     await groups.requireManager(groupId, leader);
     await groups.addMember(groupId, memberId);
-    expect(await groups.get(groupId, worker)).toMatchObject({ isPrivate: true, access: 'closed' });
+    expect(await groups.get(groupId, worker)).toMatchObject({
+      isPrivate: true,
+      access: 'closed',
+    });
     expect((await notifications.list(worker.id, {})).items).toHaveLength(1);
     await groups.update(groupId, { isPrivate: false });
-    expect(await prisma.recognition.findFirst({ where: { recipientId: groupId } })).toMatchObject({ hiddenForPrivateGroup: false });
+    expect(
+      await prisma.recognition.findFirst({ where: { recipientId: groupId } }),
+    ).toMatchObject({ hiddenForPrivateGroup: false });
   });
 });
