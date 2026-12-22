@@ -52,9 +52,11 @@ const question = {
 function setup() {
   const prisma = {
     department: {
-      findFirst: vi
-        .fn()
-        .mockResolvedValue({ id: 'd-ss', leaderUserId: 'u-leader' }),
+      findFirst: vi.fn().mockResolvedValue({
+        id: 'd-ss',
+        slug: 'sunday-school',
+        leaderUserId: 'u-leader',
+      }),
     },
     departmentMembership: {
       findFirst: vi
@@ -106,6 +108,18 @@ describe('QuestionBankService', () => {
       bank.audiences({ ...member, id: 'u-leader' } as AuthenticatedUser),
     ).resolves.toEqual(['SUNDAY_SCHOOL']);
     await expect(bank.audiences(member)).resolves.toEqual([]);
+  });
+
+  it('tells the Sunday school which department shows their questions', async () => {
+    const { bank } = setup();
+    await expect(bank.access(teacher)).resolves.toEqual({
+      audiences: ['SUNDAY_SCHOOL'],
+      sundaySchool: { id: 'd-ss', slug: 'sunday-school' },
+    });
+    await expect(bank.access(pastor)).resolves.toEqual({
+      audiences: ['PASTOR'],
+      sundaySchool: null,
+    });
   });
 
   it('keeps pastor questions from the Sunday school and everyone else', async () => {
