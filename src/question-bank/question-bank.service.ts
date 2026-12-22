@@ -68,7 +68,7 @@ export class QuestionBankService {
     return (
       (await this.prisma.department.findFirst({
         where: { slug: 'sunday-school', archived: false },
-        select: { id: true, leaderUserId: true },
+        select: { id: true, slug: true, leaderUserId: true },
       })) ??
       (await this.prisma.department.findFirst({
         where: {
@@ -76,7 +76,7 @@ export class QuestionBankService {
           name: { contains: 'sunday school', mode: 'insensitive' },
         },
         orderBy: { name: 'asc' },
-        select: { id: true, leaderUserId: true },
+        select: { id: true, slug: true, leaderUserId: true },
       }))
     );
   }
@@ -102,6 +102,21 @@ export class QuestionBankService {
       if (inSchool) audiences.push(QuestionAudience.SUNDAY_SCHOOL);
     }
     return audiences;
+  }
+
+  /**
+   * Which questions this person answers and, if they answer the Sunday school's, which department
+   * that is, so its page can show them in a tab.
+   */
+  async access(user: AuthenticatedUser) {
+    const audiences = await this.audiences(user);
+    const school = audiences.includes(QuestionAudience.SUNDAY_SCHOOL)
+      ? await this.sundaySchool()
+      : null;
+    return {
+      audiences,
+      sundaySchool: school ? { id: school.id, slug: school.slug } : null,
+    };
   }
 
   private async requireAudience(
@@ -172,7 +187,10 @@ export class QuestionBankService {
               userId,
               type,
               title: `New question for ${AUDIENCE_NAMES[question.audience]}`,
-              body: 'Open the question bank to read and answer it.',
+              body:
+                question.audience === QuestionAudience.SUNDAY_SCHOOL
+                  ? 'Read and answer it in the Questions tab on the Sunday school’s wall.'
+                  : 'Open the question bank to read and answer it.',
               targetKind: 'QUESTION' as const,
               targetId: question.id,
             })),

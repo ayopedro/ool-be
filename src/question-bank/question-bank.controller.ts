@@ -138,12 +138,24 @@ export class QuestionBankController {
   @ApiOperation({
     summary: 'Which questions you can answer',
     description:
-      'PASTOR with the questions:pastor permission; SUNDAY_SCHOOL for the Sunday school department’s leader and members.',
+      'PASTOR with the questions:pastor permission; SUNDAY_SCHOOL for the Sunday school department’s leader and members, with that department (sundaySchool) so its page can show the questions.',
   })
-  @ApiEnvelope(200, object({ audiences: array(audience) }))
+  @ApiEnvelope(
+    200,
+    object({
+      audiences: array(audience),
+      sundaySchool: {
+        ...object({
+          id: { type: 'string', format: 'uuid' },
+          slug: { type: 'string' },
+        }),
+        nullable: true,
+      },
+    }),
+  )
   @ApiErrors(401)
-  async access(@Req() request: RequestWithUser) {
-    return { audiences: await this.questions.audiences(request.user) };
+  access(@Req() request: RequestWithUser) {
+    return this.questions.access(request.user);
   }
 
   @Get()
