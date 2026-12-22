@@ -7,6 +7,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { logReason, noteLogReason } from '../logging/log-reason';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -63,8 +64,32 @@ export class HttpExceptionFilter implements ExceptionFilter {
       this.logger.error(exception);
     }
 
+    // The request's log line says what went wrong, after any more specific reason. For a
+    // crash, only the error's type and code: messages can quote the data involved.
+    const said =
+      exception instanceof HttpException
+        ? Array.isArray(message)
+          ? message.join('; ')
+          : message
+        : crashName(exception);
+    const reason = logReason(response);
+    noteLogReason(
+      response,
+      reason && reason.toLowerCase() !== said.toLowerCase()
+        ? `${said} (${reason})`
+        : said,
+    );
+
     response
       .status(statusCode)
       .json({ error: { statusCode, message, ...(errors && { errors }) } });
   }
+}
+
+function crashName(exception: unknown) {
+  if (!(exception instanceof Error)) return 'Internal server error';
+  const code: unknown = (exception as { code?: unknown }).code;
+  return typeof code === 'string'
+    ? `${exception.name} ${code}`
+    : exception.name;
 }
