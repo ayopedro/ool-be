@@ -17,6 +17,7 @@ import {
 } from 'class-validator';
 import { FellowshipMeetingMode } from '../generated/prisma/client';
 import { CursorQueryDto } from '../common/pagination';
+import { WallPostBodyDto } from '../walls/wall-post.dto';
 
 export class FellowshipDirectoryQueryDto extends CursorQueryDto({ max: 50 }) {
   @IsOptional()
@@ -99,12 +100,7 @@ export class CreateFellowshipDto {
   leaderMemberId?: string | null;
 }
 
-export class CreateFellowshipPostDto {
-  @IsString()
-  @MinLength(1)
-  @Matches(/\S/)
-  content: string;
-}
+export class CreateFellowshipPostDto extends WallPostBodyDto {}
 
 export class SetFellowshipLeaderDto {
   @ApiProperty({

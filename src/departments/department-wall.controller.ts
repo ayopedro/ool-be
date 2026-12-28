@@ -11,12 +11,11 @@ import {
   Req,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsInt,
   IsOptional,
   IsString,
-  Matches,
   Max,
   MaxLength,
   Min,
@@ -24,6 +23,7 @@ import {
 import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
+import { WallPostBodyDto } from '../walls/wall-post.dto';
 import { DepartmentWallService } from './department-wall.service';
 
 export class DepartmentWallQueryDto {
@@ -40,14 +40,7 @@ export class DepartmentWallQueryDto {
   limit?: number;
 }
 
-export class DepartmentPostDto {
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @Matches(/\S/)
-  content: string;
-}
+export class DepartmentPostDto extends WallPostBodyDto {}
 
 @ApiTags('Department walls')
 @Controller('departments')
@@ -98,7 +91,7 @@ export class DepartmentWallController {
     @Param('department') department: string,
     @Body() dto: DepartmentPostDto,
   ) {
-    return this.walls.createPost(request.user, department, dto.content);
+    return this.walls.createPost(request.user, department, dto);
   }
 
   @Get(':department/posts/:postId/replies')
@@ -124,7 +117,7 @@ export class DepartmentWallController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: DepartmentPostDto,
   ) {
-    return this.walls.createPost(request.user, department, dto.content, postId);
+    return this.walls.createPost(request.user, department, dto, postId);
   }
 
   @Delete(':department/posts/:postId')

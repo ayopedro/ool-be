@@ -33,6 +33,7 @@ function andOthers(name: string, others: number) {
     : name;
 }
 import { errorMessage } from '../common/errors';
+import { postPreview } from '../walls/post-images';
 
 /**
  * From 6pm in the UK, tomorrow's date (YYYY-MM-DD): events without a start time are reminded
@@ -464,6 +465,7 @@ export class NotificationsService {
       authorId: string;
       parentId: string | null;
       content: string;
+      images?: string[];
     },
   ) {
     const type = NotificationType.DEPARTMENT_POST;
@@ -497,8 +499,7 @@ export class NotificationsService {
             select: { member: { select: { userId: true } } },
           })
         ).map(({ member }) => member);
-    const preview =
-      post.content.length > 80 ? `${post.content.slice(0, 77)}…` : post.content;
+    const preview = postPreview(post);
     const data = {
       title: post.parentId
         ? `New reply in ${department.name}`
@@ -528,6 +529,7 @@ export class NotificationsService {
       authorId: string;
       parentId: string | null;
       content: string;
+      images?: string[];
     },
   ) {
     const type = NotificationType.GROUP_POST;
@@ -562,8 +564,7 @@ export class NotificationsService {
             select: { member: { select: { userId: true } } },
           })
         ).map(({ member }) => member);
-    const preview =
-      post.content.length > 80 ? `${post.content.slice(0, 77)}…` : post.content;
+    const preview = postPreview(post);
     const data = {
       title: post.parentId
         ? `New reply in ${group.name}`
