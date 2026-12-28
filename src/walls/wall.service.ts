@@ -9,6 +9,7 @@ import {
 import type { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { notBlockedBy } from '../safety/blocks';
+import { postBody } from './post-images';
 
 const REPLY_PREVIEW_LIMIT = 3;
 const REPLY_PAGE_LIMIT = 20;
@@ -28,6 +29,7 @@ export type WallPost = {
   id: string;
   parentId: string | null;
   content: string;
+  images: string[];
   createdAt: Date;
   author: {
     id: string;
@@ -117,6 +119,7 @@ export abstract class WallService<A extends WallAccess> {
       id: post.id,
       parentId: post.parentId,
       content: post.content,
+      images: post.images,
       createdAt: post.createdAt,
       author: {
         id: post.author.id,
@@ -238,11 +241,12 @@ export abstract class WallService<A extends WallAccess> {
   async createPost(
     user: AuthenticatedUser,
     idOrSlug: string,
-    content: string,
+    input: { content?: string; images?: string[] },
     parentId?: string,
   ) {
     const access = await this.requireView(user, idOrSlug);
     if (!access.canPost) throw new ForbiddenException(this.postDenied);
+    const { content, images } = postBody(input.content, input.images);
     if (parentId) await this.root(access, parentId);
     const authorId = await this.authorMemberId(user.id);
     const post = await this.prisma.$transaction(async (tx) => {
@@ -251,6 +255,7 @@ export abstract class WallService<A extends WallAccess> {
           ...this.owner(access),
           authorId,
           content,
+          images,
           parentId: parentId ?? null,
         },
         include: { author: wallAuthor },

@@ -14,6 +14,8 @@ export const STORAGE_FOLDERS = {
   bulletins: 'bulletins',
   helpBank: 'help-bank',
   images: 'images',
+  /** Photos members add to wall posts. */
+  postImages: 'images/posts',
 } as const;
 
 function required(name: string): string {
@@ -42,6 +44,18 @@ function httpsUrl(name: string): URL {
     );
   }
   return url;
+}
+
+/** The key of an object from its public URL, or null if it isn't one of ours. */
+export function storageKeyFromUrl(url: string): string | null {
+  try {
+    const base = httpsUrl('STORAGE_PUBLIC_BASE_URL')
+      .toString()
+      .replace(/\/+$/, '');
+    return url.startsWith(`${base}/`) ? url.slice(base.length + 1) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -110,14 +124,7 @@ export class ObjectStorage {
 
   /** The key of an object from its public URL, or null if it isn't one of ours. */
   keyFromUrl(url: string): string | null {
-    try {
-      const base = httpsUrl('STORAGE_PUBLIC_BASE_URL')
-        .toString()
-        .replace(/\/+$/, '');
-      return url.startsWith(`${base}/`) ? url.slice(base.length + 1) : null;
-    } catch {
-      return null;
-    }
+    return storageKeyFromUrl(url);
   }
 
   /** Public URL for an object, from STORAGE_PUBLIC_BASE_URL (the bucket's public domain). */

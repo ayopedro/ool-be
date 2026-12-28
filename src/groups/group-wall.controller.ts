@@ -140,7 +140,7 @@ export class GroupWallController {
     @Param('group') group: string,
     @Body() dto: WallPostDto,
   ) {
-    return this.walls.createPost(request.user, group, dto.content);
+    return this.walls.createPost(request.user, group, dto);
   }
 
   @Get(':group/posts/:postId/replies')
@@ -166,7 +166,7 @@ export class GroupWallController {
     @Param('postId', ParseUUIDPipe) postId: string,
     @Body() dto: WallPostDto,
   ) {
-    return this.walls.createPost(request.user, group, dto.content, postId);
+    return this.walls.createPost(request.user, group, dto, postId);
   }
 
   @Delete(':group/posts/:postId')

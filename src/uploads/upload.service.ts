@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import sharp from 'sharp';
-import { ObjectStorage } from '../storage/object-storage';
+import { ObjectStorage, STORAGE_FOLDERS } from '../storage/object-storage';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_IMAGE_PIXELS = 40_000_000;
@@ -55,6 +55,19 @@ export class UploadService {
       .webp({ quality: 82 })
       .toBuffer();
     const key = `${folder}/${randomUUID()}.webp`;
+    await this.storage.put(key, data, 'image/webp');
+    return { url: this.storage.publicUrl(key) };
+  }
+
+  /** A photo for a wall post: at most 1600px on its longest side, stored as WebP. */
+  async postImage(file: { buffer: Buffer } | undefined) {
+    const input = await this.read(file);
+    const data = await input
+      .rotate()
+      .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: 80 })
+      .toBuffer();
+    const key = `${STORAGE_FOLDERS.postImages}/${randomUUID()}.webp`;
     await this.storage.put(key, data, 'image/webp');
     return { url: this.storage.publicUrl(key) };
   }

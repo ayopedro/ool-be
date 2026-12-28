@@ -693,6 +693,8 @@ model FellowshipPost {
   authorId     String
   parentId     String?
   content      String
+  /// Photos from POST /uploads/post-images, in the order they were added.
+  images       String[]         @default([])
   createdAt    DateTime         @default(now())
   fellowship   Fellowship       @relation(fields: [fellowshipId], references: [id], onDelete: Cascade)
   author       Member           @relation(fields: [authorId], references: [id], onDelete: Cascade)
@@ -711,6 +713,8 @@ model DepartmentPost {
   authorId     String
   parentId     String?
   content      String
+  /// Photos from POST /uploads/post-images, in the order they were added.
+  images       String[]         @default([])
   createdAt    DateTime         @default(now())
   department   Department       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
   author       Member           @relation(fields: [authorId], references: [id], onDelete: Cascade)
@@ -728,6 +732,8 @@ model GroupPost {
   authorId  String
   parentId  String?
   content   String
+  /// Photos from POST /uploads/post-images, in the order they were added.
+  images    String[]    @default([])
   createdAt DateTime    @default(now())
   group     Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
   author    Member      @relation(fields: [authorId], references: [id], onDelete: Cascade)

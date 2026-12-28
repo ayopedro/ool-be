@@ -35,6 +35,7 @@ import {
   lockOwnerMemberships,
 } from '../members/owner-memberships';
 import { notBlockedBy } from '../safety/blocks';
+import { postBody } from '../walls/post-images';
 
 const fellowshipInclude = {
   leader: {
@@ -751,7 +752,11 @@ export class FellowshipsService {
     const memberId = await this.requireMember(fellowshipId, userId);
     const post = await this.prisma.$transaction(async (tx) => {
       const created = await tx.fellowshipPost.create({
-        data: { fellowshipId, authorId: memberId, content: dto.content },
+        data: {
+          fellowshipId,
+          authorId: memberId,
+          ...postBody(dto.content, dto.images),
+        },
         include: {
           author: {
             select: { id: true, userId: true, firstName: true, lastName: true },
@@ -782,7 +787,7 @@ export class FellowshipsService {
           fellowshipId,
           authorId: memberId,
           parentId: postId,
-          content: dto.content,
+          ...postBody(dto.content, dto.images),
         },
         include: {
           author: {
@@ -936,6 +941,7 @@ export class FellowshipsService {
     id: string;
     parentId: string | null;
     content: string;
+    images: string[];
     createdAt: Date;
     author: { id: string; userId: string; firstName: string; lastName: string };
   }) {
@@ -943,6 +949,7 @@ export class FellowshipsService {
       id: post.id,
       parentId: post.parentId,
       content: post.content,
+      images: post.images,
       createdAt: post.createdAt,
       author: {
         id: post.author.userId,
