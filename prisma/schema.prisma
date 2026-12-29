@@ -21,6 +21,34 @@ model Bulletin {
   @@map("bulletins")
 }
 
+enum DevotionalAudience {
+  ADULT
+  TEEN
+}
+
+/// One day's Open Heavens devotional for one audience, imported a year at a time.
+model Devotional {
+  id              String             @id @default(uuid())
+  /// The day it is for (YYYY-MM-DD).
+  date            String
+  audience        DevotionalAudience @default(ADULT)
+  title           String
+  memoryVerse     String
+  memoryVerseText String
+  bibleReading    String
+  /// Plain text, one paragraph per line.
+  message         String
+  /// What the closing point is called that day, such as "Action point".
+  pointHeading    String?
+  point           String?
+  bibleInOneYear  String?
+  hymn            String?
+  createdAt       DateTime           @default(now())
+
+  @@unique([audience, date])
+  @@map("devotionals")
+}
+
 model HomepageSettings {
   id           String   @id
   heroImageUrl String?
