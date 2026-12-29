@@ -398,3 +398,62 @@ describe('FellowshipsService list', () => {
     expect(groupBy).not.toHaveBeenCalled();
   });
 });
+
+describe('FellowshipsService meeting link and member count', () => {
+  const record = (id: string) => ({
+    id,
+    slug: id,
+    name: id,
+    description: '',
+    area: 'North',
+    meetingDayOfWeek: 3,
+    meetingStartTime: '19:00',
+    timezone: 'Europe/London',
+    meetingMode: 'ONLINE',
+    onlineMeetingUrl: `https://meet.example.com/${id}`,
+    venueName: null,
+    leaderMemberId: id === 'led' ? 'me' : null,
+    leader: null,
+    _count: { memberships: 4 },
+  });
+  const prisma = {
+    fellowship: {
+      findMany: async () => ['led', 'joined', 'other'].map(record),
+    },
+    member: { findUnique: async () => ({ id: 'me' }) },
+    fellowshipMembership: {
+      findMany: async () => [{ fellowshipId: 'joined' }],
+    },
+    fellowshipMembershipRequest: {
+      findMany: async () => [],
+      groupBy: async () => [],
+    },
+  } as unknown as PrismaService;
+  const service = new FellowshipsService(prisma, {} as NotificationsService);
+  const byId = <T extends { id: string }>(items: T[]) =>
+    Object.fromEntries(items.map((item) => [item.id, item])) as Record<
+      string,
+      T
+    >;
+
+  it('gives visitors neither', async () => {
+    const { items } = await service.list({});
+    for (const item of items)
+      expect(item).toMatchObject({ onlineMeetingUrl: null, memberCount: null });
+  });
+
+  it('gives the link only to the fellowship’s own members and leader', async () => {
+    const items = byId((await service.list({}, 'user-1')).items);
+    expect(items.led.onlineMeetingUrl).toBe('https://meet.example.com/led');
+    expect(items.joined.onlineMeetingUrl).toBe(
+      'https://meet.example.com/joined',
+    );
+    expect(items.other.onlineMeetingUrl).toBeNull();
+    expect(items.other.memberCount).toBe(4);
+  });
+
+  it('gives fellowship managers the link, so they can edit it', async () => {
+    const items = byId((await service.list({}, 'user-1', true)).items);
+    expect(items.other.onlineMeetingUrl).toBe('https://meet.example.com/other');
+  });
+});

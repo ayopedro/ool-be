@@ -99,18 +99,18 @@ export class FellowshipsService {
 
     return {
       items: page.map((item) => ({
-        ...this.present(item, states.get(item.id) ?? null),
+        ...this.present(item, states.get(item.id) ?? null, asManager),
         ...(waiting ? { pendingRequests: waiting.get(item.id) ?? 0 } : {}),
       })),
       nextCursor,
     };
   }
 
-  async get(slugOrId: string, userId?: string) {
+  async get(slugOrId: string, userId?: string, asManager = false) {
     const fellowship = await this.findFellowship(slugOrId);
     const states = await this.membershipStates([fellowship], userId);
     return {
-      ...this.present(fellowship, states.get(fellowship.id) ?? null),
+      ...this.present(fellowship, states.get(fellowship.id) ?? null, asManager),
       // What the leader has handed the viewer: rota, requests or the wall.
       myPermissions: userId
         ? await teamPermissions(
@@ -154,7 +154,8 @@ export class FellowshipsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    return this.get(fellowship.id, userId);
+    // Only admins who create fellowships get here, and they set the link.
+    return this.get(fellowship.id, userId, true);
   }
 
   async update(id: string, dto: CreateFellowshipDto, userId: string) {
@@ -209,7 +210,8 @@ export class FellowshipsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    return this.get(id, userId);
+    // Only fellowship managers get here, and they edit the link.
+    return this.get(id, userId, true);
   }
 
   /**
@@ -908,7 +910,19 @@ export class FellowshipsService {
     return states;
   }
 
-  private present(item: FellowshipRecord, state: MembershipState | null) {
+  /**
+   * A fellowship as the API gives it. How many belong is for signed-in people
+   * (`state` is null for anyone else). The online meeting link is only for the
+   * fellowship's own members and leader, and for admins who manage
+   * fellowships, who set it.
+   */
+  private present(
+    item: FellowshipRecord,
+    state: MembershipState | null,
+    asManager = false,
+  ) {
+    const signedIn = state !== null;
+    const inside = state === 'MEMBER' || state === 'LEADER' || asManager;
     const leaderName = item.leader
       ? `${item.leader.firstName} ${item.leader.lastName}`.trim()
       : null;
@@ -922,7 +936,7 @@ export class FellowshipsService {
       meetingStartTime: item.meetingStartTime,
       timezone: item.timezone,
       meetingMode: item.meetingMode,
-      onlineMeetingUrl: item.onlineMeetingUrl,
+      onlineMeetingUrl: inside ? item.onlineMeetingUrl : null,
       venueName: item.venueName,
       leader: item.leader
         ? {
@@ -932,7 +946,7 @@ export class FellowshipsService {
           }
         : null,
       leaderName,
-      memberCount: item._count.memberships,
+      memberCount: signedIn ? item._count.memberships : null,
       currentUserMembershipState: state,
     };
   }

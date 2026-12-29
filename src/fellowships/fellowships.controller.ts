@@ -81,7 +81,12 @@ const fellowshipSchema = {
       type: 'string' as const,
       enum: ['ONLINE', 'IN_PERSON', 'HYBRID'],
     },
-    onlineMeetingUrl: { type: 'string' as const, nullable: true },
+    onlineMeetingUrl: {
+      type: 'string' as const,
+      nullable: true,
+      description:
+        "Only for the fellowship's members and leader, and admins with fellowships:manage; null otherwise.",
+    },
     venueName: { type: 'string' as const, nullable: true },
     leader: {
       type: 'object' as const,
@@ -94,7 +99,11 @@ const fellowshipSchema = {
       },
     },
     leaderName: { type: 'string' as const, nullable: true },
-    memberCount: { type: 'integer' as const },
+    memberCount: {
+      type: 'integer' as const,
+      nullable: true,
+      description: 'Only for signed-in people; null otherwise.',
+    },
     pendingRequests: {
       type: 'integer' as const,
       description: 'Join requests waiting; only for fellowship admins.',
@@ -339,19 +348,18 @@ export class FellowshipsController {
   @ApiOperation({
     summary: 'List fellowship posts',
     description:
-      'Authentication is optional. If supplied, the access token must be valid.',
+      'Requires a signed-in account: posts are for the church family in Oasis Connect, not the public website.',
   })
-  @OptionalAuth()
   posts(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FellowshipDirectoryQueryDto,
-    @Req() request: AuthenticatedRequest,
+    @Req() request: RequestWithUser,
   ) {
     return this.fellowships.posts(
       id,
       query.cursor,
       query.limit,
-      request.user?.id,
+      request.user.id,
     );
   }
 
@@ -399,21 +407,20 @@ export class FellowshipsController {
   @ApiOperation({
     summary: 'List fellowship post replies',
     description:
-      'Authentication is optional. If supplied, the access token must be valid.',
+      'Requires a signed-in account: posts are for the church family in Oasis Connect, not the public website.',
   })
-  @OptionalAuth()
   replies(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Query() query: FellowshipDirectoryQueryDto,
-    @Req() request: AuthenticatedRequest,
+    @Req() request: RequestWithUser,
   ) {
     return this.fellowships.replies(
       id,
       postId,
       query.cursor,
       query.limit,
-      request.user?.id,
+      request.user.id,
     );
   }
 
@@ -446,6 +453,10 @@ export class FellowshipsController {
   @ApiEnvelope(200, fellowshipSchema)
   @OptionalAuth()
   get(@Param('slug') slug: string, @Req() request: AuthenticatedRequest) {
-    return this.fellowships.get(slug, request.user?.id);
+    return this.fellowships.get(
+      slug,
+      request.user?.id,
+      request.user ? isAdminWith(request.user, MANAGE_SCOPE) : false,
+    );
   }
 }
