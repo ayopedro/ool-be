@@ -1,6 +1,6 @@
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import nodemailer from 'nodemailer';
-import { inlineImagesFor } from './email-templates';
+import { mailFiles } from './email-templates';
 import type { Message } from './messaging.service';
 
 export type SesCredentials = {
@@ -16,19 +16,7 @@ export async function rawMessage(from: string, message: Message) {
     streamTransport: true,
     buffer: true,
   });
-  const files = [
-    ...inlineImagesFor(message.html).map((image) => ({
-      filename: image.filename,
-      content: image.content,
-      contentType: image.contentType,
-      cid: image.cid,
-    })),
-    ...(message.attachments ?? []).map((file) => ({
-      filename: file.filename,
-      content: file.content,
-      contentType: file.contentType,
-    })),
-  ];
+  const files = mailFiles(message);
   const info = await composer.sendMail({
     from,
     to: message.to,

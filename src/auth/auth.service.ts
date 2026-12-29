@@ -12,6 +12,7 @@ import * as argon2 from 'argon2';
 import { maxLength } from 'class-validator';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { AppConfig } from '../config/configuration';
+import { SESSION_USER_SELECT } from './session-user';
 import { AppUtilities } from '../common/app.utilities';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
@@ -56,28 +57,7 @@ export class AuthService implements OnModuleInit {
   async login(dto: LoginDto) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.trim().toLowerCase() },
-      select: {
-        id: true,
-        email: true,
-        isActive: true,
-        emailVerified: true,
-        isSuspended: true,
-        tokenVersion: true,
-        termsVersion: true,
-        isSuperAdmin: true,
-        passwordHash: true,
-        roles: { select: { name: true, scopes: { select: { name: true } } } },
-        permissionProfiles: { select: { scopes: { select: { name: true } } } },
-        member: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            photoUrl: true,
-            onboardedAt: true,
-          },
-        },
-      },
+      select: { ...SESSION_USER_SELECT, passwordHash: true },
     });
     const valid = await argon2.verify(
       user?.passwordHash ?? this.dummyPasswordHash,
@@ -133,27 +113,7 @@ export class AuthService implements OnModuleInit {
     const email = payload.email.trim().toLowerCase();
     if (this.isBlockedEmail(email))
       throw new UnauthorizedException('Unable to sign in with Google');
-    const selection = {
-      id: true,
-      email: true,
-      isActive: true,
-      emailVerified: true,
-      isSuspended: true,
-      tokenVersion: true,
-      termsVersion: true,
-      isSuperAdmin: true,
-      roles: { select: { name: true, scopes: { select: { name: true } } } },
-      permissionProfiles: { select: { scopes: { select: { name: true } } } },
-      member: {
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          photoUrl: true,
-          onboardedAt: true,
-        },
-      },
-    } as const;
+    const selection = SESSION_USER_SELECT;
     let user = await this.prisma.user.findUnique({
       where: { googleSubject: payload.sub },
       select: selection,

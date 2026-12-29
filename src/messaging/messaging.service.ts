@@ -6,7 +6,7 @@ import { MessageProvider } from './message-provider.enum';
 import type { Prisma } from '../generated/prisma/client';
 import { NewsletterEmailSettingsService } from './newsletter-email-settings.service';
 import nodemailer from 'nodemailer';
-import { inlineImagesFor } from './email-templates';
+import { mailFiles } from './email-templates';
 import { SesProvider } from './ses-provider';
 import type { EmailSuppressionService } from './email-suppression.service';
 
@@ -70,21 +70,16 @@ class SendGridProvider implements MessageSender {
               ? [{ type: 'text/html', value: message.html }]
               : []),
           ],
-          ...withAttachments([
-            ...inlineImagesFor(message.html).map((image) => ({
-              content: image.content.toString('base64'),
-              filename: image.filename,
-              type: image.contentType,
-              disposition: 'inline',
-              content_id: image.cid,
-            })),
-            ...(message.attachments ?? []).map((file) => ({
+          ...withAttachments(
+            mailFiles(message).map((file) => ({
               content: file.content.toString('base64'),
               filename: file.filename,
               type: file.contentType,
-              disposition: 'attachment',
+              ...(file.cid
+                ? { disposition: 'inline', content_id: file.cid }
+                : { disposition: 'attachment' }),
             })),
-          ]),
+          ),
         }),
         signal: AbortSignal.timeout(10_000),
       },
@@ -114,18 +109,15 @@ class ResendProvider implements MessageSender {
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
         ...(message.headers ? { headers: message.headers } : {}),
-        ...withAttachments([
-          ...inlineImagesFor(message.html).map((image) => ({
-            content: image.content.toString('base64'),
-            filename: image.filename,
-            content_id: image.cid,
-          })),
-          ...(message.attachments ?? []).map((file) => ({
+        ...withAttachments(
+          mailFiles(message).map((file) => ({
             content: file.content.toString('base64'),
             filename: file.filename,
-            content_type: file.contentType,
+            ...(file.cid
+              ? { content_id: file.cid }
+              : { content_type: file.contentType }),
           })),
-        ]),
+        ),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -166,19 +158,7 @@ class SmtpProvider implements MessageSender {
         text: message.text,
         html: message.html,
         headers: message.headers,
-        ...withAttachments([
-          ...inlineImagesFor(message.html).map((image) => ({
-            filename: image.filename,
-            content: image.content,
-            contentType: image.contentType,
-            cid: image.cid,
-          })),
-          ...(message.attachments ?? []).map((file) => ({
-            filename: file.filename,
-            content: file.content,
-            contentType: file.contentType,
-          })),
-        ]),
+        ...withAttachments(mailFiles(message)),
       });
       if (!result.accepted.length) throw new Error('Recipient rejected');
     } catch {

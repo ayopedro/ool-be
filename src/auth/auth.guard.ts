@@ -10,6 +10,7 @@ import { JwtService } from '@nestjs/jwt';
 import { JsonWebTokenError, TokenExpiredError } from 'jsonwebtoken';
 import type { Response } from 'express';
 import type { AppConfig } from '../config/configuration';
+import { SESSION_USER_SELECT } from './session-user';
 import {
   AUTH_STRATEGY_KEY,
   type AuthStrategyType,
@@ -115,27 +116,7 @@ export class AuthGuard implements CanActivate {
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        isActive: true,
-        emailVerified: true,
-        isSuspended: true,
-        tokenVersion: true,
-        termsVersion: true,
-        isSuperAdmin: true,
-        roles: { select: { name: true, scopes: { select: { name: true } } } },
-        permissionProfiles: { select: { scopes: { select: { name: true } } } },
-        member: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            photoUrl: true,
-            onboardedAt: true,
-          },
-        },
-      },
+      select: SESSION_USER_SELECT,
     });
     if (!user) throw deny('account not found');
     if (!user.isActive) throw deny('account not active');
