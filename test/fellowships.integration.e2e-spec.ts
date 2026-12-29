@@ -219,6 +219,11 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
       .get(`/fellowships/${slug}`)
       .expect(200);
     expect(anonymous.body.data.currentUserMembershipState).toBeNull();
+    // The meeting link and member count are for Oasis Connect, not visitors.
+    expect(anonymous.body.data).toMatchObject({
+      onlineMeetingUrl: null,
+      memberCount: null,
+    });
     expect(JSON.stringify(anonymous.body)).not.toContain(body.address);
     const firstPage = await request(app.getHttpServer())
       .get('/fellowships')
@@ -369,14 +374,20 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
       where: { id: anotherPost.body.data.id },
       data: { createdAt: new Date('2026-01-02T00:00:00Z') },
     });
+    // Posts are for signed-in members, not the public website.
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts`)
+      .expect(401);
     const wall = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(leaderId))
       .query({ limit: 1 })
       .expect(200);
     expect(wall.body.data.items[0].content).toBe('Another post');
     expect(wall.body.data.nextCursor).toBeTruthy();
     const pageTwo = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(leaderId))
       .query({ limit: 1, cursor: wall.body.data.nextCursor })
       .expect(200);
     expect(pageTwo.body.data.items[0].content).toBe('Hello');
@@ -395,6 +406,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     });
     const preview = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(leaderId))
       .query({ limit: 2 })
       .expect(200);
     const firstPost = preview.body.data.items[1];
@@ -402,6 +414,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     expect(firstPost.repliesNextCursor).toBeTruthy();
     const remaining = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts/${post.body.data.id}/replies`)
+      .set('Authorization', bearer(leaderId))
       .query({ cursor: firstPost.repliesNextCursor, limit: 50 })
       .expect(200);
     expect(remaining.body.data.items).toHaveLength(6);
@@ -415,13 +428,16 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     ).toBe(26);
     await request(app.getHttpServer())
       .get(`/fellowships/${secondId}/posts/${post.body.data.id}/replies`)
+      .set('Authorization', bearer(leaderId))
       .expect(404);
     await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts/${post.body.data.id}/replies`)
+      .set('Authorization', bearer(leaderId))
       .query({ limit: 51 })
       .expect(400);
     await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(leaderId))
       .query({ cursor: 'invalid' })
       .expect(400);
   });
@@ -463,6 +479,7 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
     do {
       const response: request.Response = await request(app.getHttpServer())
         .get(`/fellowships/${secondId}/posts`)
+        .set('Authorization', bearer(leaderId))
         .query({ limit: 2, ...(cursor ? { cursor } : {}) })
         .expect(200);
       postIds.push(
