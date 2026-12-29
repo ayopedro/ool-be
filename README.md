@@ -137,6 +137,21 @@ migration registers `bulletins:write` but does not grant it to existing profiles
 Uploads become public immediately, including future Sundays. PDF parsing does
 not sanitize document contents; only trusted admins should upload files.
 
+Open Heavens devotionals are public one day at a time: `GET /devotionals/today`
+returns today's (UK date), or `devotional: null` when there isn't one, and
+`GET /devotionals/:date` returns an earlier day. Later days return 404 until
+their date. Both take `audience=ADULT` (the default) or `TEEN`. Admins with
+`devotionals:manage` import a CSV of up to 5 MiB with `POST /devotionals/import`
+(multipart `file` and `audience`), see what is stored with
+`GET /devotionals/summary`, and remove a year with
+`DELETE /devotionals/years/:year`. The CSV needs the columns `date`, `title`,
+`memory_verse`, `memory_verse_text`, `bible_reading` and `message`, and can have
+`point_heading`, `point`, `bible_in_one_year` and `hymn`. Dates are `YYYY-MM-DD`
+or `DD/MM/YYYY`; text is plain, with a line break between paragraphs. An import
+replaces the days it contains, and saves nothing if any row is wrong. The
+migration registers the scope without granting it to existing profiles.
+The devotional text belongs to its publisher: import it only with permission.
+
 Bulletin uploads use the file storage described under
 [File storage](#file-storage); bulletin PDFs live in its `bulletins/` folder
 and the API serves them. Back up the database and bucket together.
