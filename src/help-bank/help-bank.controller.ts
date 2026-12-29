@@ -13,10 +13,9 @@ import {
   Req,
   UploadedFile,
   UseGuards,
-  UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ImageUpload } from '../uploads/image-upload.decorator';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import type {
   AuthenticatedRequest,
@@ -26,7 +25,6 @@ import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { array, object } from '../common/swagger-models';
-import { MAX_IMAGE_BYTES } from '../uploads/upload.service';
 import {
   HelpRequestDto,
   InterestDto,
@@ -156,14 +154,8 @@ export class HelpBankController {
   @ApiOperation({
     summary: 'Upload a photo for an offer (JPEG, PNG or WebP up to 5 MiB)',
   })
-  @ApiConsumes('multipart/form-data')
-  @ApiEnvelope(201, object({ url: text }))
   @ApiErrors(400, 401, 403, 413, 429, 503)
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
-    }),
-  )
+  @ImageUpload()
   photo(
     @Req() request: RequestWithUser,
     @UploadedFile() file: { buffer: Buffer } | undefined,

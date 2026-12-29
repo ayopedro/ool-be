@@ -12,9 +12,8 @@ import {
   Query,
   Req,
   UploadedFile,
-  UseInterceptors,
 } from '@nestjs/common';
-import { ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Audit } from '../audit/audit-action.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
@@ -39,8 +38,8 @@ import {
   UpdateSuspensionDto,
 } from './member.dto';
 import { MemberService } from './member.service';
-import { MAX_IMAGE_BYTES, UploadService } from '../uploads/upload.service';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { UploadService } from '../uploads/upload.service';
+import { ImageUpload } from '../uploads/image-upload.decorator';
 
 @ApiTags('Members')
 @Controller('members')
@@ -117,26 +116,8 @@ export class MemberController {
     description:
       'One JPEG, PNG or WebP image up to 5 MiB. It is cropped square and resized to 512px. Signed-in members see it.',
   })
-  @ApiConsumes('multipart/form-data')
-  @ApiBody({
-    required: true,
-    schema: {
-      type: 'object',
-      required: ['file'],
-      properties: { file: { type: 'string', format: 'binary' } },
-    },
-  })
-  @ApiEnvelope(201, {
-    type: 'object',
-    required: ['photoUrl'],
-    properties: { photoUrl: { type: 'string' } },
-  })
   @ApiErrors(400, 404)
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_IMAGE_BYTES, files: 1 },
-    }),
-  )
+  @ImageUpload('photoUrl')
   async setPhoto(
     @Req() request: RequestWithUser,
     @UploadedFile() file: { buffer: Buffer } | undefined,

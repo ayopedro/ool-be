@@ -13,10 +13,10 @@ import { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { frontendUrl } from '../common/frontend-url';
 import { upcomingCelebrations } from '../members/celebrations';
+import { celebratingMembers } from '../members/celebrating-members';
 import { RostersService } from '../rosters/rosters.service';
 import type { RosterTeam } from '../rosters/rosters.service';
 import { buildCalendar, type IcsEvent } from './ics';
-import { birthdayOf } from '../personal-data/birth-date';
 import {
   addDays,
   daysBetween,
@@ -416,27 +416,9 @@ export class CalendarService {
         });
       }
 
-      const members = await this.prisma.member.findMany({
-        where: {
-          celebrationsVisible: true,
-          user: { isActive: true, emailVerified: true, isSuspended: false },
-          OR: [{ birthMonth: { not: null } }, { weddingDate: { not: null } }],
-        },
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          birthMonth: true,
-          birthDay: true,
-          weddingDate: true,
-          spouseId: true,
-        },
-      });
+      const members = await celebratingMembers(this.prisma);
       for (const celebration of upcomingCelebrations(
-        members.map((member) => ({
-          ...member,
-          dateOfBirth: birthdayOf(member),
-        })),
+        members,
         new Date(dayToTime(from)),
         daysBetween(from, to),
       )) {

@@ -71,6 +71,38 @@ export function inlineImagesFor(html: string | undefined): InlineImage[] {
   return images.filter((item) => html?.includes(`cid:${item.cid}`));
 }
 
+/** A file sent with an email: an inline image (with its `cid`) or an attachment. */
+export type MailFile = {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+  cid?: string;
+};
+
+/** Everything to send with a message: the images its HTML embeds, then its attachments. */
+export function mailFiles(message: {
+  html?: string;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
+}): MailFile[] {
+  return [
+    ...inlineImagesFor(message.html).map(
+      ({ filename, content, contentType, cid }) => ({
+        filename,
+        content,
+        contentType,
+        cid,
+      }),
+    ),
+    ...(message.attachments ?? []).map(
+      ({ filename, content, contentType }) => ({
+        filename,
+        content,
+        contentType,
+      }),
+    ),
+  ];
+}
+
 /** The public website, for links in the footer (left out when it isn't configured). */
 function siteUrl() {
   const value = process.env.FRONTEND_URL?.trim().replace(/\/+$/, '');

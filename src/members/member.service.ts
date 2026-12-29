@@ -53,6 +53,7 @@ import {
   UpdateOwnMemberDto,
 } from './member.dto';
 import { ACTIVE_USER } from '../auth/active-user';
+import { celebratingMembers } from './celebrating-members';
 import { pageResult, pageWindow } from '../common/pagination';
 
 const memberSelect = {
@@ -389,24 +390,9 @@ export class MemberService {
     now = new Date(),
     viewerUserId?: string,
   ) {
-    const members = await this.prisma.member.findMany({
-      where: {
-        celebrationsVisible: true,
-        user: statusWhere(MemberStatus.ACTIVE),
-        OR: [{ birthMonth: { not: null } }, { weddingDate: { not: null } }],
-      },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        birthMonth: true,
-        birthDay: true,
-        weddingDate: true,
-        spouseId: true,
-      },
-    });
+    const members = await celebratingMembers(this.prisma);
     const items = upcomingCelebrations(
-      members.map((member) => ({ ...member, dateOfBirth: birthdayOf(member) })),
+      members,
       celebrationStartDate(query.from, now),
       query.days,
     );
