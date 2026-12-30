@@ -17,7 +17,7 @@ import {
   PASSWORD_HASH_OPTIONS,
   type AuthPurpose,
 } from './auth.constants';
-import { AuthTokenStore } from './auth-token.store';
+import { AuthTokenStore, CODES_PER_HOUR } from './auth-token.store';
 import { AuditService } from '../audit/audit.service';
 import { isDisposableEmail } from './disposable-email';
 import type {
@@ -369,13 +369,22 @@ export class AuthFlowService {
     let challengeId: string = randomUUID();
     let created = false;
     if (user) {
-      created = await this.tokens.createChallenge(
+      const result = await this.tokens.createChallenge(
         user.id,
         purpose,
         challengeId,
         user.tokenVersion,
       );
-      if (!created) challengeId = randomUUID();
+      created = result === 'created';
+      // Either way, a placeholder job is queued below, so the reply looks the same.
+      if (!created) {
+        challengeId = randomUUID();
+        this.logger.log(
+          result === 'hourly-limit'
+            ? `No code sent to user ${user.id}: ${CODES_PER_HOUR} codes were already sent in the last hour`
+            : `No code sent to user ${user.id}: one was sent less than a minute ago`,
+        );
+      }
     }
     try {
       await this.messages.queueCode(challengeId);

@@ -10,6 +10,9 @@ export function configuration() {
     app: {
       port: Number(env.require('PORT', '3000')),
       environment: env.require('APP_ENV'),
+      // Proxies in front of the API (Railway has one), so rate limits see each visitor's own
+      // address rather than the proxy's. 0 trusts none.
+      trustProxyHops: trustProxyHops(env('TRUST_PROXY_HOPS', '1')),
     },
     database: { url: env.require('DATABASE_URL') },
     redis: { url: env.require('REDIS_URL', 'redis://localhost:6379') },
@@ -41,3 +44,10 @@ export function configuration() {
 }
 
 export type AppConfig = ReturnType<typeof configuration>;
+
+function trustProxyHops(value: string) {
+  const hops = Number(value);
+  if (!Number.isInteger(hops) || hops < 0 || hops > 5)
+    throw new Error('TRUST_PROXY_HOPS must be a whole number from 0 to 5');
+  return hops;
+}

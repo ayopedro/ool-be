@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
 import { json, text } from 'express';
 import helmet from 'helmet';
@@ -18,7 +19,9 @@ async function bootstrap() {
     startTelemetry() ? 'Telemetry enabled' : 'Telemetry disabled',
     'Telemetry',
   );
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+  });
   app.useLogger(new OtelLogger());
   const appConfig = app.get<ConfigService<AppConfig, true>>(ConfigService);
   const cors = appConfig.get('cors', { infer: true });
@@ -33,6 +36,10 @@ async function bootstrap() {
       done: (error: Error | null, allow?: boolean) => void,
     ) => done(null, corsAllows(cors, origin)),
   });
+  // Behind Railway's proxy every request comes from the proxy, so without this, rate limits
+  // would lump all visitors together. The address the proxy adds is used, not any the visitor
+  // put in front of it.
+  app.set('trust proxy', appConfig.get('app.trustProxyHops', { infer: true }));
   const local = appConfig.get('app.environment', { infer: true }) === 'local';
   app.use(
     helmet({
