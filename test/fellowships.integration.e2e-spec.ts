@@ -374,10 +374,18 @@ describe.skipIf(!databaseUrl)('house fellowships with PostgreSQL', () => {
       where: { id: anotherPost.body.data.id },
       data: { createdAt: new Date('2026-01-02T00:00:00Z') },
     });
-    // Posts are for signed-in members, not the public website.
+    // Posts are for the fellowship's own members, not visitors or other members.
     await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
       .expect(401);
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts`)
+      .set('Authorization', bearer(outsiderId))
+      .expect(403);
+    await request(app.getHttpServer())
+      .get(`/fellowships/${fellowshipId}/posts/${post.body.data.id}/replies`)
+      .set('Authorization', bearer(outsiderId))
+      .expect(403);
     const wall = await request(app.getHttpServer())
       .get(`/fellowships/${fellowshipId}/posts`)
       .set('Authorization', bearer(leaderId))

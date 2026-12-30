@@ -78,8 +78,9 @@ export class GroupWallService extends WallService<GroupWallAccess> {
       groupId: group.id,
       ...access,
       isMember: hasMemberAccess,
-      // Closed groups keep their wall for members, the leader and admins.
-      canView: access.canView || (!group.isPrivate && group.access === 'open'),
+      // Open or closed, a group's wall, calendar and rota are for its members, the leader and
+      // group admins. Joining an open group is instant.
+      canView: access.canView,
       isOpen: !group.isPrivate && group.access === 'open',
     };
   }
