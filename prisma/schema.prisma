@@ -49,6 +49,22 @@ model Devotional {
   @@map("devotionals")
 }
 
+/// A hymn from Sacred Songs and Solos, loaded from prisma/data/hymns by the seed.
+model Hymn {
+  /// Its number in the printed book. Numbers left out of the book are skipped.
+  number     Int    @id
+  title      String
+  section    String
+  /// [{ name, role: "author" | "translator", died: year | null }]
+  writers    Json
+  /// [{ refrain: boolean, lines: string[] }], in the order they are printed.
+  verses     Json
+  /// The title and words in lower case without punctuation, for searching.
+  searchText String
+
+  @@map("hymns")
+}
+
 model HomepageSettings {
   id           String   @id
   heroImageUrl String?
