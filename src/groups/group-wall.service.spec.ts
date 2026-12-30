@@ -47,40 +47,20 @@ describe('GroupWallService access', () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
-  it('lets non-members read an open group but not post', async () => {
+  it('keeps non-members out of an open group too', async () => {
     const walls = service({ id: 'g1', access: 'open', members: [] });
     await expect(walls.access(member, 'youth')).resolves.toMatchObject({
-      canView: true,
+      canView: false,
       canPost: false,
       isMember: false,
+      isOpen: true,
     });
-  });
-
-  it('lets non-members read the wall and events of an open group', async () => {
-    const groupPost = {
-      findMany: vi.fn().mockResolvedValue([]),
-      count: vi.fn().mockResolvedValue(0),
-    };
-    const prisma = {
-      group: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue({ id: 'g1', access: 'open', members: [] }),
-      },
-      groupPost,
-    } as unknown as PrismaService;
-    const walls = new GroupWallService(prisma, {} as NotificationsService);
-    await expect(walls.posts(member, 'youth')).resolves.toMatchObject({
-      items: [],
-      access: { canPost: false },
-    });
-    await expect(walls.eventAccess(member, 'youth')).resolves.toEqual({
-      groupId: 'g1',
-      canManage: false,
-    });
-    await expect(
-      walls.createPost(member, 'youth', 'Hi'),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(walls.posts(member, 'youth')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(walls.eventAccess(member, 'youth')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 
   it('keeps a closed group’s events from non-members', async () => {
