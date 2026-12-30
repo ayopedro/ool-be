@@ -21,6 +21,7 @@
     "db:migrate": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed-hymns": "tsx prisma/seed-hymns.ts",
     "db:bootstrap-admin": "tsx prisma/bootstrap-admin.ts",
     "db:confirm-bootstrap-admin": "tsx prisma/confirm-bootstrap-admin.ts",
     "lint": "oxlint src/ test/",

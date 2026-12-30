@@ -4,6 +4,7 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import type { MemberGender } from '../src/generated/prisma/enums';
 import { env } from '../src/config/env';
 import { departments, groups } from './directory-seed';
+import { seedHymns } from './hymn-seed';
 import { randomUUID } from 'node:crypto';
 import { SCOPE_NAMES } from '../src/auth/scope-catalog';
 import {
@@ -60,6 +61,8 @@ async function seed() {
         },
       });
   }
+
+  await seedHymns(prisma);
 
   // The account owner belongs to every group, department and fellowship, including new ones.
   const owners = await prisma.user.findMany({
