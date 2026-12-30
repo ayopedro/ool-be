@@ -344,17 +344,22 @@ export class FellowshipsController {
 
   @Get(':id/posts')
   @ApiEnvelope(200, page(fellowshipPostWithReplies))
-  @ApiErrors(400, 401, 404)
+  @ApiErrors(400, 401, 403, 404)
   @ApiOperation({
     summary: 'List fellowship posts',
     description:
-      'Requires a signed-in account: posts are for the church family in Oasis Connect, not the public website.',
+      "For the fellowship's members and leader, and admins with fellowships:manage. Anyone else gets 403.",
   })
-  posts(
+  async posts(
     @Param('id', ParseUUIDPipe) id: string,
     @Query() query: FellowshipDirectoryQueryDto,
     @Req() request: RequestWithUser,
   ) {
+    await this.fellowships.requireInsider(
+      id,
+      request.user.id,
+      asManager(request),
+    );
     return this.fellowships.posts(
       id,
       query.cursor,
@@ -403,18 +408,23 @@ export class FellowshipsController {
 
   @Get(':id/posts/:postId/replies')
   @ApiEnvelope(200, page(fellowshipPost))
-  @ApiErrors(400, 401, 404)
+  @ApiErrors(400, 401, 403, 404)
   @ApiOperation({
     summary: 'List fellowship post replies',
     description:
-      'Requires a signed-in account: posts are for the church family in Oasis Connect, not the public website.',
+      "For the fellowship's members and leader, and admins with fellowships:manage. Anyone else gets 403.",
   })
-  replies(
+  async replies(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('postId', ParseUUIDPipe) postId: string,
     @Query() query: FellowshipDirectoryQueryDto,
     @Req() request: RequestWithUser,
   ) {
+    await this.fellowships.requireInsider(
+      id,
+      request.user.id,
+      asManager(request),
+    );
     return this.fellowships.replies(
       id,
       postId,

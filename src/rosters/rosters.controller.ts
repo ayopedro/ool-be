@@ -168,7 +168,7 @@ export class RostersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('month') month: string,
   ) {
-    await this.fellowships.requireRotaViewer(
+    await this.fellowships.requireInsider(
       id,
       request.user.id,
       isAdminWith(request.user, FELLOWSHIP_MANAGE),

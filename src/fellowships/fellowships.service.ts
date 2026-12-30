@@ -1008,8 +1008,11 @@ export class FellowshipsService {
     throw new ForbiddenException();
   }
 
-  /** Members, the leader and fellowship managers can see its rota. */
-  async requireRotaViewer(
+  /**
+   * Its members and leader, and admins who manage fellowships: everyone who may see what's
+   * inside it (wall, hosting rota, members). Anyone else gets 403.
+   */
+  async requireInsider(
     fellowshipId: string,
     userId: string,
     asManager: boolean,
