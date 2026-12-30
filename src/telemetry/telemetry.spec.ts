@@ -237,6 +237,17 @@ describe('telemetry', () => {
     );
     expect(appLog?.traceId).toBe(backendSpan?.traceId);
     expect(appLog?.severityText).toBe('WARN');
+    // Grafana reads the level from this text: Nest's "LOG" would show as unknown.
+    expect(
+      records.find((record) =>
+        record.body?.stringValue?.startsWith('GET /private'),
+      )?.severityText,
+    ).toBe('INFO');
+    expect(
+      records.find(
+        (record) => record.body?.stringValue === 'Browser runtime error',
+      )?.severityText,
+    ).toBe('ERROR');
     expect(output).not.toContain('HTTP request completed');
     expect(output).toContain('GET /private p***@e***.com');
     for (const secret of [
