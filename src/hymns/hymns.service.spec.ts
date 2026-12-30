@@ -60,12 +60,17 @@ describe('HymnsService', () => {
       title: 'Sample',
       section: 'Songs of praise',
       writers: [],
+      rightsConfirmed: false,
       verses: [],
       searchText: 'sample',
     });
     findFirst.mockResolvedValueOnce({ number: 3 }).mockResolvedValueOnce(null);
     const hymn = await service.byNumber(5);
-    expect(hymn).toMatchObject({ previousNumber: 3, nextNumber: null });
+    expect(hymn).toMatchObject({
+      previousNumber: 3,
+      nextNumber: null,
+      rightsConfirmed: false,
+    });
     expect(hymn).not.toHaveProperty('searchText');
   });
 
