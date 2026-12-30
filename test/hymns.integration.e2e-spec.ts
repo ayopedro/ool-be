@@ -84,10 +84,16 @@ describe.skipIf(!databaseUrl)('hymns with PostgreSQL', () => {
     const at = file.findIndex((hymn) => hymn.number === 115);
     expect(body).toEqual({
       ...file[at],
+      rightsConfirmed: true,
       previousNumber: file[at - 1].number,
       nextNumber: file[at + 1].number,
     });
-    await get('/hymns/1172').expect(404);
+    await get('/hymns/1129').expect(404);
     await get('/hymns/abc').expect(400);
+  });
+
+  it('says when the rights to the words are not confirmed', async () => {
+    const { body } = await get('/hymns/16').expect(200);
+    expect(body).toMatchObject({ number: 16, rightsConfirmed: false });
   });
 });

@@ -52,15 +52,18 @@ model Devotional {
 /// A hymn from Sacred Songs and Solos, loaded from prisma/data/hymns by the seed.
 model Hymn {
   /// Its number in the printed book. Numbers left out of the book are skipped.
-  number     Int    @id
-  title      String
-  section    String
-  /// [{ name, role: "author" | "translator", died: year | null }]
-  writers    Json
+  number          Int     @id
+  title           String
+  section         String
+  /// [{ name, role: "author" | "translator", died: year | null }]; empty when
+  /// the book names no writer.
+  writers         Json
+  /// False when we could not confirm that the words are out of copyright.
+  rightsConfirmed Boolean @default(true)
   /// [{ refrain: boolean, lines: string[] }], in the order they are printed.
-  verses     Json
+  verses          Json
   /// The title and words in lower case without punctuation, for searching.
-  searchText String
+  searchText      String
 
   @@map("hymns")
 }

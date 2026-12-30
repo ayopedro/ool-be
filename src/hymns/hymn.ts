@@ -1,7 +1,7 @@
 export interface HymnWriter {
   name: string;
   role: 'author' | 'translator';
-  /** The year they died; null when the words are old and anonymous. */
+  /** The year they died; null when unknown, or the words are old and anonymous. */
   died: number | null;
 }
 

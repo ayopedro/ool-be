@@ -155,10 +155,19 @@ The devotional text belongs to its publisher: import it only with permission.
 The hymn book is public: `GET /hymns` lists every hymn, `GET /hymns?q=` finds
 hymns by number, title or words, and `GET /hymns/:number` returns one with its
 verses. The hymns are from Sacred Songs and Solos (1,200 pieces), keeping the
-book's numbers. Only those whose words are out of copyright in the UK are
-included: every named writer and translator died before 1956, or the words are
-old and anonymous. `prisma/data/hymns/evidence.csv` gives the date and source
-for each writer, and `left-out.csv` says why each missing number is missing.
+book's numbers. `prisma/data/hymns/` records what is known about their rights:
+
+- `evidence.csv`: hymns out of copyright in the UK, because every named writer
+  and translator died before 1956 or the words are old and anonymous, with the
+  date and source for each writer.
+- `unconfirmed.csv`: hymns whose writer is not named, or whose date of death was
+  not found. They have `"rightsConfirmed": false` in `hymns.json` and in the API,
+  and the website and app show a notice under them. The notice does not give us
+  permission: if a rights holder objects, remove the hymn.
+- `left-out.csv`: hymns known to be in copyright, which are not included.
+
+When you find a writer's date, move the hymn from `unconfirmed.csv` to
+`evidence.csv` and remove its `rightsConfirmed` field.
 
 `pnpm run db:seed` loads the hymns, and `pnpm run db:seed-hymns` loads only the
 hymns. Both replace the stored hymns with `prisma/data/hymns/hymns.json`, so
