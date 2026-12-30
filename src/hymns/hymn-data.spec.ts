@@ -24,14 +24,25 @@ describe('the hymn file', () => {
     );
   });
 
-  it('only has writers who died more than 70 years ago, each with evidence', () => {
+  it('only calls the rights confirmed when every writer died over 70 years ago, with evidence', () => {
     const evidence = numbersIn('evidence.csv');
-    for (const { number, writers } of hymns) {
+    for (const { number, writers, rightsConfirmed } of hymns) {
+      if (rightsConfirmed === false) continue;
       expect(writers.length, `${number} has a writer`).toBeGreaterThan(0);
       expect(evidence.has(number), `${number} has evidence`).toBe(true);
       for (const { died } of writers)
         expect(died ?? 0, `${number}`).toBeLessThan(1956);
     }
+  });
+
+  it('lists every hymn whose rights are not confirmed, and none known to be protected', () => {
+    const unconfirmed = hymns.filter((hymn) => hymn.rightsConfirmed === false);
+    expect(new Set(unconfirmed.map((hymn) => hymn.number))).toEqual(
+      numbersIn('unconfirmed.csv'),
+    );
+    for (const { number, writers } of unconfirmed)
+      for (const { died } of writers)
+        expect(died ?? 0, `${number}`).toBeLessThan(1956);
   });
 
   it('has clean text in every verse', () => {

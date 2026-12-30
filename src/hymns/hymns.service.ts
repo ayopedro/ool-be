@@ -62,6 +62,7 @@ export class HymnsService {
       title: hymn.title,
       section: hymn.section,
       writers: hymn.writers as unknown as HymnWriter[],
+      rightsConfirmed: hymn.rightsConfirmed,
       verses: hymn.verses as unknown as HymnVerse[],
       previousNumber: previous?.number ?? null,
       nextNumber: next?.number ?? null,

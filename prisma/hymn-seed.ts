@@ -7,7 +7,10 @@ export interface HymnFileEntry {
   number: number;
   title: string;
   section: string;
+  /** Empty when the book names no writer. */
   writers: HymnWriter[];
+  /** Only written, as false, when the words may still be in copyright. */
+  rightsConfirmed?: false;
   verses: HymnVerse[];
 }
 
@@ -27,6 +30,7 @@ export async function seedHymns(prisma: PrismaClient) {
     title: hymn.title,
     section: hymn.section,
     writers: hymn.writers.map((writer) => ({ ...writer })),
+    rightsConfirmed: hymn.rightsConfirmed ?? true,
     verses: hymn.verses.map((verse) => ({ ...verse })),
     searchText: searchable(
       [hymn.title, ...hymn.verses.flatMap((verse) => verse.lines)].join(' '),
