@@ -88,6 +88,10 @@ import {
 } from './recognition-feedback/recognition-feedback.controller';
 import { RecognitionFeedbackService } from './recognition-feedback/recognition-feedback.service';
 import { FeedModule } from './feed/feed.module';
+import { DevotionalsController } from './devotionals/devotionals.controller';
+import { DevotionalsService } from './devotionals/devotionals.service';
+import { HymnsController } from './hymns/hymns.controller';
+import { HymnsService } from './hymns/hymns.service';
 import { HomepageSettingsController } from './homepage/homepage-settings.controller';
 import { HomepageSettingsService } from './homepage/homepage-settings.service';
 import { ShareImageService } from './homepage/share-image.service';
@@ -192,6 +196,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     GroupWallController,
     NewcomersController,
     AccountInvitesController,
+    DevotionalsController,
+    HymnsController,
     HomepageSettingsController,
     MemberEmailsController,
     MemberEmailSettingsController,
@@ -232,6 +238,8 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     GroupWallService,
     NewcomersService,
     AccountInvitesService,
+    DevotionalsService,
+    HymnsService,
     HomepageSettingsService,
     ShareImageService,
     MemberEmailsService,

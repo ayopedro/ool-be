@@ -101,6 +101,8 @@ export type AuditAction =
   | 'bulletin_create'
   | 'bulletin_replace'
   | 'bulletin_delete'
+  | 'devotionals_import'
+  | 'devotionals_delete'
   | 'roster_save'
   | 'team_helper_set'
   | 'roster_delete'

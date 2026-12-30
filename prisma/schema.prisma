@@ -21,6 +21,50 @@ model Bulletin {
   @@map("bulletins")
 }
 
+enum DevotionalAudience {
+  ADULT
+  TEEN
+}
+
+/// One day's Open Heavens devotional for one audience, imported a year at a time.
+model Devotional {
+  id              String             @id @default(uuid())
+  /// The day it is for (YYYY-MM-DD).
+  date            String
+  audience        DevotionalAudience @default(ADULT)
+  title           String
+  memoryVerse     String
+  memoryVerseText String
+  bibleReading    String
+  /// Plain text, one paragraph per line.
+  message         String
+  /// What the closing point is called that day, such as "Action point".
+  pointHeading    String?
+  point           String?
+  bibleInOneYear  String?
+  hymn            String?
+  createdAt       DateTime           @default(now())
+
+  @@unique([audience, date])
+  @@map("devotionals")
+}
+
+/// A hymn from Sacred Songs and Solos, loaded from prisma/data/hymns by the seed.
+model Hymn {
+  /// Its number in the printed book. Numbers left out of the book are skipped.
+  number     Int    @id
+  title      String
+  section    String
+  /// [{ name, role: "author" | "translator", died: year | null }]
+  writers    Json
+  /// [{ refrain: boolean, lines: string[] }], in the order they are printed.
+  verses     Json
+  /// The title and words in lower case without punctuation, for searching.
+  searchText String
+
+  @@map("hymns")
+}
+
 model HomepageSettings {
   id           String   @id
   heroImageUrl String?
