@@ -28,12 +28,16 @@ export class AuthEmailProcessor extends WorkerHost {
 
   async process(job: Job<{ challengeId: string }>): Promise<void> {
     const challenge = await this.tokens.getChallenge(job.data.challengeId);
+    // Placeholder jobs (no account, or one not waiting for a code) end here: see AuthFlowService.
     if (!challenge) return;
     const user = await this.prisma.user.findUnique({
       where: { id: challenge.userId },
       select: { email: true },
     });
-    if (!user) return;
+    if (!user) {
+      this.logger.warn(`Email job ${job.id}: the account no longer exists`);
+      return;
+    }
 
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
     const codeHash = AppUtilities.hashVerificationCode(
@@ -41,7 +45,12 @@ export class AuthEmailProcessor extends WorkerHost {
       code,
       this.config.get('auth.codeSecret', { infer: true }),
     );
-    if (!(await this.tokens.setCode(challenge, codeHash))) return;
+    if (!(await this.tokens.setCode(challenge, codeHash))) {
+      this.logger.log(
+        `Email job ${job.id}: skipped, a newer code was requested or this one expired`,
+      );
+      return;
+    }
 
     const isVerification = challenge.purpose === AUTH_PURPOSE.VERIFY_EMAIL;
     await this.messaging.sendAuth({

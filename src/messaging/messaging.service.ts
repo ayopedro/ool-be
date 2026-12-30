@@ -1,4 +1,6 @@
 import { Logger, ServiceUnavailableException } from '@nestjs/common';
+import { maskEmailText } from '../logging/mask-emails';
+import { DeliveryError, deliveryReason } from './delivery-error';
 import { ConfigService } from '@nestjs/config';
 import type { AppConfig } from '../config/configuration';
 import { AuthEmailSettingsService } from './auth-email-settings.service';
@@ -122,7 +124,7 @@ class ResendProvider implements MessageSender {
       signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok)
-      throw new Error(`Resend returned HTTP ${response.status}`);
+      throw new DeliveryError(`Resend returned HTTP ${response.status}`);
   }
 }
 
@@ -160,9 +162,10 @@ class SmtpProvider implements MessageSender {
         headers: message.headers,
         ...withAttachments(mailFiles(message)),
       });
-      if (!result.accepted.length) throw new Error('Recipient rejected');
+      if (!result.accepted.length)
+        throw new DeliveryError('Recipient rejected');
     } catch {
-      throw new Error('SMTP email delivery failed');
+      throw new DeliveryError('SMTP email delivery failed');
     }
   }
 }
@@ -181,7 +184,7 @@ export class MessagingService {
     if (!this.suppressions || !(await this.suppressions.blocks(to, kind)))
       return false;
     this.logger.warn(
-      'Skipped an email to an address that bounced or complained',
+      `Skipped an email to ${maskEmailText(to)}: the address bounced or complained`,
     );
     return true;
   }
@@ -220,6 +223,10 @@ export class MessagingService {
     const settings = await this.authSettings.resolve();
     if (await this.suppressed(message.to, 'auth')) return;
     const names = { smtp: 'SMTP', ses: 'Amazon SES', resend: 'Resend' };
+    const to = maskEmailText(message.to);
+    this.logger.log(
+      `Sending "${message.subject}" to ${to} via ${names[settings.provider]}`,
+    );
     try {
       const provider =
         settings.provider === 'smtp'
@@ -228,10 +235,13 @@ export class MessagingService {
             ? new SesProvider(settings)
             : new ResendProvider(settings.apiKey, settings.from);
       await provider.send(message);
-    } catch {
+    } catch (error) {
+      // What the provider said (such as MessageRejected), never a credential or the code.
+      const reason = maskEmailText(deliveryReason(error));
       const message = `${names[settings.provider]} authentication email delivery failed`;
-      this.logger.error(message);
+      this.logger.error(`${message} for ${to}: ${reason}`);
       throw new Error(message);
     }
+    this.logger.log(`Sent "${message.subject}" to ${to}`);
   }
 }

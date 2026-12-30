@@ -112,8 +112,30 @@ describe('MessagingService', () => {
         text: 'secret code',
       }),
     ).rejects.toThrow('Resend authentication email delivery failed');
+    // The address is masked and the raw error, which could hold anything, is named only by type.
     expect(log).toHaveBeenCalledExactlyOnceWith(
-      'Resend authentication email delivery failed',
+      'Resend authentication email delivery failed for r***@e***.test: Error',
+    );
+  });
+
+  it('logs what the provider said when it turns an authentication email away', async () => {
+    setup('resend');
+    const log = vi
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => {});
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{}', { status: 422 })),
+    );
+    await expect(
+      makeService().sendAuth({
+        to: 'recipient@example.test',
+        subject: 'Verify',
+        text: 'secret code',
+      }),
+    ).rejects.toThrow('Resend authentication email delivery failed');
+    expect(log).toHaveBeenCalledExactlyOnceWith(
+      'Resend authentication email delivery failed for r***@e***.test: Resend returned HTTP 422',
     );
   });
 });
