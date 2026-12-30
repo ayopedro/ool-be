@@ -72,6 +72,16 @@ export class GroupWallService extends WallService<GroupWallAccess> {
       canEdit,
       permissions: group.members[0]?.permissions,
     });
+    // An information-only group has no members, so no wall, calendar or rota for anyone.
+    if (group.access === 'information-only')
+      return {
+        groupId: group.id,
+        ...access,
+        canView: false,
+        canPost: false,
+        canModerate: false,
+        isOpen: false,
+      };
     // Leaders and group admins don't need to join; others join an open group to post.
     const hasMemberAccess = access.isMember || isLeader || canEdit;
     return {

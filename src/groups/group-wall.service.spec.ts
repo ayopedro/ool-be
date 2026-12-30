@@ -63,6 +63,31 @@ describe('GroupWallService access', () => {
     );
   });
 
+  it('gives an information-only group no wall or events, even for admins', async () => {
+    const admin = {
+      id: 'user-2',
+      isSuperAdmin: true,
+      roles: [{ name: 'admin', scopes: [] }],
+    } as unknown as AuthenticatedUser;
+    const walls = service({
+      id: 'g1',
+      access: 'information-only',
+      members: [],
+      leaderMember: { userId: 'user-2' },
+    });
+    await expect(walls.access(admin, 'ushers')).resolves.toMatchObject({
+      canView: false,
+      canPost: false,
+      canModerate: false,
+    });
+    await expect(walls.posts(admin, 'ushers')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(walls.eventAccess(admin, 'ushers')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
   it('keeps a closed group’s events from non-members', async () => {
     await expect(
       service({ id: 'g1', access: 'closed', members: [] }).eventAccess(
