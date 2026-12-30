@@ -3,13 +3,20 @@ import { logs, SeverityNumber } from '@opentelemetry/api-logs';
 import { inspect } from 'node:util';
 import { maskEmails, maskEmailText } from '../logging/mask-emails';
 
-const severities: Record<LogLevel, SeverityNumber> = {
-  verbose: SeverityNumber.TRACE,
-  debug: SeverityNumber.DEBUG,
-  log: SeverityNumber.INFO,
-  warn: SeverityNumber.WARN,
-  error: SeverityNumber.ERROR,
-  fatal: SeverityNumber.FATAL,
+/**
+ * OpenTelemetry's severity for each Nest level. Grafana sets each line's detected level from the
+ * text, so it uses OpenTelemetry's names: Nest's "log" and "verbose" would be unknown to it.
+ */
+export const severities: Record<
+  LogLevel,
+  { number: SeverityNumber; text: string }
+> = {
+  verbose: { number: SeverityNumber.TRACE, text: 'TRACE' },
+  debug: { number: SeverityNumber.DEBUG, text: 'DEBUG' },
+  log: { number: SeverityNumber.INFO, text: 'INFO' },
+  warn: { number: SeverityNumber.WARN, text: 'WARN' },
+  error: { number: SeverityNumber.ERROR, text: 'ERROR' },
+  fatal: { number: SeverityNumber.FATAL, text: 'FATAL' },
 };
 
 function text(message: unknown): string {
@@ -49,8 +56,8 @@ export class OtelLogger extends ConsoleLogger {
             : undefined;
       logger.emit({
         body: text(message),
-        severityNumber: severities[logLevel],
-        severityText: logLevel.toUpperCase(),
+        severityNumber: severities[logLevel].number,
+        severityText: severities[logLevel].text,
         attributes: {
           ...(context ? { 'log.context': context } : {}),
           ...(stack ? { 'exception.stacktrace': stack } : {}),

@@ -215,6 +215,8 @@ export function recordBrowserEvents(events: BrowserEvent[]): void {
       logger.emit({
         body: 'Browser runtime error',
         severityNumber: SeverityNumber.ERROR,
+        // Grafana reads the level from the text, so without it the line's level is unknown.
+        severityText: 'ERROR',
         attributes,
         context: ROOT_CONTEXT,
       });
