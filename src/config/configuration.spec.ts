@@ -43,6 +43,7 @@ describe('configuration', () => {
 
   it('uses the default port and reads the database URL', () => {
     vi.stubEnv('PORT', undefined);
+    vi.stubEnv('TRUST_PROXY_HOPS', undefined);
     vi.stubEnv('DATABASE_URL', 'postgresql://localhost:5432/ool');
     vi.stubEnv('REDIS_URL', undefined);
     for (const name of [
@@ -55,7 +56,7 @@ describe('configuration', () => {
       vi.stubEnv(name, undefined);
 
     expect(configuration()).toEqual({
-      app: { port: 3000, environment: 'production' },
+      app: { port: 3000, environment: 'production', trustProxyHops: 1 },
       database: { url: 'postgresql://localhost:5432/ool' },
       redis: { url: 'redis://localhost:6379' },
       jwt: {
@@ -140,6 +141,16 @@ describe('configuration', () => {
       expect(configuration).toThrow(name);
     },
   );
+
+  it('reads how many proxies to trust, from 0 up', () => {
+    vi.stubEnv('DATABASE_URL', 'postgresql://localhost:5432/ool');
+    vi.stubEnv('TRUST_PROXY_HOPS', '0');
+    expect(configuration().app.trustProxyHops).toBe(0);
+    for (const value of ['-1', '1.5', 'yes', '9']) {
+      vi.stubEnv('TRUST_PROXY_HOPS', value);
+      expect(configuration).toThrow('TRUST_PROXY_HOPS');
+    }
+  });
 
   it.each([undefined, '', 'development', 'Production'])(
     'rejects invalid APP_ENV %s',

@@ -8,6 +8,12 @@ const CODE_TTL_MS = 600_000;
 const PENDING_CHALLENGE_TTL_MS = 24 * 60 * 60 * 1000;
 const COOLDOWN_MS = 60_000;
 const MAX_ATTEMPTS = 5;
+// However they space them out, an address gets at most this many codes of one kind an hour.
+export const CODES_PER_HOUR = 5;
+const CODE_WINDOW_MS = 60 * 60 * 1000;
+
+/** Whether a new code was started, or why not. */
+export type ChallengeResult = 'created' | 'cooldown' | 'hourly-limit';
 
 interface Challenge {
   userId: string;
@@ -52,25 +58,34 @@ export class AuthTokenStore implements OnModuleDestroy {
     purpose: AuthPurpose,
     id: string,
     version: number,
-  ) {
+  ): Promise<ChallengeResult> {
     const result = await this.redis.eval(
-      `if not redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2], 'NX') then return 0 end
+      `if tonumber(redis.call('GET', KEYS[4]) or '0') >= tonumber(ARGV[6]) then return 2 end
+       if not redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2], 'NX') then return 0 end
+       if redis.call('INCR', KEYS[4]) == 1 then redis.call('PEXPIRE', KEYS[4], ARGV[7]) end
        redis.call('SET', KEYS[2], ARGV[3], 'PX', ARGV[4])
        redis.call('DEL', KEYS[3])
        redis.call('HSET', KEYS[3], 'id', ARGV[1], 'version', ARGV[5], 'attempts', '0')
        redis.call('PEXPIRE', KEYS[3], ARGV[4])
        return 1`,
-      3,
+      4,
       `auth:cooldown:${purpose}:${userId}`,
       `auth:challenge-id:${id}`,
       this.challengeKey(userId, purpose),
+      `auth:sent:${purpose}:${userId}`,
       id,
       COOLDOWN_MS,
       JSON.stringify({ userId, purpose }),
       PENDING_CHALLENGE_TTL_MS,
       version,
+      CODES_PER_HOUR,
+      CODE_WINDOW_MS,
     );
-    return result === 1;
+    return result === 1
+      ? 'created'
+      : result === 2
+        ? 'hourly-limit'
+        : 'cooldown';
   }
 
   async discardChallenge(userId: string, purpose: AuthPurpose, id: string) {

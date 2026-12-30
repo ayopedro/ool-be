@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -16,7 +17,7 @@ import {
   PASSWORD_HASH_OPTIONS,
   type AuthPurpose,
 } from './auth.constants';
-import { AuthTokenStore } from './auth-token.store';
+import { AuthTokenStore, CODES_PER_HOUR } from './auth-token.store';
 import { AuditService } from '../audit/audit.service';
 import { isDisposableEmail } from './disposable-email';
 import type {
@@ -37,8 +38,30 @@ const SIGNUP_RETRIED = () => ({
   signupRemindedAt: new Date(),
 });
 
+/**
+ * Why no code was sent, for the logs. The person is told the same thing either way, so the
+ * form doesn't reveal which addresses have accounts.
+ */
+function noCodeReason(
+  user: {
+    isActive: boolean;
+    emailVerified: boolean;
+    passwordHash: string | null;
+    googleSubject: string | null;
+  } | null,
+) {
+  if (!user) return 'no account with that address';
+  if (user.googleSubject) return 'the account signs in with Google';
+  if (user.passwordHash || user.isActive)
+    return 'the account is already set up';
+  if (user.emailVerified) return 'the address is already verified';
+  return 'the account is not waiting for a code';
+}
+
 @Injectable()
 export class AuthFlowService {
+  private readonly logger = new Logger(AuthFlowService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly messages: MessageQueueService,
@@ -129,6 +152,10 @@ export class AuthFlowService {
           ...SIGNUP_RETRIED(),
         },
       });
+    if (!eligible)
+      this.logger.log(
+        `Sign-up sent no verification code${user ? ` (user ${user.id})` : ''}: ${noCodeReason(user)}`,
+      );
     await this.queueChallenge(
       eligible && user ? user : undefined,
       AUTH_PURPOSE.VERIFY_EMAIL,
@@ -163,8 +190,13 @@ export class AuthFlowService {
         where: { id: user.id },
         data: SIGNUP_RETRIED(),
       });
+    const eligible = user && (!user.emailVerified || unfinished);
+    if (!eligible)
+      this.logger.log(
+        `Verification code request sent no code${user ? ` (user ${user.id})` : ''}: ${noCodeReason(user)}`,
+      );
     await this.queueChallenge(
-      user && (!user.emailVerified || unfinished) ? user : undefined,
+      eligible ? user : undefined,
       AUTH_PURPOSE.VERIFY_EMAIL,
     );
   }
@@ -337,16 +369,29 @@ export class AuthFlowService {
     let challengeId: string = randomUUID();
     let created = false;
     if (user) {
-      created = await this.tokens.createChallenge(
+      const result = await this.tokens.createChallenge(
         user.id,
         purpose,
         challengeId,
         user.tokenVersion,
       );
-      if (!created) challengeId = randomUUID();
+      created = result === 'created';
+      // Either way, a placeholder job is queued below, so the reply looks the same.
+      if (!created) {
+        challengeId = randomUUID();
+        this.logger.log(
+          result === 'hourly-limit'
+            ? `No code sent to user ${user.id}: ${CODES_PER_HOUR} codes were already sent in the last hour`
+            : `No code sent to user ${user.id}: one was sent less than a minute ago`,
+        );
+      }
     }
     try {
       await this.messages.queueCode(challengeId);
+      if (created && user)
+        this.logger.log(
+          `Queued a ${purpose === AUTH_PURPOSE.VERIFY_EMAIL ? 'verification' : 'password reset'} code for user ${user.id}`,
+        );
     } catch (error) {
       if (created && user) {
         await this.tokens.discardChallenge(user.id, purpose, challengeId);

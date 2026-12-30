@@ -1,4 +1,5 @@
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
+import { DeliveryError } from './delivery-error';
 import nodemailer from 'nodemailer';
 import { mailFiles } from './email-templates';
 import type { Message } from './messaging.service';
@@ -57,7 +58,7 @@ export class SesProvider {
     } catch (error) {
       const name = error instanceof Error ? error.name : 'Error';
       // The name (such as MessageRejected or AccessDenied) says what to fix; never the credentials.
-      throw new Error(`Amazon SES rejected the email (${name})`);
+      throw new DeliveryError(`Amazon SES rejected the email (${name})`);
     }
   }
 }
