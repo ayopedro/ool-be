@@ -36,7 +36,7 @@ and the selected provider's API key. Both providers send real email, including
 locally. Other variables (Google,
 newsletter, Sanity, image and bulletin storage) are only needed for those features.
 
-Then apply migrations, seed the base roles, scopes and public directory, and start the server:
+Then apply migrations, seed the base roles, scopes and hymns, and start the server:
 
 ```sh
 pnpm run db:migrate:deploy
@@ -86,14 +86,8 @@ backend request traces. Browser and backend signals are distinguished by
 
 ## Directory and features
 
-The directory seed inserts the original five groups and three departments
-by slug. Re-running it does not overwrite existing records or unarchive them.
-Stop group writes while running the seed: if an existing group without
-a slug has the exact name of a seed group, seeding stops before making changes.
-Review each reported UUID, including archived records. If it is the intended
-group, assign its legacy slug to it after checking that slug is unused; otherwise
-rename the unrelated group. Resolve every conflict and rerun the seed. No
-existing group is automatically matched, modified, or unarchived. All active
+The seed does not add groups or departments; create and edit them in the app.
+All active
 departments are visible in the public directory; their walls and membership
 details remain restricted. The migration makes existing departments public.
 Public directory routes are `GET /groups`, `GET /groups/:id`
@@ -109,7 +103,7 @@ Creating a department requires `leaderUserId` instead of `leaderName`. Call
 active, unsuspended admin users as `{ id, name }`. Accounts without a member
 profile are identified by email in this restricted list; their public leader
 name is `Department leader`. Existing leader names and member links are retained.
-Seeded groups with unspecified access require users to contact the church rather
+Groups with unspecified access require users to contact the church rather
 than creating a membership or request.
 
 Creating a fellowship with `POST /fellowships` requires the `admin` role and
