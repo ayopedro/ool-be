@@ -1,11 +1,8 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client';
-import type { MemberGender } from '../src/generated/prisma/enums';
 import { env } from '../src/config/env';
-import { departments, groups } from './directory-seed';
 import { seedHymns } from './hymn-seed';
-import { randomUUID } from 'node:crypto';
 import { SCOPE_NAMES } from '../src/auth/scope-catalog';
 import {
   addOwnerToCommunities,
@@ -30,36 +27,6 @@ async function seed() {
       update: {},
       create: { name },
     });
-  }
-  // Only add what's missing, matched by slug or name: never change what the church has edited.
-  for (const group of groups) {
-    const existing = await prisma.group.findFirst({
-      where: { OR: [{ slug: group.slug }, { name: group.name }] },
-      select: { id: true },
-    });
-    if (!existing)
-      await prisma.group.create({
-        data: {
-          ...group,
-          gender: group.gender as MemberGender | undefined,
-          leader: '',
-        },
-      });
-  }
-  for (const department of departments) {
-    const existing = await prisma.department.findFirst({
-      where: { OR: [{ slug: department.slug }, { name: department.name }] },
-      select: { id: true },
-    });
-    if (!existing)
-      await prisma.department.create({
-        data: {
-          ...department,
-          id: randomUUID(),
-          leaderName: '',
-          isPublic: true,
-        },
-      });
   }
 
   await seedHymns(prisma);
