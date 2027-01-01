@@ -5,6 +5,7 @@ import {
   InternalServerErrorException,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
 import { NotificationType, Prisma } from '../generated/prisma/client';
@@ -16,6 +17,7 @@ import {
   MAX_RECOGNISED,
   type AddRecognitionRecipientsDto,
   type UpdateRecognitionDto,
+  type ListRecognitionsDto,
   type ListRecognitionFeedbackDto,
   type RecipientQueryDto,
   type SubmitFeedbackDto,
@@ -183,11 +185,22 @@ export class RecognitionFeedbackService {
   }
 
   async listRecognitions(
-    { offset, limit }: ListRecognitionFeedbackDto,
+    { offset, limit, view = 'all' }: ListRecognitionsDto,
     user?: AuthenticatedUser,
   ) {
+    let mine: Prisma.RecognitionWhereInput = {};
+    if (view !== 'all') {
+      if (!user)
+        throw new UnauthorizedException(
+          'Sign in to see the recognitions you gave or received',
+        );
+      mine =
+        view === 'given'
+          ? { authorUserId: user.id }
+          : await this.receivedBy(user.member?.id);
+    }
     const items = await this.prisma.recognition.findMany({
-      where: { hiddenForPrivateGroup: false },
+      where: { hiddenForPrivateGroup: false, ...mine },
       include: withRecipients,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...offsetWindow({ offset, limit }),
@@ -196,6 +209,50 @@ export class RecognitionFeedbackService {
     return {
       ...page,
       items: page.items.map((item) => this.present(item, user)),
+    };
+  }
+
+  /** Naming the member, or a group, department or fellowship they now belong to. */
+  private async receivedBy(
+    memberId: string | undefined,
+  ): Promise<Prisma.RecognitionWhereInput> {
+    if (!memberId) return { id: { in: [] } };
+    const [groups, departments, fellowships] = await Promise.all([
+      this.prisma.groupMember.findMany({
+        where: { memberId },
+        select: { groupId: true },
+      }),
+      this.prisma.departmentMembership.findMany({
+        where: { memberId },
+        select: { departmentId: true },
+      }),
+      this.prisma.fellowshipMembership.findMany({
+        where: { memberId },
+        select: { fellowshipId: true },
+      }),
+    ]);
+    const named = (type: RecipientType, ids: string[]) =>
+      ids.length ? [{ type, recipientId: { in: ids } }] : [];
+    return {
+      recipients: {
+        some: {
+          OR: [
+            { type: 'MEMBER', recipientId: memberId },
+            ...named(
+              'GROUP',
+              groups.map(({ groupId }) => groupId),
+            ),
+            ...named(
+              'DEPARTMENT',
+              departments.map(({ departmentId }) => departmentId),
+            ),
+            ...named(
+              'FELLOWSHIP',
+              fellowships.map(({ fellowshipId }) => fellowshipId),
+            ),
+          ],
+        },
+      },
     };
   }
 
