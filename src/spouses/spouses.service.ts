@@ -9,6 +9,7 @@ import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
 import { sharedWeddingDate } from './wedding-date';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 const person = {
   id: true,
@@ -130,47 +131,51 @@ export class SpousesService {
   /** Confirms another member's request: links them both ways and shares one wedding date. */
   async accept(userId: string, fromMemberId: string) {
     const me = await this.me(userId);
-    const other = await this.prisma.$transaction(async (tx) => {
-      const request = await tx.spouseRequest.findFirst({
-        where: { fromMemberId, toMemberId: me.id },
-        select: { from: { select: person } },
-      });
-      if (!request) throw new NotFoundException('Spouse request not found');
-      const from = request.from;
-      const current = await tx.member.findUniqueOrThrow({
-        where: { id: me.id },
-        select: person,
-      });
-      this.checkFree(current, from);
-      const weddingDate = sharedWeddingDate(
-        current.weddingDate,
-        from.weddingDate,
-      );
-      // Only link people who are still free: the unique spouseId catches the rest.
-      const linked = await tx.member.updateMany({
-        where: { id: { in: [me.id, from.id] }, spouseId: null },
-        data: { weddingDate },
-      });
-      if (linked.count !== 2)
-        throw new ConflictException('One of you is already linked to a spouse');
-      await tx.member.update({
-        where: { id: me.id },
-        data: { spouseId: from.id },
-      });
-      await tx.member.update({
-        where: { id: from.id },
-        data: { spouseId: me.id },
-      });
-      await tx.spouseRequest.deleteMany({
-        where: {
-          OR: [
-            { fromMemberId: { in: [me.id, from.id] } },
-            { toMemberId: { in: [me.id, from.id] } },
-          ],
-        },
-      });
-      return from;
-    }, serializable);
+    const other = await retryOnConflict(() =>
+      this.prisma.$transaction(async (tx) => {
+        const request = await tx.spouseRequest.findFirst({
+          where: { fromMemberId, toMemberId: me.id },
+          select: { from: { select: person } },
+        });
+        if (!request) throw new NotFoundException('Spouse request not found');
+        const from = request.from;
+        const current = await tx.member.findUniqueOrThrow({
+          where: { id: me.id },
+          select: person,
+        });
+        this.checkFree(current, from);
+        const weddingDate = sharedWeddingDate(
+          current.weddingDate,
+          from.weddingDate,
+        );
+        // Only link people who are still free: the unique spouseId catches the rest.
+        const linked = await tx.member.updateMany({
+          where: { id: { in: [me.id, from.id] }, spouseId: null },
+          data: { weddingDate },
+        });
+        if (linked.count !== 2)
+          throw new ConflictException(
+            'One of you is already linked to a spouse',
+          );
+        await tx.member.update({
+          where: { id: me.id },
+          data: { spouseId: from.id },
+        });
+        await tx.member.update({
+          where: { id: from.id },
+          data: { spouseId: me.id },
+        });
+        await tx.spouseRequest.deleteMany({
+          where: {
+            OR: [
+              { fromMemberId: { in: [me.id, from.id] } },
+              { toMemberId: { in: [me.id, from.id] } },
+            ],
+          },
+        });
+        return from;
+      }, serializable),
+    );
     await this.notifications.spouse({
       recipientUserId: other.userId,
       otherMemberId: me.id,

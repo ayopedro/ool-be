@@ -26,6 +26,7 @@ import type {
   UpdateDepartmentDto,
 } from './departments.dto';
 import { adminsWithScope } from '../auth/active-user';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 const departmentFields = {
   id: true,
@@ -241,30 +242,32 @@ export class DepartmentsService {
 
   async create(dto: CreateDepartmentDto) {
     try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          await lockOwnerMemberships(tx);
-          const { leaderUserId, leaderMemberId, ...details } = dto;
-          // Only members can lead, and a new department has none yet: the leader is chosen
-          // from its members once they've been added.
-          if (leaderUserId || leaderMemberId)
-            throw new BadRequestException(
-              'A new department has no members yet. Add members, then choose its leader from them.',
-            );
-          const department = await tx.department.create({
-            data: {
-              ...details,
-              isPublic: true,
-              leaderUserId: null,
-              leaderName: '',
-              id: randomUUID(),
-            },
-            select: departmentFields,
-          });
-          await addOwnersToCommunity(tx, 'department', department.id);
-          return presentDepartment(department);
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      return await retryOnConflict(() =>
+        this.prisma.$transaction(
+          async (tx) => {
+            await lockOwnerMemberships(tx);
+            const { leaderUserId, leaderMemberId, ...details } = dto;
+            // Only members can lead, and a new department has none yet: the leader is chosen
+            // from its members once they've been added.
+            if (leaderUserId || leaderMemberId)
+              throw new BadRequestException(
+                'A new department has no members yet. Add members, then choose its leader from them.',
+              );
+            const department = await tx.department.create({
+              data: {
+                ...details,
+                isPublic: true,
+                leaderUserId: null,
+                leaderName: '',
+                id: randomUUID(),
+              },
+              select: departmentFields,
+            });
+            await addOwnersToCommunity(tx, 'department', department.id);
+            return presentDepartment(department);
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        ),
       );
     } catch (error) {
       this.throwKnownError(error);

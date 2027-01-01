@@ -33,6 +33,7 @@ import {
   REFRESH_TTL_SECONDS,
 } from './auth.constants';
 import { ACTIVE_USER } from './active-user';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -198,12 +199,14 @@ export class AuthService implements OnModuleInit {
   /** The account owner belongs to every group and department, including ones added since. */
   private async joinEverything(userId: string) {
     try {
-      await this.prisma.$transaction(
-        async (tx) => {
-          await lockOwnerMemberships(tx);
-          await addOwnerToCommunities(tx, userId);
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      await retryOnConflict(() =>
+        this.prisma.$transaction(
+          async (tx) => {
+            await lockOwnerMemberships(tx);
+            await addOwnerToCommunities(tx, userId);
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        ),
       );
     } catch {
       // Tried again at the next sign-in; never blocks signing in.

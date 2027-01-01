@@ -55,6 +55,7 @@ import {
 import { ACTIVE_USER } from '../auth/active-user';
 import { celebratingMembers } from './celebrating-members';
 import { pageResult, pageWindow } from '../common/pagination';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 const memberSelect = {
   id: true,
@@ -440,19 +441,21 @@ export class MemberService {
         throw new BadRequestException(
           'First and last names are required to create a profile',
         );
-      await this.prisma.$transaction(
-        async (tx) => {
-          await lockOwnerMemberships(tx);
-          const record = await tx.member.upsert({
-            where: { userId },
-            create: { ...data, userId, firstName, lastName },
-            update: {},
-            select: { id: true },
-          });
-          await addOwnerToCommunities(tx, userId);
-          await this.updateOwnFields(record.id, data, tx);
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      await retryOnConflict(() =>
+        this.prisma.$transaction(
+          async (tx) => {
+            await lockOwnerMemberships(tx);
+            const record = await tx.member.upsert({
+              where: { userId },
+              create: { ...data, userId, firstName, lastName },
+              update: {},
+              select: { id: true },
+            });
+            await addOwnerToCommunities(tx, userId);
+            await this.updateOwnFields(record.id, data, tx);
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        ),
       );
     } else {
       await this.updateOwnFields(member.id, data);

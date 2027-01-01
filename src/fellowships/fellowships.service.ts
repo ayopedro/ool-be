@@ -35,6 +35,7 @@ import {
 } from '../members/owner-memberships';
 import { notBlockedBy } from '../safety/blocks';
 import { postBody } from '../walls/post-images';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 const fellowshipInclude = {
   leader: {
@@ -137,72 +138,79 @@ export class FellowshipsService {
       throw new NotFoundException('Leader not found');
 
     const slug = `${this.slugify(dto.name)}-${randomUUID().slice(0, 8)}`;
-    const fellowship = await this.prisma.$transaction(
-      async (tx) => {
-        await lockOwnerMemberships(tx);
-        const created = await tx.fellowship.create({
-          data: { ...fields, slug, leaderMemberId: member?.id ?? null },
-        });
-        if (member)
-          await tx.fellowshipMembership.createMany({
-            data: [{ fellowshipId: created.id, memberId: member.id }],
-            skipDuplicates: true,
+    const fellowship = await retryOnConflict(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          await lockOwnerMemberships(tx);
+          const created = await tx.fellowship.create({
+            data: { ...fields, slug, leaderMemberId: member?.id ?? null },
           });
-        await addOwnersToCommunity(tx, 'fellowship', created.id);
-        return created;
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+          if (member)
+            await tx.fellowshipMembership.createMany({
+              data: [{ fellowshipId: created.id, memberId: member.id }],
+              skipDuplicates: true,
+            });
+          await addOwnersToCommunity(tx, 'fellowship', created.id);
+          return created;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
     );
     // Only admins who create fellowships get here, and they set the link.
     return this.get(fellowship.id, userId, true);
   }
 
   async update(id: string, dto: CreateFellowshipDto, userId: string) {
-    await this.prisma.$transaction(
-      async (tx) => {
-        const current = await tx.fellowship.findUnique({
-          where: { id },
-          select: { leaderMemberId: true },
-        });
-        if (!current) throw new NotFoundException('Fellowship not found');
-        if (
-          dto.leaderMemberId &&
-          dto.leaderMemberId !== current.leaderMemberId
-        ) {
-          const leader = await tx.member.findFirst({
-            where: {
-              id: dto.leaderMemberId,
-              user: { isActive: true, isSuspended: false },
+    await retryOnConflict(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          const current = await tx.fellowship.findUnique({
+            where: { id },
+            select: { leaderMemberId: true },
+          });
+          if (!current) throw new NotFoundException('Fellowship not found');
+          if (
+            dto.leaderMemberId &&
+            dto.leaderMemberId !== current.leaderMemberId
+          ) {
+            const leader = await tx.member.findFirst({
+              where: {
+                id: dto.leaderMemberId,
+                user: { isActive: true, isSuspended: false },
+              },
+              select: { id: true },
+            });
+            if (!leader) throw new NotFoundException('Leader not found');
+            await tx.fellowshipMembership.upsert({
+              where: {
+                fellowshipId_memberId: {
+                  fellowshipId: id,
+                  memberId: leader.id,
+                },
+              },
+              create: { fellowshipId: id, memberId: leader.id },
+              update: {},
+            });
+            await tx.fellowshipMembershipRequest.deleteMany({
+              where: { fellowshipId: id, memberId: leader.id },
+            });
+          }
+          await tx.fellowship.update({
+            where: { id },
+            data: {
+              ...dto,
+              leaderMemberId: dto.leaderMemberId ?? null,
+              onlineMeetingUrl:
+                dto.meetingMode === 'IN_PERSON' ? null : dto.onlineMeetingUrl,
+              venueName:
+                dto.meetingMode === 'ONLINE' ? null : (dto.venueName ?? null),
+              address:
+                dto.meetingMode === 'ONLINE' ? null : (dto.address ?? null),
             },
-            select: { id: true },
           });
-          if (!leader) throw new NotFoundException('Leader not found');
-          await tx.fellowshipMembership.upsert({
-            where: {
-              fellowshipId_memberId: { fellowshipId: id, memberId: leader.id },
-            },
-            create: { fellowshipId: id, memberId: leader.id },
-            update: {},
-          });
-          await tx.fellowshipMembershipRequest.deleteMany({
-            where: { fellowshipId: id, memberId: leader.id },
-          });
-        }
-        await tx.fellowship.update({
-          where: { id },
-          data: {
-            ...dto,
-            leaderMemberId: dto.leaderMemberId ?? null,
-            onlineMeetingUrl:
-              dto.meetingMode === 'IN_PERSON' ? null : dto.onlineMeetingUrl,
-            venueName:
-              dto.meetingMode === 'ONLINE' ? null : (dto.venueName ?? null),
-            address:
-              dto.meetingMode === 'ONLINE' ? null : (dto.address ?? null),
-          },
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
     );
     // Only fellowship managers get here, and they edit the link.
     return this.get(id, userId, true);
@@ -374,8 +382,8 @@ export class FellowshipsService {
   }
 
   async requestMembership(fellowshipId: string, userId: string) {
-    return this.prisma
-      .$transaction(
+    return retryOnConflict(() =>
+      this.prisma.$transaction(
         async (tx) => {
           const fellowship = await tx.fellowship.findUnique({
             where: { id: fellowshipId },
@@ -407,13 +415,13 @@ export class FellowshipsService {
           return { status: 'PENDING' as const, requesterId: member.id };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      )
-      .then(async (result) => {
-        if (result.status !== 'PENDING' || !('requesterId' in result))
-          return result;
-        await this.notifyLeaderOfRequest(fellowshipId, result.requesterId);
-        return { status: result.status };
-      });
+      ),
+    ).then(async (result) => {
+      if (result.status !== 'PENDING' || !('requesterId' in result))
+        return result;
+      await this.notifyLeaderOfRequest(fellowshipId, result.requesterId);
+      return { status: result.status };
+    });
   }
 
   private async notifyLeaderOfRequest(
@@ -505,8 +513,8 @@ export class FellowshipsService {
       asManager,
       TeamPermission.REQUESTS,
     );
-    return this.prisma
-      .$transaction(
+    return retryOnConflict(() =>
+      this.prisma.$transaction(
         async (tx) => {
           const key = { fellowshipId, memberId };
           const request = await tx.fellowshipMembershipRequest.findUnique({
@@ -525,11 +533,11 @@ export class FellowshipsService {
           return { status: 'MEMBER' as const };
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-      )
-      .then(async (result) => {
-        await this.notifyRequester(fellowshipId, memberId, true);
-        return result;
-      });
+      ),
+    ).then(async (result) => {
+      await this.notifyRequester(fellowshipId, memberId, true);
+      return result;
+    });
   }
 
   async reject(
