@@ -312,12 +312,33 @@ model Recognition {
   recipientId           String
   recipientName         String
   hiddenForPrivateGroup Boolean                  @default(false)
+  /// Who gave it, when they were signed in, so they can add to it later. Never shown, even
+  /// on named recognitions. Null for older ones and for people who weren't signed in.
+  authorUserId          String?
+  author                User?                    @relation("RecognitionAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
   createdAt             DateTime                 @default(now())
+  /// Everyone named, in the order chosen. recipientType, recipientId and recipientName
+  /// summarise them: the first one's type and id, and all their names together.
+  recipients            RecognitionRecipient[]
   reactions             FeedReaction[]
   comments              FeedComment[]
 
   @@index([createdAt, id])
   @@map("recognitions")
+}
+
+/// One person, group, department or fellowship named in a recognition, with its name as it was then.
+model RecognitionRecipient {
+  recognitionId String
+  type          RecognitionRecipientType
+  recipientId   String
+  name          String
+  position      Int
+  recognition   Recognition              @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
+
+  @@id([recognitionId, type, recipientId])
+  @@index([type, recipientId])
+  @@map("recognition_recipients")
 }
 
 model Feedback {
@@ -466,6 +487,7 @@ model User {
   reportsMade                 ContentReport[]              @relation("ReportReporter")
   reportsResolved             ContentReport[]              @relation("ReportResolver")
   blocks                      MemberBlock[]
+  recognitionsGiven           Recognition[]                @relation("RecognitionAuthor")
 
   @@index([isActive, signupReminders, createdAt])
   @@map("users")

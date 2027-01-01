@@ -113,6 +113,41 @@ export class GroupsService {
     );
   }
 
+  /**
+   * Recognitions naming a private group are hidden. One naming several groups only shows
+   * again once none of them is private.
+   */
+  private async hideRecognitions(
+    tx: Prisma.TransactionClient,
+    groupId: string,
+    isPrivate: boolean,
+  ) {
+    const naming = { some: { type: 'GROUP' as const, recipientId: groupId } };
+    if (isPrivate)
+      return tx.recognition.updateMany({
+        where: { recipients: naming },
+        data: { hiddenForPrivateGroup: true },
+      });
+    const stillPrivate = await tx.group.findMany({
+      where: { isPrivate: true, id: { not: groupId } },
+      select: { id: true },
+    });
+    return tx.recognition.updateMany({
+      where: {
+        recipients: naming,
+        NOT: {
+          recipients: {
+            some: {
+              type: 'GROUP',
+              recipientId: { in: stillPrivate.map(({ id }) => id) },
+            },
+          },
+        },
+      },
+      data: { hiddenForPrivateGroup: false },
+    });
+  }
+
   async update(id: string, data: UpdateGroupDto) {
     return this.prisma.$transaction(
       async (tx) => {
@@ -127,10 +162,7 @@ export class GroupsService {
           await tx.groupJoinRequest.deleteMany({ where: { groupId: id } });
         if (data.isPrivate !== undefined && data.isPrivate !== group.isPrivate)
           await Promise.all([
-            tx.recognition.updateMany({
-              where: { recipientType: 'GROUP', recipientId: id },
-              data: { hiddenForPrivateGroup: data.isPrivate },
-            }),
+            this.hideRecognitions(tx, id, data.isPrivate),
             tx.auditEvent.updateMany({
               where: {
                 targetId: { in: [id, ...(group.slug ? [group.slug] : [])] },

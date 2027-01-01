@@ -1,23 +1,46 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   InternalServerErrorException,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
-import { NotificationType } from '../generated/prisma/client';
-import type { AuthenticatedUser } from '../auth/authenticated-request';
-import type {
-  ListRecognitionFeedbackDto,
-  RecipientQueryDto,
-  SubmitFeedbackDto,
-  SubmitRecognitionDto,
-  RecipientType,
+import { NotificationType, Prisma } from '../generated/prisma/client';
+import {
+  isAdminWith,
+  type AuthenticatedUser,
+} from '../auth/authenticated-request';
+import {
+  MAX_RECOGNISED,
+  type AddRecognitionRecipientsDto,
+  type ListRecognitionFeedbackDto,
+  type RecipientQueryDto,
+  type SubmitFeedbackDto,
+  type SubmitRecognitionDto,
+  type RecipientType,
 } from './recognition-feedback.dto';
 import { offsetResult, offsetWindow } from '../common/pagination';
 
 const activeUser = { isActive: true, isSuspended: false, emailVerified: true };
+
+/** Everyone named, in order, as they were when they were added. */
+const withRecipients = {
+  recipients: {
+    select: { type: true, recipientId: true, name: true },
+    orderBy: { position: 'asc' as const },
+  },
+};
+
+type RecipientRef = { type: RecipientType; id: string };
+type Named = RecipientRef & { name: string };
+
+/** "Ade", "Ade and Bola", "Ade, Bola and Chi". */
+export function joinNames(names: string[]) {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
 
 @Injectable()
 export class RecognitionFeedbackService {
@@ -101,15 +124,24 @@ export class RecognitionFeedbackService {
     return offsetResult(items, { offset, limit });
   }
 
-  private present(item: {
-    id: string;
-    content: string;
-    authorName: string | null;
-    recipientType: RecipientType;
-    recipientId: string;
-    recipientName: string;
-    createdAt: Date;
-  }) {
+  /**
+   * `recipient` sums everyone up: the first one's type and id, with all their names together
+   * ("Ade, Bola and the Choir"). `recipients` lists each one. Who gave it is never shown.
+   */
+  private present(
+    item: {
+      id: string;
+      content: string;
+      authorName: string | null;
+      authorUserId: string | null;
+      recipientType: RecipientType;
+      recipientId: string;
+      recipientName: string;
+      createdAt: Date;
+      recipients: { type: RecipientType; recipientId: string; name: string }[];
+    },
+    user?: AuthenticatedUser,
+  ) {
     return {
       id: item.id,
       content: item.content,
@@ -119,127 +151,309 @@ export class RecognitionFeedbackService {
         id: item.recipientId,
         name: item.recipientName,
       },
+      recipients: item.recipients.map((recipient) => ({
+        type: recipient.type,
+        id: recipient.recipientId,
+        name: recipient.name,
+      })),
+      canAddRecipients:
+        Boolean(user && this.canEdit(item, user)) &&
+        item.recipients.length < MAX_RECOGNISED,
+      canDelete: Boolean(user && this.canEdit(item, user)),
       createdAt: item.createdAt,
     };
   }
 
-  async listRecognitions({ offset, limit }: ListRecognitionFeedbackDto) {
+  /** Whoever gave it (when they were signed in), and admins who moderate the feed. */
+  private canEdit(
+    item: { authorUserId: string | null },
+    user: AuthenticatedUser,
+  ) {
+    return item.authorUserId === user.id || isAdminWith(user, 'feed:moderate');
+  }
+
+  async listRecognitions(
+    { offset, limit }: ListRecognitionFeedbackDto,
+    user?: AuthenticatedUser,
+  ) {
     const items = await this.prisma.recognition.findMany({
       where: { hiddenForPrivateGroup: false },
+      include: withRecipients,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...offsetWindow({ offset, limit }),
     });
     const page = offsetResult(items, { offset, limit });
-    return { ...page, items: page.items.map((item) => this.present(item)) };
+    return {
+      ...page,
+      items: page.items.map((item) => this.present(item, user)),
+    };
   }
 
-  async getRecognition(id: string) {
+  async getRecognition(id: string, user?: AuthenticatedUser) {
     const item = await this.prisma.recognition.findFirst({
       where: { id, hiddenForPrivateGroup: false },
+      include: withRecipients,
     });
     if (!item) throw new NotFoundException('Recognition not found');
-    return this.present(item);
+    return this.present(item, user);
+  }
+
+  /**
+   * Checks each one can be recognised (active members other than yourself; public groups and
+   * departments; fellowships), and works out who to tell. A notification carries the group it
+   * came through, so it goes if that group turns private; anyone named another way gets none.
+   */
+  private async resolve(
+    tx: Prisma.TransactionClient,
+    refs: RecipientRef[],
+    user?: AuthenticatedUser,
+  ) {
+    const keys = new Set(refs.map(({ type, id }) => `${type}:${id}`));
+    if (keys.size !== refs.length)
+      throw new BadRequestException('Each one can only be named once');
+    const ids = (type: RecipientType) =>
+      refs.filter((ref) => ref.type === type).map(({ id }) => id);
+    const memberIds = ids('MEMBER');
+    const groupIds = ids('GROUP');
+    const departmentIds = ids('DEPARTMENT');
+    const fellowshipIds = ids('FELLOWSHIP');
+    const type = NotificationType.RECOGNITION;
+    const notify = {
+      user: { ...activeUser, notificationTypeMutes: { none: { type } } },
+    };
+    const names = new Map<string, string>();
+    const tell = new Map<string, string | null>();
+    const add = (userId: string, groupId: string | null) => {
+      if (!tell.has(userId) || groupId === null) tell.set(userId, groupId);
+    };
+
+    if (memberIds.length) {
+      const found = await tx.member.findMany({
+        where: { id: { in: memberIds }, user: activeUser },
+        select: { id: true, firstName: true, lastName: true, userId: true },
+      });
+      if (found.length !== memberIds.length)
+        throw new NotFoundException('Recipient not found');
+      if (user && found.some((member) => member.userId === user.id))
+        throw new BadRequestException('You can’t recognise yourself');
+      for (const member of found)
+        names.set(
+          `MEMBER:${member.id}`,
+          `${member.firstName} ${member.lastName}`,
+        );
+      const eligible = await tx.user.findMany({
+        where: {
+          id: { in: found.map((member) => member.userId) },
+          ...activeUser,
+          notificationTypeMutes: { none: { type } },
+        },
+        select: { id: true },
+      });
+      for (const { id } of eligible) add(id, null);
+    }
+    if (groupIds.length) {
+      // Held until this finishes, so a group can't turn private half way through.
+      await tx.$queryRaw`SELECT "id" FROM "groups" WHERE "id" = ANY(${groupIds}::text[]) FOR SHARE`;
+      const groups = await tx.group.findMany({
+        where: { id: { in: groupIds }, archivedAt: null, isPrivate: false },
+        select: { id: true, name: true },
+      });
+      if (groups.length !== groupIds.length)
+        throw new NotFoundException('Recipient not found');
+      for (const group of groups) names.set(`GROUP:${group.id}`, group.name);
+      const members = await tx.groupMember.findMany({
+        where: { groupId: { in: groupIds }, member: notify },
+        select: { groupId: true, member: { select: { userId: true } } },
+      });
+      for (const { groupId, member } of members) add(member.userId, groupId);
+    }
+    if (departmentIds.length) {
+      const departments = await tx.department.findMany({
+        where: { id: { in: departmentIds }, archived: false, isPublic: true },
+        select: { id: true, name: true },
+      });
+      if (departments.length !== departmentIds.length)
+        throw new NotFoundException('Recipient not found');
+      for (const department of departments)
+        names.set(`DEPARTMENT:${department.id}`, department.name);
+      const members = await tx.departmentMembership.findMany({
+        where: { departmentId: { in: departmentIds }, member: notify },
+        select: { member: { select: { userId: true } } },
+      });
+      for (const { member } of members) add(member.userId, null);
+    }
+    if (fellowshipIds.length) {
+      const fellowships = await tx.fellowship.findMany({
+        where: { id: { in: fellowshipIds } },
+        select: { id: true, name: true },
+      });
+      if (fellowships.length !== fellowshipIds.length)
+        throw new NotFoundException('Recipient not found');
+      for (const fellowship of fellowships)
+        names.set(`FELLOWSHIP:${fellowship.id}`, fellowship.name);
+      const members = await tx.fellowshipMembership.findMany({
+        where: { fellowshipId: { in: fellowshipIds }, member: notify },
+        select: { member: { select: { userId: true } } },
+      });
+      for (const { member } of members) add(member.userId, null);
+    }
+    // The person giving the recognition doesn't need telling about it.
+    if (user) tell.delete(user.id);
+    const named: Named[] = refs.map((ref) => ({
+      ...ref,
+      name: names.get(`${ref.type}:${ref.id}`)!,
+    }));
+    return { named, tell };
+  }
+
+  private async notify(
+    tx: Prisma.TransactionClient,
+    recognitionId: string,
+    recipientName: string,
+    tell: Map<string, string | null>,
+  ) {
+    await tx.notification.createMany({
+      data: [...tell].map(([userId, groupId]) => ({
+        userId,
+        type: NotificationType.RECOGNITION,
+        title: 'New recognition',
+        body: recipientName,
+        targetKind: 'RECOGNITION',
+        targetId: recognitionId,
+        groupId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  private rethrow(error: unknown, operation: string): never {
+    if (
+      error instanceof NotFoundException ||
+      error instanceof BadRequestException ||
+      error instanceof ForbiddenException
+    )
+      throw error;
+    this.failure(operation);
   }
 
   async submitRecognition(dto: SubmitRecognitionDto, user?: AuthenticatedUser) {
     const authorName = this.authorName(dto, user);
+    const refs: RecipientRef[] = dto.recipients ?? [
+      { type: dto.recipientType!, id: dto.recipientId! },
+    ];
     try {
       return await this.prisma.$transaction(async (tx) => {
-        let recipientName: string;
-        let userIds: string[];
-        const type = NotificationType.RECOGNITION;
-        const notify = {
-          user: { ...activeUser, notificationTypeMutes: { none: { type } } },
-        };
-        if (dto.recipientType === 'MEMBER') {
-          const member = await tx.member.findFirst({
-            where: { id: dto.recipientId, user: activeUser },
-            select: { firstName: true, lastName: true, userId: true },
-          });
-          if (!member) throw new NotFoundException('Recipient not found');
-          if (user && member.userId === user.id)
-            throw new BadRequestException('You can’t recognise yourself');
-          recipientName = `${member.firstName} ${member.lastName}`;
-          const eligible = await tx.user.findMany({
-            where: {
-              id: member.userId,
-              ...activeUser,
-              notificationTypeMutes: { none: { type } },
-            },
-            select: { id: true },
-          });
-          userIds = eligible.map(({ id }) => id);
-        } else if (dto.recipientType === 'GROUP') {
-          await tx.$queryRaw`SELECT "id" FROM "groups" WHERE "id" = ${dto.recipientId} FOR SHARE`;
-          const group = await tx.group.findFirst({
-            where: { id: dto.recipientId, archivedAt: null, isPrivate: false },
-            select: { name: true },
-          });
-          if (!group) throw new NotFoundException('Recipient not found');
-          recipientName = group.name;
-          const members = await tx.groupMember.findMany({
-            where: { groupId: dto.recipientId, member: notify },
-            select: { member: { select: { userId: true } } },
-          });
-          userIds = members.map(({ member }) => member.userId);
-        } else if (dto.recipientType === 'DEPARTMENT') {
-          const department = await tx.department.findFirst({
-            where: { id: dto.recipientId, archived: false, isPublic: true },
-            select: { name: true },
-          });
-          if (!department) throw new NotFoundException('Recipient not found');
-          recipientName = department.name;
-          const members = await tx.departmentMembership.findMany({
-            where: { departmentId: dto.recipientId, member: notify },
-            select: { member: { select: { userId: true } } },
-          });
-          userIds = members.map(({ member }) => member.userId);
-        } else {
-          const fellowship = await tx.fellowship.findFirst({
-            where: { id: dto.recipientId },
-            select: { name: true },
-          });
-          if (!fellowship) throw new NotFoundException('Recipient not found');
-          recipientName = fellowship.name;
-          const members = await tx.fellowshipMembership.findMany({
-            where: { fellowshipId: dto.recipientId, member: notify },
-            select: { member: { select: { userId: true } } },
-          });
-          userIds = members.map(({ member }) => member.userId);
-        }
-        // The person giving the recognition doesn't need telling about it.
-        if (user) userIds = userIds.filter((id) => id !== user.id);
+        const { named, tell } = await this.resolve(tx, refs, user);
+        const recipientName = joinNames(named.map(({ name }) => name));
         const item = await tx.recognition.create({
           data: {
             content: dto.content,
             authorName,
-            recipientType: dto.recipientType,
-            recipientId: dto.recipientId,
+            authorUserId: user?.id ?? null,
+            recipientType: named[0].type,
+            recipientId: named[0].id,
             recipientName,
+            recipients: {
+              create: named.map(({ type, id, name }, position) => ({
+                type,
+                recipientId: id,
+                name,
+                position,
+              })),
+            },
           },
+          include: withRecipients,
         });
-        await tx.notification.createMany({
-          data: userIds.map((userId) => ({
-            userId,
-            type,
-            title: 'New recognition',
-            body: recipientName,
-            targetKind: 'RECOGNITION',
-            targetId: item.id,
-            groupId: dto.recipientType === 'GROUP' ? dto.recipientId : null,
-          })),
-          skipDuplicates: true,
-        });
-        return this.present(item);
+        await this.notify(tx, item.id, recipientName, tell);
+        return this.present(item, user);
       });
     } catch (error) {
-      if (
-        error instanceof NotFoundException ||
-        error instanceof BadRequestException
-      )
-        throw error;
-      this.failure('store recognition');
+      this.rethrow(error, 'store recognition');
     }
+  }
+
+  /** Names more people or groups in a recognition. Only the newly named are told. */
+  async addRecipients(
+    id: string,
+    dto: AddRecognitionRecipientsDto,
+    user: AuthenticatedUser,
+  ) {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "recognitions" WHERE "id" = ${id} FOR UPDATE`;
+        const item = await tx.recognition.findFirst({
+          where: { id, hiddenForPrivateGroup: false },
+          include: withRecipients,
+        });
+        if (!item) throw new NotFoundException('Recognition not found');
+        if (!this.canEdit(item, user))
+          throw new ForbiddenException(
+            'Only the person who gave this recognition can add to it',
+          );
+        const already = new Set(
+          item.recipients.map(
+            ({ type, recipientId }) => `${type}:${recipientId}`,
+          ),
+        );
+        const fresh = dto.recipients.filter(
+          ({ type, id: recipientId }) => !already.has(`${type}:${recipientId}`),
+        );
+        if (!fresh.length) return this.present(item, user);
+        if (item.recipients.length + fresh.length > MAX_RECOGNISED)
+          throw new BadRequestException(
+            `A recognition can name up to ${MAX_RECOGNISED} people and groups`,
+          );
+        const { named, tell } = await this.resolve(tx, fresh, user);
+        const recipientName = joinNames([
+          ...item.recipients.map(({ name }) => name),
+          ...named.map(({ name }) => name),
+        ]);
+        await tx.recognitionRecipient.createMany({
+          data: named.map(({ type, id: recipientId, name }, index) => ({
+            recognitionId: id,
+            type,
+            recipientId,
+            name,
+            position: item.recipients.length + index,
+          })),
+        });
+        const updated = await tx.recognition.update({
+          where: { id },
+          data: { recipientName },
+          include: withRecipients,
+        });
+        // Anyone already told (through someone named earlier) isn't told again.
+        const told = await tx.notification.findMany({
+          where: { targetKind: 'RECOGNITION', targetId: id },
+          select: { userId: true },
+        });
+        for (const { userId } of told) tell.delete(userId);
+        await this.notify(tx, id, recipientName, tell);
+        return this.present(updated, user);
+      });
+    } catch (error) {
+      this.rethrow(error, 'add to recognition');
+    }
+  }
+
+  /** For whoever gave it, and feed moderators. Its reactions, comments and notifications go too. */
+  async deleteRecognition(id: string, user: AuthenticatedUser) {
+    const item = await this.prisma.recognition.findUnique({
+      where: { id },
+      select: { authorUserId: true },
+    });
+    if (!item) throw new NotFoundException('Recognition not found');
+    if (!this.canEdit(item, user))
+      throw new ForbiddenException(
+        'Only the person who gave this recognition can delete it',
+      );
+    await this.prisma.$transaction([
+      this.prisma.notification.deleteMany({
+        where: { targetKind: 'RECOGNITION', targetId: id },
+      }),
+      this.prisma.recognition.deleteMany({ where: { id } }),
+    ]);
+    return null;
   }
 
   async submitFeedback(dto: SubmitFeedbackDto, user?: AuthenticatedUser) {

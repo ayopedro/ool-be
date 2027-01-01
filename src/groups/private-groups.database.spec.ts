@@ -64,6 +64,14 @@ describe.skipIf(!databaseUrl)('private groups with PostgreSQL', () => {
         recipientType: 'GROUP',
         recipientId: groupId,
         recipientName: group.name,
+        recipients: {
+          create: {
+            type: 'GROUP',
+            recipientId: groupId,
+            name: group.name,
+            position: 0,
+          },
+        },
       },
     });
     await prisma.notification.create({

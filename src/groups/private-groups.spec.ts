@@ -75,14 +75,12 @@ describe('private groups', () => {
     const tx = {
       $queryRaw: vi.fn(),
       group: {
-        findFirst: vi
-          .fn()
-          .mockResolvedValue({
-            id: 'g1',
-            slug: 'group',
-            access: 'open',
-            isPrivate: false,
-          }),
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'g1',
+          slug: 'group',
+          access: 'open',
+          isPrivate: false,
+        }),
         update: vi
           .fn()
           .mockResolvedValue({ id: 'g1', isPrivate: true, access: 'closed' }),
@@ -102,7 +100,7 @@ describe('private groups', () => {
       where: { groupId: 'g1' },
     });
     expect(tx.recognition.updateMany).toHaveBeenCalledWith({
-      where: { recipientType: 'GROUP', recipientId: 'g1' },
+      where: { recipients: { some: { type: 'GROUP', recipientId: 'g1' } } },
       data: { hiddenForPrivateGroup: true },
     });
     expect(tx.group.update).toHaveBeenCalledWith(
@@ -113,12 +111,10 @@ describe('private groups', () => {
   });
 
   it('lets leaders and scoped admins add members, but rejects others', async () => {
-    const findFirst = vi
-      .fn()
-      .mockResolvedValue({
-        isPrivate: true,
-        leaderMember: { userId: 'leader' },
-      });
+    const findFirst = vi.fn().mockResolvedValue({
+      isPrivate: true,
+      leaderMember: { userId: 'leader' },
+    });
     const service = new GroupsService({
       group: { findFirst },
     } as unknown as PrismaService);
