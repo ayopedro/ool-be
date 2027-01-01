@@ -30,6 +30,7 @@ import {
   SubmitRecognitionDto,
   AddRecognitionRecipientsDto,
   UpdateRecognitionDto,
+  ListRecognitionsDto,
 } from './recognition-feedback.dto';
 import { RecognitionFeedbackService } from './recognition-feedback.service';
 import { Audit } from '../audit/audit-action.decorator';
@@ -83,13 +84,13 @@ export class RecognitionFeedbackController {
   @ApiOperation({
     summary: 'List public recognitions',
     description:
-      'canEdit and canAddRecipients are true only for whoever gave it; canDelete also for admins with feed:moderate.',
+      'view=given lists the ones you wrote; view=received the ones naming you or a group, department or fellowship you belong to. canEdit and canAddRecipients are true only for whoever gave it; canDelete also for admins with feed:moderate.',
   })
   @ApiEnvelope(200, object({ items: array(recognition), nextOffset }))
-  @ApiErrors(400, 429)
+  @ApiErrors(400, 401, 429)
   list(
     @Req() request: Partial<RequestWithUser>,
-    @Query() query: ListRecognitionFeedbackDto,
+    @Query() query: ListRecognitionsDto,
   ) {
     return this.service.listRecognitions(query, request.user);
   }

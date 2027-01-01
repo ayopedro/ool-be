@@ -124,6 +124,50 @@ describe.skipIf(!databaseUrl)('recognitions with PostgreSQL', () => {
     );
   });
 
+  it('lists what you gave and what you received, through your groups too', async () => {
+    const toAde = await service.submitRecognition(
+      {
+        content: `${suffix} to Ade`,
+        anonymous: true,
+        recipients: [person(ade)],
+      },
+      giver,
+    );
+    const toChoir = await service.submitRecognition(
+      {
+        content: `${suffix} to the choir`,
+        anonymous: false,
+        recipients: [{ type: 'GROUP', id: choir }],
+      },
+      giver,
+    );
+    const byAde = await service.submitRecognition(
+      {
+        content: `${suffix} from Ade`,
+        anonymous: false,
+        recipients: [person(bola)],
+      },
+      ade,
+    );
+    const ids = async (view: 'given' | 'received', user: AuthenticatedUser) =>
+      (
+        await service.listRecognitions({ offset: 0, limit: 100, view }, user)
+      ).items
+        .map(({ id }) => id)
+        .filter((id) => [toAde.id, toChoir.id, byAde.id].includes(id));
+
+    expect(await ids('given', giver)).toEqual([toChoir.id, toAde.id]);
+    expect(await ids('given', ade)).toEqual([byAde.id]);
+    expect(await ids('received', ade)).toEqual([toAde.id]);
+    // Chi sings in the choir.
+    expect(await ids('received', chi)).toEqual([toChoir.id]);
+    expect(await ids('received', bola)).toEqual([byAde.id]);
+    expect(await ids('received', giver)).toEqual([]);
+    await expect(
+      service.listRecognitions({ offset: 0, limit: 25, view: 'given' }),
+    ).rejects.toMatchObject({ status: 401 });
+  });
+
   it('lets only the giver edit the message and add people in one go', async () => {
     const item = await service.submitRecognition(
       {

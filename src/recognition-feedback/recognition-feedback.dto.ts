@@ -137,6 +137,21 @@ export class SubmitRecognitionDto extends SubmitFeedbackDto {
 
 export class ListRecognitionFeedbackDto extends ListCounsellingRequestsDto {}
 
+export const RECOGNITION_VIEWS = ['all', 'given', 'received'] as const;
+export type RecognitionView = (typeof RECOGNITION_VIEWS)[number];
+
+export class ListRecognitionsDto extends ListRecognitionFeedbackDto {
+  @ApiPropertyOptional({
+    enum: RECOGNITION_VIEWS,
+    default: 'all',
+    description:
+      'given: ones you wrote. received: ones naming you, or a group, department or fellowship you belong to. Both need you to be signed in.',
+  })
+  @IsOptional()
+  @IsIn(RECOGNITION_VIEWS)
+  view: RecognitionView = 'all';
+}
+
 export class RecipientQueryDto extends ListCounsellingRequestsDto {
   @ApiProperty({ minLength: 2, maxLength: 120 })
   @Transform(trim)
