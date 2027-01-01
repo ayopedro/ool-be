@@ -1,4 +1,3 @@
-import { hasRole } from '../auth/authenticated-request';
 import {
   BadRequestException,
   ConflictException,
@@ -178,11 +177,6 @@ export class FellowshipsService {
             select: { id: true },
           });
           if (!leader) throw new NotFoundException('Leader not found');
-          const other = await this.otherFellowship(tx, leader.id, id);
-          if (other)
-            throw new ConflictException(
-              `This member is already part of ${other}. Members belong to one house fellowship.`,
-            );
           await tx.fellowshipMembership.upsert({
             where: {
               fellowshipId_memberId: { fellowshipId: id, memberId: leader.id },
@@ -191,7 +185,7 @@ export class FellowshipsService {
             update: {},
           });
           await tx.fellowshipMembershipRequest.deleteMany({
-            where: { memberId: leader.id },
+            where: { fellowshipId: id, memberId: leader.id },
           });
         }
         await tx.fellowship.update({
@@ -379,60 +373,6 @@ export class FellowshipsService {
     });
   }
 
-  /**
-   * Members belong to one fellowship (as a member or its leader). People who manage
-   * fellowships are the exception, so they can support several.
-   */
-  private async otherFellowship(
-    tx: Prisma.TransactionClient,
-    memberId: string,
-    fellowshipId: string,
-  ) {
-    const member = await tx.member.findUnique({
-      where: { id: memberId },
-      select: {
-        user: {
-          select: {
-            isSuperAdmin: true,
-            roles: { select: { name: true } },
-            permissionProfiles: {
-              select: {
-                scopes: {
-                  where: { name: 'fellowships:manage' },
-                  select: { name: true },
-                },
-              },
-            },
-          },
-        },
-        fellowships: {
-          where: { fellowshipId: { not: fellowshipId } },
-          select: { fellowship: { select: { name: true } } },
-          take: 1,
-        },
-        ledFellowships: {
-          where: { id: { not: fellowshipId } },
-          select: { name: true },
-          take: 1,
-        },
-      },
-    });
-    if (!member) return null;
-    const user = member.user;
-    const canJoinSeveral =
-      hasRole(user, 'admin') &&
-      (user.isSuperAdmin ||
-        Boolean(
-          user.permissionProfiles.some((profile) => profile.scopes.length),
-        ));
-    if (canJoinSeveral) return null;
-    return (
-      member.fellowships[0]?.fellowship.name ??
-      member.ledFellowships[0]?.name ??
-      null
-    );
-  }
-
   async requestMembership(fellowshipId: string, userId: string) {
     return this.prisma
       .$transaction(
@@ -459,19 +399,6 @@ export class FellowshipsService {
           ) {
             return { status: 'MEMBER' as const };
           }
-          const current = await this.otherFellowship(
-            tx,
-            member.id,
-            fellowshipId,
-          );
-          if (current)
-            throw new ConflictException(
-              `You're already part of ${current}. Members belong to one house fellowship, so leave it first or speak to a pastor.`,
-            );
-          // Only one pending request at a time, too.
-          await tx.fellowshipMembershipRequest.deleteMany({
-            where: { memberId: member.id, fellowshipId: { not: fellowshipId } },
-          });
           await tx.fellowshipMembershipRequest.upsert({
             where: { fellowshipId_memberId: key },
             create: key,
@@ -587,15 +514,6 @@ export class FellowshipsService {
           });
           if (!request)
             throw new NotFoundException('Membership request not found');
-          const current = await this.otherFellowship(
-            tx,
-            memberId,
-            fellowshipId,
-          );
-          if (current)
-            throw new ConflictException(
-              `This member is already part of ${current}. Members belong to one house fellowship.`,
-            );
           await tx.fellowshipMembership.upsert({
             where: { fellowshipId_memberId: key },
             create: key,
