@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -28,6 +29,7 @@ import {
   SubmitFeedbackDto,
   SubmitRecognitionDto,
   AddRecognitionRecipientsDto,
+  UpdateRecognitionDto,
 } from './recognition-feedback.dto';
 import { RecognitionFeedbackService } from './recognition-feedback.service';
 import { Audit } from '../audit/audit-action.decorator';
@@ -47,6 +49,7 @@ const recognition = object({
   authorName,
   recipient: object({ type: recipientType, id, name: text }),
   recipients: array(object({ type: recipientType, id, name: text })),
+  canEdit: { type: 'boolean' },
   canAddRecipients: { type: 'boolean' },
   canDelete: { type: 'boolean' },
   createdAt,
@@ -80,7 +83,7 @@ export class RecognitionFeedbackController {
   @ApiOperation({
     summary: 'List public recognitions',
     description:
-      'canAddRecipients is true only for whoever gave it; canDelete also for admins with feed:moderate.',
+      'canEdit and canAddRecipients are true only for whoever gave it; canDelete also for admins with feed:moderate.',
   })
   @ApiEnvelope(200, object({ items: array(recognition), nextOffset }))
   @ApiErrors(400, 429)
@@ -119,6 +122,24 @@ export class RecognitionFeedbackController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.service.deleteRecognition(id, request.user);
+  }
+
+  @Patch(':id')
+  @ApiBearerAuth('access-token')
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({
+    summary: 'Change a recognition: its message, who it names, or both',
+    description:
+      'Only for whoever gave it (when they were signed in). People and groups can be added, not removed; ones already named are skipped and only the newly named are notified. Up to 20 in all.',
+  })
+  @ApiEnvelope(200, recognition)
+  @ApiErrors(400, 401, 403, 404, 429, 500)
+  update(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateRecognitionDto,
+  ) {
+    return this.service.updateRecognition(id, dto, request.user);
   }
 
   @Post(':id/recipients')

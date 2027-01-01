@@ -15,6 +15,7 @@ import {
 import {
   MAX_RECOGNISED,
   type AddRecognitionRecipientsDto,
+  type UpdateRecognitionDto,
   type ListRecognitionFeedbackDto,
   type RecipientQueryDto,
   type SubmitFeedbackDto,
@@ -156,6 +157,7 @@ export class RecognitionFeedbackService {
         id: recipient.recipientId,
         name: recipient.name,
       })),
+      canEdit: Boolean(user && this.isGiver(item, user)),
       canAddRecipients:
         Boolean(user && this.isGiver(item, user)) &&
         item.recipients.length < MAX_RECOGNISED,
@@ -381,9 +383,21 @@ export class RecognitionFeedbackService {
   }
 
   /** Names more people or groups in a recognition. Only the newly named are told. */
-  async addRecipients(
+  addRecipients(
     id: string,
     dto: AddRecognitionRecipientsDto,
+    user: AuthenticatedUser,
+  ) {
+    return this.updateRecognition(id, { recipients: dto.recipients }, user);
+  }
+
+  /**
+   * Only whoever gave it: change the message, add people or groups, or both.
+   * Only the newly named are notified.
+   */
+  async updateRecognition(
+    id: string,
+    dto: UpdateRecognitionDto,
     user: AuthenticatedUser,
   ) {
     try {
@@ -396,17 +410,29 @@ export class RecognitionFeedbackService {
         if (!item) throw new NotFoundException('Recognition not found');
         if (!this.isGiver(item, user))
           throw new ForbiddenException(
-            'Only the person who gave this recognition can add to it',
+            'Only the person who gave this recognition can change it',
           );
+        const content =
+          dto.content !== undefined && dto.content !== item.content
+            ? dto.content
+            : undefined;
         const already = new Set(
           item.recipients.map(
             ({ type, recipientId }) => `${type}:${recipientId}`,
           ),
         );
-        const fresh = dto.recipients.filter(
+        const fresh = (dto.recipients ?? []).filter(
           ({ type, id: recipientId }) => !already.has(`${type}:${recipientId}`),
         );
-        if (!fresh.length) return this.present(item, user);
+        if (!fresh.length) {
+          if (content === undefined) return this.present(item, user);
+          const edited = await tx.recognition.update({
+            where: { id },
+            data: { content },
+            include: withRecipients,
+          });
+          return this.present(edited, user);
+        }
         if (item.recipients.length + fresh.length > MAX_RECOGNISED)
           throw new BadRequestException(
             `A recognition can name up to ${MAX_RECOGNISED} people and groups`,
@@ -427,7 +453,7 @@ export class RecognitionFeedbackService {
         });
         const updated = await tx.recognition.update({
           where: { id },
-          data: { recipientName },
+          data: { recipientName, content },
           include: withRecipients,
         });
         // Anyone already told (through someone named earlier) isn't told again.
@@ -440,7 +466,7 @@ export class RecognitionFeedbackService {
         return this.present(updated, user);
       });
     } catch (error) {
-      this.rethrow(error, 'add to recognition');
+      this.rethrow(error, 'update recognition');
     }
   }
 

@@ -28,7 +28,7 @@ describe.skipIf(!databaseUrl)('recognitions with PostgreSQL', () => {
 
   const person = (user: AuthenticatedUser) => ({
     type: 'MEMBER' as const,
-    id: user.member!.id,
+    id: user.member!.id!,
   });
   const told = async (recognitionId: string) =>
     (
@@ -81,7 +81,7 @@ describe.skipIf(!databaseUrl)('recognitions with PostgreSQL', () => {
       groupIds.push(group.id);
       return group.id;
     };
-    choir = await makeGroup('Choir', [chi.member!.id]);
+    choir = await makeGroup('Choir', [chi.member!.id!]);
     ushers = await makeGroup('Ushers', []);
   });
 
@@ -122,6 +122,43 @@ describe.skipIf(!databaseUrl)('recognitions with PostgreSQL', () => {
     expect((await service.getRecognition(item.id, ade)).canAddRecipients).toBe(
       false,
     );
+  });
+
+  it('lets only the giver edit the message and add people in one go', async () => {
+    const item = await service.submitRecognition(
+      {
+        content: `${suffix} first draft`,
+        anonymous: false,
+        recipients: [person(ade)],
+      },
+      giver,
+    );
+    expect(item.canEdit).toBe(true);
+    expect((await service.getRecognition(item.id, admin)).canEdit).toBe(false);
+    for (const someone of [ade, admin])
+      await expect(
+        service.updateRecognition(item.id, { content: 'Changed' }, someone),
+      ).rejects.toMatchObject({ status: 403 });
+
+    const edited = await service.updateRecognition(
+      item.id,
+      { content: `${suffix} better words` },
+      giver,
+    );
+    expect(edited.content).toBe(`${suffix} better words`);
+    expect(await told(item.id)).toEqual([ade.id]);
+
+    const both = await service.updateRecognition(
+      item.id,
+      {
+        content: `${suffix} final words`,
+        recipients: [person(ade), person(bola)],
+      },
+      giver,
+    );
+    expect(both.content).toBe(`${suffix} final words`);
+    expect(both.recipient.name).toBe('Ade Test and Bola Test');
+    expect(await told(item.id)).toEqual([ade.id, bola.id].sort());
   });
 
   it('lets the giver add more, telling only the newly named', async () => {
