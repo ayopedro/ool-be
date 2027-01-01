@@ -126,6 +126,7 @@ function spanFields(event: {
 }
 
 import { NotificationsService } from '../notifications/notifications.service';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 /**
  * Checks a special event can replace a regular one: it happens once, the regular event is a
@@ -305,61 +306,68 @@ export class ContentService {
         'startsAt and startTimezone must be updated together',
       );
     }
-    return this.prisma.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${id} FOR UPDATE`;
-        const current = await tx.event.findUnique({ where: { id } });
-        if (!current) throw new NotFoundException('Event not found');
-        const start =
-          startsAt === undefined
-            ? current.startsAt
-            : startsAt === null
-              ? null
-              : new Date(startsAt);
-        const timezone =
-          startTimezone === undefined ? current.startTimezone : startTimezone;
-        validateEventStart(dto.date ?? current.date, start, timezone, startsAt);
-        if (start?.getTime() !== current.startsAt?.getTime()) {
-          await tx.eventReminder.deleteMany({ where: { eventId: id } });
-        }
-        const repeating = repeatFields(
-          dto.date ?? current.date,
-          repeat === undefined ? current.repeat : repeat,
-          repeatUntil === undefined ? current.repeatUntil : repeatUntil,
-          skipDates === undefined ? current.skipDates : skipDates,
-        );
-        const replaces = await checkReplacement(
-          tx,
-          replacesEventId === undefined
-            ? repeating.repeat
-              ? null
-              : current.replacesEventId
-            : replacesEventId,
-          { id, date: dto.date ?? current.date, repeat: repeating.repeat },
-        );
-        return tx.event.update({
-          where: { id },
-          data: {
-            ...fields,
-            ...repeating,
-            ...spanFields({
-              date: dto.date ?? current.date,
-              repeat: repeating.repeat,
-              start,
-              timezone,
-              durationMinutes:
-                durationMinutes === undefined
-                  ? current.durationMinutes
-                  : durationMinutes,
-              endDate: endDate === undefined ? current.endDate : endDate,
-            }),
-            replacesEventId: replaces,
-            startsAt: start,
-            startTimezone: timezone,
-          },
-        });
-      },
-      { isolationLevel: 'Serializable' },
+    return retryOnConflict(() =>
+      this.prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT "id" FROM "events" WHERE "id" = ${id} FOR UPDATE`;
+          const current = await tx.event.findUnique({ where: { id } });
+          if (!current) throw new NotFoundException('Event not found');
+          const start =
+            startsAt === undefined
+              ? current.startsAt
+              : startsAt === null
+                ? null
+                : new Date(startsAt);
+          const timezone =
+            startTimezone === undefined ? current.startTimezone : startTimezone;
+          validateEventStart(
+            dto.date ?? current.date,
+            start,
+            timezone,
+            startsAt,
+          );
+          if (start?.getTime() !== current.startsAt?.getTime()) {
+            await tx.eventReminder.deleteMany({ where: { eventId: id } });
+          }
+          const repeating = repeatFields(
+            dto.date ?? current.date,
+            repeat === undefined ? current.repeat : repeat,
+            repeatUntil === undefined ? current.repeatUntil : repeatUntil,
+            skipDates === undefined ? current.skipDates : skipDates,
+          );
+          const replaces = await checkReplacement(
+            tx,
+            replacesEventId === undefined
+              ? repeating.repeat
+                ? null
+                : current.replacesEventId
+              : replacesEventId,
+            { id, date: dto.date ?? current.date, repeat: repeating.repeat },
+          );
+          return tx.event.update({
+            where: { id },
+            data: {
+              ...fields,
+              ...repeating,
+              ...spanFields({
+                date: dto.date ?? current.date,
+                repeat: repeating.repeat,
+                start,
+                timezone,
+                durationMinutes:
+                  durationMinutes === undefined
+                    ? current.durationMinutes
+                    : durationMinutes,
+                endDate: endDate === undefined ? current.endDate : endDate,
+              }),
+              replacesEventId: replaces,
+              startsAt: start,
+              startTimezone: timezone,
+            },
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      ),
     );
   }
 

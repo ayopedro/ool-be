@@ -82,6 +82,28 @@ export class AddRecognitionRecipientsDto {
   recipients: RecipientRefDto[];
 }
 
+export class UpdateRecognitionDto {
+  @ApiPropertyOptional({ maxLength: 5000, description: 'The new message.' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(5000)
+  content?: string;
+
+  @ApiPropertyOptional({
+    type: [RecipientRefDto],
+    maxItems: MAX_RECOGNISED,
+    description: `People, groups, departments and fellowships to add. Ones already named are skipped. A recognition names up to ${MAX_RECOGNISED} in all.`,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_RECOGNISED)
+  @ValidateNested({ each: true })
+  @Type(() => RecipientRefDto)
+  recipients?: RecipientRefDto[];
+}
+
 export class SubmitRecognitionDto extends SubmitFeedbackDto {
   @ApiPropertyOptional({
     type: [RecipientRefDto],

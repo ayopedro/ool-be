@@ -29,6 +29,7 @@ import {
   SCOPE_NAMES,
 } from '../auth/scope-catalog';
 import { pageResult, pageWindow } from '../common/pagination';
+import { retryOnConflict } from '../database/retry-on-conflict';
 
 const catalogOrder = (name: string) => {
   const index = SCOPE_NAMES.indexOf(name as (typeof SCOPE_NAMES)[number]);
@@ -272,9 +273,11 @@ export class AccessService implements OnApplicationBootstrap {
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
   ) {
     try {
-      return await this.prisma.$transaction(operation, {
-        isolationLevel: 'Serializable',
-      });
+      return await retryOnConflict(() =>
+        this.prisma.$transaction(operation, {
+          isolationLevel: 'Serializable',
+        }),
+      );
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError) {
         if (error.code === 'P2002')
