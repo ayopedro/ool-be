@@ -80,7 +80,7 @@ export class RecognitionFeedbackController {
   @ApiOperation({
     summary: 'List public recognitions',
     description:
-      'canAddRecipients is true for whoever gave it, and admins with feed:moderate.',
+      'canAddRecipients is true only for whoever gave it; canDelete also for admins with feed:moderate.',
   })
   @ApiEnvelope(200, object({ items: array(recognition), nextOffset }))
   @ApiErrors(400, 429)
@@ -127,7 +127,7 @@ export class RecognitionFeedbackController {
   @ApiOperation({
     summary: 'Add people, groups, departments or fellowships to a recognition',
     description:
-      'For whoever gave it (when they were signed in), or the admin role with feed:moderate. Ones already named are skipped; only the newly named are notified. Up to 20 in all.',
+      'Only for whoever gave it (when they were signed in). Ones already named are skipped; only the newly named are notified. Up to 20 in all.',
   })
   @ApiEnvelope(201, recognition)
   @ApiErrors(400, 401, 403, 404, 429, 500)
