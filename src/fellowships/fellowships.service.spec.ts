@@ -457,3 +457,47 @@ describe('FellowshipsService meeting link and member count', () => {
     expect(items.other.onlineMeetingUrl).toBe('https://meet.example.com/other');
   });
 });
+
+describe('FellowshipsService joining more than one fellowship', () => {
+  const requestDeleteMany = vi.fn();
+  const requestUpsert = vi.fn();
+  const tx = {
+    fellowship: { findUnique: vi.fn() },
+    member: { findUnique: vi.fn() },
+    fellowshipMembership: { findUnique: vi.fn() },
+    fellowshipMembershipRequest: {
+      deleteMany: requestDeleteMany,
+      upsert: requestUpsert,
+    },
+  };
+  const prisma = {
+    $transaction: (run: (client: typeof tx) => unknown) => run(tx),
+  } as unknown as PrismaService;
+  const service = new FellowshipsService(prisma, {} as NotificationsService);
+
+  it('lets a member of one fellowship ask to join another, keeping their other requests', async () => {
+    tx.fellowship.findUnique.mockResolvedValue({ leaderMemberId: 'leader' });
+    tx.member.findUnique.mockResolvedValue({ id: 'member' });
+    tx.fellowshipMembership.findUnique.mockResolvedValue(null);
+    const notify = vi
+      .spyOn(
+        service as unknown as { notifyLeaderOfRequest: () => Promise<void> },
+        'notifyLeaderOfRequest',
+      )
+      .mockResolvedValue(undefined);
+
+    await expect(service.requestMembership('second', 'user')).resolves.toEqual({
+      status: 'PENDING',
+    });
+
+    expect(requestUpsert).toHaveBeenCalledWith({
+      where: {
+        fellowshipId_memberId: { fellowshipId: 'second', memberId: 'member' },
+      },
+      create: { fellowshipId: 'second', memberId: 'member' },
+      update: {},
+    });
+    expect(requestDeleteMany).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledWith('second', 'member');
+  });
+});
