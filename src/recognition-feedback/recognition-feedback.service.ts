@@ -157,19 +157,27 @@ export class RecognitionFeedbackService {
         name: recipient.name,
       })),
       canAddRecipients:
-        Boolean(user && this.canEdit(item, user)) &&
+        Boolean(user && this.isGiver(item, user)) &&
         item.recipients.length < MAX_RECOGNISED,
-      canDelete: Boolean(user && this.canEdit(item, user)),
+      canDelete: Boolean(user && this.canDelete(item, user)),
       createdAt: item.createdAt,
     };
   }
 
-  /** Whoever gave it (when they were signed in), and admins who moderate the feed. */
-  private canEdit(
+  /** Only whoever gave it (when they were signed in) can add to it. */
+  private isGiver(
     item: { authorUserId: string | null },
     user: AuthenticatedUser,
   ) {
-    return item.authorUserId === user.id || isAdminWith(user, 'feed:moderate');
+    return item.authorUserId !== null && item.authorUserId === user.id;
+  }
+
+  /** Whoever gave it, and admins who moderate the feed, can delete it. */
+  private canDelete(
+    item: { authorUserId: string | null },
+    user: AuthenticatedUser,
+  ) {
+    return this.isGiver(item, user) || isAdminWith(user, 'feed:moderate');
   }
 
   async listRecognitions(
@@ -386,7 +394,7 @@ export class RecognitionFeedbackService {
           include: withRecipients,
         });
         if (!item) throw new NotFoundException('Recognition not found');
-        if (!this.canEdit(item, user))
+        if (!this.isGiver(item, user))
           throw new ForbiddenException(
             'Only the person who gave this recognition can add to it',
           );
@@ -443,7 +451,7 @@ export class RecognitionFeedbackService {
       select: { authorUserId: true },
     });
     if (!item) throw new NotFoundException('Recognition not found');
-    if (!this.canEdit(item, user))
+    if (!this.canDelete(item, user))
       throw new ForbiddenException(
         'Only the person who gave this recognition can delete it',
       );

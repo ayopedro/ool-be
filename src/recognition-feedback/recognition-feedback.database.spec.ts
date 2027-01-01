@@ -160,7 +160,7 @@ describe.skipIf(!databaseUrl)('recognitions with PostgreSQL', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it('lets feed moderators add to older recognitions with no recorded giver', async () => {
+  it('lets nobody add to older recognitions with no recorded giver, moderators included', async () => {
     const item = await service.submitRecognition(
       {
         content: `${suffix} from a visitor`,
@@ -175,13 +175,12 @@ describe.skipIf(!databaseUrl)('recognitions with PostgreSQL', () => {
     await expect(
       service.addRecipients(item.id, { recipients: [person(bola)] }, giver),
     ).rejects.toMatchObject({ status: 403 });
-    const updated = await service.addRecipients(
-      item.id,
-      { recipients: [person(bola)] },
-      admin,
-    );
-    expect(updated.recipient.name).toBe('Ade Test and Bola Test');
-    expect(updated.canAddRecipients).toBe(true);
+    await expect(
+      service.addRecipients(item.id, { recipients: [person(bola)] }, admin),
+    ).rejects.toMatchObject({ status: 403 });
+    const seen = await service.getRecognition(item.id, admin);
+    expect(seen.canAddRecipients).toBe(false);
+    expect(seen.canDelete).toBe(true);
   });
 
   it('lets the giver and feed moderators delete it, with its notifications', async () => {
