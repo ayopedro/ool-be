@@ -1,6 +1,9 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsOptional,
@@ -10,6 +13,7 @@ import {
   MaxLength,
   MinLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { ListCounsellingRequestsDto } from '../counselling/counselling.dto';
 
@@ -51,14 +55,62 @@ export const RECIPIENT_TYPES = [
 ] as const;
 export type RecipientType = (typeof RECIPIENT_TYPES)[number];
 
-export class SubmitRecognitionDto extends SubmitFeedbackDto {
+/** The most people one recognition can name. */
+export const MAX_RECOGNISED = 20;
+
+export class RecipientRefDto {
   @ApiProperty({ enum: RECIPIENT_TYPES })
   @IsIn(RECIPIENT_TYPES)
-  recipientType: RecipientType;
+  type: RecipientType;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID()
-  recipientId: string;
+  id: string;
+}
+
+export class AddRecognitionRecipientsDto {
+  @ApiProperty({
+    type: [RecipientRefDto],
+    maxItems: MAX_RECOGNISED,
+    description: `People, groups, departments and fellowships to add. A recognition names up to ${MAX_RECOGNISED} in all.`,
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_RECOGNISED)
+  @ValidateNested({ each: true })
+  @Type(() => RecipientRefDto)
+  recipients: RecipientRefDto[];
+}
+
+export class SubmitRecognitionDto extends SubmitFeedbackDto {
+  @ApiPropertyOptional({
+    type: [RecipientRefDto],
+    maxItems: MAX_RECOGNISED,
+    description: `Who is recognised: up to ${MAX_RECOGNISED} people, groups, departments and fellowships, in the order they're named. Replaces recipientType and recipientId.`,
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(MAX_RECOGNISED)
+  @ValidateNested({ each: true })
+  @Type(() => RecipientRefDto)
+  recipients?: RecipientRefDto[];
+
+  @ApiPropertyOptional({
+    enum: RECIPIENT_TYPES,
+    description: 'One recipient, when recipients is left out.',
+  })
+  @ValidateIf((dto: SubmitRecognitionDto) => dto.recipients === undefined)
+  @IsIn(RECIPIENT_TYPES)
+  recipientType?: RecipientType;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    description: 'One recipient, when recipients is left out.',
+  })
+  @ValidateIf((dto: SubmitRecognitionDto) => dto.recipients === undefined)
+  @IsUUID()
+  recipientId?: string;
 }
 
 export class ListRecognitionFeedbackDto extends ListCounsellingRequestsDto {}

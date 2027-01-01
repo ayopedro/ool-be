@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -11,7 +12,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import {
   FEEDBACK_READ_SCOPE,
@@ -19,7 +20,6 @@ import {
 } from '../auth/authenticated-request';
 import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { AdminScopes } from '../common/decorators/admin-scopes.decorator';
-import { IsPublic } from '../common/decorators/is-public.decorator';
 import { array, object, simpleMember } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
 import {
@@ -27,23 +27,28 @@ import {
   RecipientQueryDto,
   SubmitFeedbackDto,
   SubmitRecognitionDto,
+  AddRecognitionRecipientsDto,
 } from './recognition-feedback.dto';
 import { RecognitionFeedbackService } from './recognition-feedback.service';
+import { Audit } from '../audit/audit-action.decorator';
 
 const id = { type: 'string', format: 'uuid' } as const;
 const text = { type: 'string' } as const;
 const authorName = { type: 'string', nullable: true } as const;
 const createdAt = { type: 'string', format: 'date-time' } as const;
 const nextOffset = { type: 'integer', nullable: true } as const;
+const recipientType = {
+  type: 'string' as const,
+  enum: ['MEMBER', 'GROUP', 'DEPARTMENT', 'FELLOWSHIP'],
+};
 const recognition = object({
   id,
   content: text,
   authorName,
-  recipient: object({
-    type: { type: 'string', enum: ['MEMBER', 'GROUP'] },
-    id,
-    name: text,
-  }),
+  recipient: object({ type: recipientType, id, name: text }),
+  recipients: array(object({ type: recipientType, id, name: text })),
+  canAddRecipients: { type: 'boolean' },
+  canDelete: { type: 'boolean' },
   createdAt,
 });
 const feedback = object({ id, content: text, authorName, createdAt });
@@ -70,31 +75,77 @@ export class RecognitionFeedbackController {
   }
 
   @Get()
-  @IsPublic()
+  @OptionalAuth()
   @UseGuards(ThrottlerGuard)
-  @ApiOperation({ summary: 'List public recognitions' })
+  @ApiOperation({
+    summary: 'List public recognitions',
+    description:
+      'canAddRecipients is true for whoever gave it, and admins with feed:moderate.',
+  })
   @ApiEnvelope(200, object({ items: array(recognition), nextOffset }))
   @ApiErrors(400, 429)
-  list(@Query() query: ListRecognitionFeedbackDto) {
-    return this.service.listRecognitions(query);
+  list(
+    @Req() request: Partial<RequestWithUser>,
+    @Query() query: ListRecognitionFeedbackDto,
+  ) {
+    return this.service.listRecognitions(query, request.user);
   }
 
   @Get(':id')
-  @IsPublic()
+  @OptionalAuth()
   @UseGuards(ThrottlerGuard)
   @ApiOperation({ summary: 'Get a public recognition' })
   @ApiEnvelope(200, recognition)
   @ApiErrors(400, 404, 429)
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.getRecognition(id);
+  get(
+    @Req() request: Partial<RequestWithUser>,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.getRecognition(id, request.user);
+  }
+
+  @Delete(':id')
+  @ApiBearerAuth('access-token')
+  @Audit('recognition_delete')
+  @ApiOperation({
+    summary: 'Delete a recognition',
+    description:
+      'For whoever gave it (when they were signed in), or the admin role with feed:moderate. Its reactions, comments and notifications are deleted too.',
+  })
+  @ApiEnvelope(200, nullData)
+  @ApiErrors(400, 401, 403, 404)
+  remove(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.deleteRecognition(id, request.user);
+  }
+
+  @Post(':id/recipients')
+  @ApiBearerAuth('access-token')
+  @UseGuards(ThrottlerGuard)
+  @ApiOperation({
+    summary: 'Add people, groups, departments or fellowships to a recognition',
+    description:
+      'For whoever gave it (when they were signed in), or the admin role with feed:moderate. Ones already named are skipped; only the newly named are notified. Up to 20 in all.',
+  })
+  @ApiEnvelope(201, recognition)
+  @ApiErrors(400, 401, 403, 404, 429, 500)
+  addRecipients(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AddRecognitionRecipientsDto,
+  ) {
+    return this.service.addRecipients(id, dto, request.user);
   }
 
   @Post()
   @OptionalAuth()
   @UseGuards(ThrottlerGuard)
   @ApiOperation({
-    summary: 'Recognise a member, group, department or fellowship',
-    description: 'Members cannot recognise themselves.',
+    summary: 'Recognise members, a group, a department or a fellowship',
+    description:
+      'Name up to 20 in recipients, mixing people, groups, departments and fellowships. Members cannot recognise themselves.',
   })
   @ApiEnvelope(201, recognition)
   @ApiErrors(400, 404, 429, 500)
