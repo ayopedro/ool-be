@@ -13,8 +13,8 @@ import {
   teamPermissions,
 } from '../teams/team-permissions';
 import { Prisma } from '../generated/prisma/client';
-import { FeedReactionType, TeamPermission } from '../generated/prisma/enums';
-import { emptyReactionCounts } from '../feed/reactions';
+import { TeamPermission } from '../generated/prisma/enums';
+import { emptyReactionCounts, wallPostReactions } from '../feed/reactions';
 import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CreateFellowshipDto,
@@ -667,35 +667,13 @@ export class FellowshipsService {
    * Reactions on top-level wall posts: how many of each, and the viewer's own. Members react
    * through the feed (FELLOWSHIP_POST), so the wall and the feed show the same reactions.
    */
-  private async postReactions(postIds: string[], viewerId?: string) {
-    const counts = new Map<string, Record<FeedReactionType, number>>();
-    const mine = new Map<string, FeedReactionType>();
-    if (!postIds.length) return { counts, mine };
-    const [grouped, own] = await Promise.all([
-      this.prisma.feedReaction.groupBy({
-        by: ['fellowshipPostId', 'reaction'],
-        where: { fellowshipPostId: { in: postIds } },
-        _count: { _all: true },
-      }),
-      viewerId
-        ? this.prisma.feedReaction.findMany({
-            where: {
-              fellowshipPostId: { in: postIds },
-              member: { userId: viewerId },
-            },
-            select: { fellowshipPostId: true, reaction: true },
-          })
-        : Promise.resolve([]),
-    ]);
-    for (const row of grouped) {
-      if (!row.fellowshipPostId) continue;
-      const entry = counts.get(row.fellowshipPostId) ?? emptyReactionCounts();
-      entry[row.reaction] = row._count._all;
-      counts.set(row.fellowshipPostId, entry);
-    }
-    for (const row of own)
-      if (row.fellowshipPostId) mine.set(row.fellowshipPostId, row.reaction);
-    return { counts, mine };
+  private postReactions(postIds: string[], viewerId?: string) {
+    return wallPostReactions(
+      this.prisma,
+      'fellowshipPostId',
+      postIds,
+      viewerId,
+    );
   }
 
   async replies(

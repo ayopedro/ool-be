@@ -878,6 +878,7 @@ model DepartmentPost {
   author       Member           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   parent       DepartmentPost?  @relation("DepartmentPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
   replies      DepartmentPost[] @relation("DepartmentPostReplies")
+  reactions    FeedReaction[]
 
   @@index([departmentId, parentId, createdAt, id])
   @@index([authorId])
@@ -885,18 +886,19 @@ model DepartmentPost {
 }
 
 model GroupPost {
-  id        String      @id @default(uuid())
+  id        String         @id @default(uuid())
   groupId   String
   authorId  String
   parentId  String?
   content   String
   /// Photos from POST /uploads/post-images, in the order they were added.
-  images    String[]    @default([])
-  createdAt DateTime    @default(now())
-  group     Group       @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  author    Member      @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  parent    GroupPost?  @relation("GroupPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
-  replies   GroupPost[] @relation("GroupPostReplies")
+  images    String[]       @default([])
+  createdAt DateTime       @default(now())
+  group     Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  author    Member         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent    GroupPost?     @relation("GroupPostReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   GroupPost[]    @relation("GroupPostReplies")
+  reactions FeedReaction[]
 
   @@index([groupId, parentId, createdAt, id])
   @@index([authorId])
@@ -936,23 +938,31 @@ model FeedReaction {
   memberPostId     String?
   fellowshipPostId String?
   testimonyId      String?
+  groupPostId      String?
+  departmentPostId String?
   member           Member           @relation(fields: [memberId], references: [id], onDelete: Cascade)
   announcement     Announcement?    @relation(fields: [announcementId], references: [id], onDelete: Cascade)
   recognition      Recognition?     @relation(fields: [recognitionId], references: [id], onDelete: Cascade)
   memberPost       MemberPost?      @relation(fields: [memberPostId], references: [id], onDelete: Cascade)
   fellowshipPost   FellowshipPost?  @relation(fields: [fellowshipPostId], references: [id], onDelete: Cascade)
   testimony        Testimony?       @relation(fields: [testimonyId], references: [id], onDelete: Cascade)
+  groupPost        GroupPost?       @relation(fields: [groupPostId], references: [id], onDelete: Cascade)
+  departmentPost   DepartmentPost?  @relation(fields: [departmentPostId], references: [id], onDelete: Cascade)
 
   @@unique([memberId, announcementId])
   @@unique([memberId, recognitionId])
   @@unique([memberId, memberPostId])
   @@unique([memberId, fellowshipPostId])
   @@unique([memberId, testimonyId])
+  @@unique([memberId, groupPostId])
+  @@unique([memberId, departmentPostId])
   @@index([announcementId])
   @@index([recognitionId])
   @@index([memberPostId])
   @@index([fellowshipPostId])
   @@index([testimonyId])
+  @@index([groupPostId])
+  @@index([departmentPostId])
   @@map("feed_reactions")
 }
 

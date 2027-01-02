@@ -26,6 +26,7 @@ type GroupWallAccess = WallAccess & { groupId: string };
 @Injectable()
 export class GroupWallService extends WallService<GroupWallAccess> {
   protected readonly ownerColumn = 'groupId';
+  protected readonly reactionColumn = 'groupPostId';
   protected readonly postDenied = 'Join this group to post on its wall';
 
   constructor(

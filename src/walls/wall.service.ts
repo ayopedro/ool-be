@@ -11,6 +11,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { notBlockedBy } from '../safety/blocks';
 import { postBody } from './post-images';
 import { memberName } from '../members/member-name';
+import { emptyReactionCounts, wallPostReactions } from '../feed/reactions';
 
 const REPLY_PREVIEW_LIMIT = 3;
 const REPLY_PAGE_LIMIT = 20;
@@ -88,6 +89,9 @@ export abstract class WallService<A extends WallAccess> {
   protected abstract table(db: Db): WallTable;
   /** The column linking a post to its wall, such as `groupId`. */
   protected abstract readonly ownerColumn: string;
+  /** The column linking a reaction to one of these posts, such as `groupPostId`. */
+  protected abstract readonly reactionColumn:
+    'groupPostId' | 'departmentPostId';
   /** The wall's id from its access. */
   protected abstract ownerId(access: A): string;
   /** Tells the people who should know about a new post. */
@@ -166,15 +170,26 @@ export abstract class WallService<A extends WallAccess> {
       limit,
       encodeTimeCursor,
     );
-    const replies = await Promise.all(
-      page.map((post) =>
-        this.replyPage(user, access, post.id, undefined, REPLY_PREVIEW_LIMIT),
+    const [replies, reactions] = await Promise.all([
+      Promise.all(
+        page.map((post) =>
+          this.replyPage(user, access, post.id, undefined, REPLY_PREVIEW_LIMIT),
+        ),
       ),
-    );
+      wallPostReactions(
+        this.prisma,
+        this.reactionColumn,
+        page.map((post) => post.id),
+        user.id,
+      ),
+    ]);
     return {
       access: { canPost: access.canPost, canModerate: access.canModerate },
       items: page.map((post, index) => ({
         ...this.present(post, user.id, access.canModerate),
+        // Reactions are on top-level posts only, like fellowship walls.
+        reactionCounts: reactions.counts.get(post.id) ?? emptyReactionCounts(),
+        myReaction: reactions.mine.get(post.id) ?? null,
         replies: replies[index].items,
         repliesNextCursor: replies[index].nextCursor,
         replyCount: replies[index].total,
