@@ -64,6 +64,11 @@ const userSchema = {
           format: 'date-time',
           nullable: true,
         },
+        title: { type: 'string' as const, nullable: true },
+        addressByTitle: {
+          type: 'boolean' as const,
+          description: 'Greet them by their title, such as "Deacon David".',
+        },
       },
     },
   },

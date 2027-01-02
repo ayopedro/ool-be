@@ -13,6 +13,10 @@ import {
   TEAM_PERMISSIONS,
   type TeamKind,
 } from './team-permissions';
+import {
+  departmentLeaderSelect,
+  leadsDepartment,
+} from '../departments/department-leader';
 
 type Person = { id: string; firstName: string; lastName: string };
 
@@ -37,17 +41,10 @@ export class TeamHelpersService {
     if (kind === 'department') {
       const team = await this.prisma.department.findFirst({
         where: { id, archived: false },
-        select: {
-          leaderUserId: true,
-          leader: { select: { member: { select: { userId: true } } } },
-        },
+        select: departmentLeaderSelect,
       });
       if (!team) throw new NotFoundException('Department not found');
-      if (
-        team.leaderUserId === user.id ||
-        team.leader?.member.userId === user.id
-      )
-        return;
+      if (leadsDepartment(team, user.id)) return;
     } else if (kind === 'group') {
       const team = await this.prisma.group.findFirst({
         where: { id, archivedAt: null },

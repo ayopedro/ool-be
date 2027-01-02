@@ -28,6 +28,8 @@ import type {
 import { adminsWithScope } from '../auth/active-user';
 import { retryOnConflict } from '../database/retry-on-conflict';
 import { memberName, type NamedMember } from '../members/member-name';
+import { requireNamedMember } from '../members/require-member';
+import { departmentLeaderSelect, leadsDepartment } from './department-leader';
 
 const departmentFields = {
   id: true,
@@ -445,22 +447,6 @@ export class DepartmentsService {
     }
   }
 
-  /** The member asking (or being asked about). */
-  private async memberFor(userId: string) {
-    const member = await this.prisma.member.findUnique({
-      where: { userId },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        title: true,
-        addressByTitle: true,
-      },
-    });
-    if (!member) throw new ForbiddenException('A member profile is required');
-    return member;
-  }
-
   /** The department's leader, or an admin who manages department members. */
   private async requireMemberManager(user: AuthenticatedUser, id: string) {
     const department = await this.prisma.department.findFirst({
@@ -468,14 +454,11 @@ export class DepartmentsService {
       select: {
         id: true,
         name: true,
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
+        ...departmentLeaderSelect,
       },
     });
     if (!department) throw new NotFoundException('Department not found');
-    const isLeader =
-      department.leaderUserId === user.id ||
-      department.leader?.member.userId === user.id;
+    const isLeader = leadsDepartment(department, user.id);
     const isAdmin =
       hasRole(user, 'admin') && hasScope(user, 'departments:manage-members');
     if (
@@ -508,14 +491,11 @@ export class DepartmentsService {
       where: { id, archived: false },
       select: {
         id: true,
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
+        ...departmentLeaderSelect,
       },
     });
     if (!department) throw new NotFoundException('Department not found');
-    const isLeader =
-      department.leaderUserId === user.id ||
-      department.leader?.member.userId === user.id;
+    const isLeader = leadsDepartment(department, user.id);
     const isAdmin =
       hasRole(user, 'admin') &&
       (hasScope(user, 'departments:edit') || hasScope(user, 'events:write'));
@@ -538,8 +518,7 @@ export class DepartmentsService {
       where: { id, archived: false },
       select: {
         id: true,
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
+        ...departmentLeaderSelect,
         memberships: {
           where: { member: { userId: user.id } },
           select: { memberId: true },
@@ -548,9 +527,7 @@ export class DepartmentsService {
       },
     });
     if (!department) throw new NotFoundException('Department not found');
-    const isLeader =
-      department.leaderUserId === user.id ||
-      department.leader?.member.userId === user.id;
+    const isLeader = leadsDepartment(department, user.id);
     const isAdmin =
       hasRole(user, 'admin') && hasScope(user, 'departments:edit');
     const isWorkerMember =
@@ -590,13 +567,12 @@ export class DepartmentsService {
    * no leader, the admins who manage departments). Being approved makes them a worker.
    */
   async requestToJoin(user: AuthenticatedUser, id: string) {
-    const member = await this.memberFor(user.id);
+    const member = await requireNamedMember(this.prisma, user.id);
     const department = await this.prisma.department.findFirst({
       where: { id, archived: false },
       select: {
         name: true,
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
+        ...departmentLeaderSelect,
         memberships: {
           where: { memberId: member.id },
           select: { memberId: true },
@@ -645,7 +621,7 @@ export class DepartmentsService {
   }
 
   async cancelRequest(user: AuthenticatedUser, id: string) {
-    const member = await this.memberFor(user.id);
+    const member = await requireNamedMember(this.prisma, user.id);
     await this.prisma.departmentJoinRequest.deleteMany({
       where: { departmentId: id, memberId: member.id },
     });

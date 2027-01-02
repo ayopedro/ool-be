@@ -291,6 +291,24 @@ export class AccessService implements OnApplicationBootstrap {
     }
   }
 
+  /** A profile the actor may change: it exists, and isn't one they hold themselves. */
+  private async othersProfile(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    id: string,
+    verb: 'edit' | 'delete',
+  ) {
+    const manager = await this.manager(tx, actorId);
+    const profile = await tx.permissionProfile.findUnique({
+      where: { id },
+      select: profileSelection,
+    });
+    if (!profile) throw new NotFoundException('Profile not found');
+    if (manager.permissionProfiles.some((held) => held.id === id))
+      throw new ForbiddenException(`Cannot ${verb} your own profile`);
+    return { manager, profile };
+  }
+
   private async manager(tx: Prisma.TransactionClient, id: string) {
     const user = await tx.user.findUnique({
       where: { id },
@@ -343,14 +361,12 @@ export class AccessService implements OnApplicationBootstrap {
 
   update(actorId: string, id: string, dto: PermissionProfileDto) {
     return this.transaction(async (tx) => {
-      const manager = await this.manager(tx, actorId);
-      const profile = await tx.permissionProfile.findUnique({
-        where: { id },
-        select: profileSelection,
-      });
-      if (!profile) throw new NotFoundException('Profile not found');
-      if (manager.permissionProfiles.some((profile) => profile.id === id))
-        throw new ForbiddenException('Cannot edit your own profile');
+      const { manager, profile } = await this.othersProfile(
+        tx,
+        actorId,
+        id,
+        'edit',
+      );
       const scopes = await this.requestedScopes(tx, dto.scopeIds);
       this.assertCanManage(manager, [...profile.scopes, ...scopes]);
       const updated = await tx.permissionProfile.update({
@@ -368,14 +384,12 @@ export class AccessService implements OnApplicationBootstrap {
 
   remove(actorId: string, id: string) {
     return this.transaction(async (tx) => {
-      const manager = await this.manager(tx, actorId);
-      const profile = await tx.permissionProfile.findUnique({
-        where: { id },
-        select: profileSelection,
-      });
-      if (!profile) throw new NotFoundException('Profile not found');
-      if (manager.permissionProfiles.some((profile) => profile.id === id))
-        throw new ForbiddenException('Cannot delete your own profile');
+      const { manager, profile } = await this.othersProfile(
+        tx,
+        actorId,
+        id,
+        'delete',
+      );
       this.assertCanManage(manager, profile.scopes);
       if (
         await tx.user.count({ where: { permissionProfiles: { some: { id } } } })

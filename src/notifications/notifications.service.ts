@@ -523,15 +523,13 @@ export class NotificationsService {
       fellowshipId: null,
     };
     // One notification per department, refreshed by new activity, so a busy wall doesn't flood people.
-    for (const { userId } of recipients) {
-      await tx.notification.upsert({
-        where: {
-          userId_type_targetId: { userId, type, targetId: post.departmentId },
-        },
-        create: { userId, type, targetId: post.departmentId, ...data },
-        update: { ...data, readAt: null, createdAt: new Date() },
-      });
-    }
+    await this.refreshWallNotices(
+      tx,
+      recipients,
+      type,
+      post.departmentId,
+      data,
+    );
   }
 
   /** Group wall activity, like department walls: one notification per group, refreshed by new posts. */
@@ -588,12 +586,24 @@ export class NotificationsService {
       fellowshipId: null,
       groupId: post.groupId,
     };
+    await this.refreshWallNotices(tx, recipients, type, post.groupId, data);
+  }
+
+  /** One notification per person for a wall: the latest activity replaces it, unread again. */
+  private async refreshWallNotices(
+    tx: Prisma.TransactionClient,
+    recipients: { userId: string }[],
+    type: NotificationType,
+    targetId: string,
+    data: Omit<
+      Prisma.NotificationUncheckedCreateInput,
+      'userId' | 'type' | 'targetId'
+    >,
+  ) {
     for (const { userId } of recipients) {
       await tx.notification.upsert({
-        where: {
-          userId_type_targetId: { userId, type, targetId: post.groupId },
-        },
-        create: { userId, type, targetId: post.groupId, ...data },
+        where: { userId_type_targetId: { userId, type, targetId } },
+        create: { userId, type, targetId, ...data },
         update: { ...data, readAt: null, createdAt: new Date() },
       });
     }

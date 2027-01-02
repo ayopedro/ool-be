@@ -3,7 +3,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ForbiddenException } from '@nestjs/common';
 import type { FeedQueryDto } from '../feed/feed.dto';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
@@ -17,6 +16,8 @@ import {
   encodeTimeCursor,
 } from '../common/pagination';
 import { memberName } from '../members/member-name';
+import { requireNamedMember } from '../members/require-member';
+import { emptyReactionCounts } from '../feed/reactions';
 
 const author = {
   id: true,
@@ -42,7 +43,7 @@ export class TestimoniesService {
   ) {}
 
   async wall(userId: string, query: FeedQueryDto = {}) {
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const cursor = query.cursor ? decodeTimeCursor(query.cursor) : undefined;
     const found = await this.prisma.testimony.findMany({
@@ -90,7 +91,7 @@ export class TestimoniesService {
     for (const row of counts) {
       if (!row.testimonyId) continue;
       const itemCounts =
-        countById.get(row.testimonyId) ?? this.emptyReactionCounts();
+        countById.get(row.testimonyId) ?? emptyReactionCounts();
       itemCounts[row.reaction] = row._count._all;
       countById.set(row.testimonyId, itemCounts);
     }
@@ -107,7 +108,7 @@ export class TestimoniesService {
         status: item.status,
         isOwner,
         createdAt: item.createdAt,
-        reactionCounts: countById.get(item.id) ?? this.emptyReactionCounts(),
+        reactionCounts: countById.get(item.id) ?? emptyReactionCounts(),
         myReaction: mineById.get(item.id) ?? null,
       };
     });
@@ -119,7 +120,7 @@ export class TestimoniesService {
     testimonyId: string,
     reaction: FeedReactionType | null,
   ) {
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const testimony = await this.prisma.testimony.findFirst({
       where: { id: testimonyId, status: 'APPROVED' },
       select: { id: true, author: { select: { userId: true } } },
@@ -152,25 +153,6 @@ export class TestimoniesService {
         id: testimonyId,
       });
     }
-  }
-
-  private emptyReactionCounts(): Record<FeedReactionType, number> {
-    return { LIKE: 0, LOVE: 0, PRAY: 0, CELEBRATE: 0, LAUGH: 0 };
-  }
-
-  private async requireMember(userId: string) {
-    const member = await this.prisma.member.findUnique({
-      where: { userId },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        title: true,
-        addressByTitle: true,
-      },
-    });
-    if (!member) throw new ForbiddenException('A member profile is required');
-    return member;
   }
 
   async submit(userId: string, dto: SubmitTestimonyDto) {

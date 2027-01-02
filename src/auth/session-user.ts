@@ -22,6 +22,8 @@ export const SESSION_USER_SELECT = {
       lastName: true,
       photoUrl: true,
       onboardedAt: true,
+      title: true,
+      addressByTitle: true,
     },
   },
 } as const satisfies Prisma.UserSelect;

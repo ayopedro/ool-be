@@ -396,6 +396,68 @@ describe('FeedService', () => {
     },
   );
 
+  it('lists who reacted to a post they can see, without blocked or departed members', async () => {
+    memberPostsFindFirst.mockResolvedValue({ id: postId, author: { userId } });
+    reactionsFindMany.mockResolvedValue([
+      {
+        reaction: 'LIKE',
+        memberId,
+        member: { firstName: 'Ruth', lastName: 'Carter', photoUrl: null },
+      },
+      {
+        reaction: 'PRAY',
+        memberId: 'other-member',
+        member: {
+          firstName: 'David',
+          lastName: 'Hughes',
+          title: 'Deacon',
+          addressByTitle: true,
+          photoUrl: 'https://example.org/d.jpg',
+        },
+      },
+    ]);
+
+    const result = await service.listReactions(
+      userId,
+      FeedType.MEMBER_POST,
+      postId,
+    );
+
+    expect(reactionsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          memberPostId: postId,
+          member: expect.objectContaining({ user: expect.anything() }),
+        }),
+        take: 500,
+      }),
+    );
+    expect(result).toEqual([
+      {
+        reaction: 'LIKE',
+        member: { id: memberId, displayName: 'Ruth Carter', photoUrl: null },
+        isMe: true,
+      },
+      {
+        reaction: 'PRAY',
+        member: {
+          id: 'other-member',
+          displayName: expect.stringContaining('David Hughes'),
+          photoUrl: 'https://example.org/d.jpg',
+        },
+        isMe: false,
+      },
+    ]);
+  });
+
+  it('does not list reactions on a post they cannot see', async () => {
+    memberPostsFindFirst.mockResolvedValue(null);
+    await expect(
+      service.listReactions(userId, FeedType.MEMBER_POST, postId),
+    ).rejects.toThrow('Feed item not found');
+    expect(reactionsFindMany).not.toHaveBeenCalled();
+  });
+
   it('requires a member profile to change reactions', async () => {
     memberFindUnique.mockResolvedValue(null);
     await expect(

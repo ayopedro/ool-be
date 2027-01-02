@@ -14,6 +14,7 @@ import type {
   ListPrayerRequestsDto,
 } from './prayer.dto';
 import { offsetResult, offsetWindow } from '../common/pagination';
+import { departmentRole } from '../departments/department-leader';
 
 @Injectable()
 export class PrayerService {
@@ -49,24 +50,9 @@ export class PrayerService {
 
   async access(user: AuthenticatedUser) {
     const isSuperAdmin = user.isSuperAdmin === true && hasRole(user, 'admin');
-    const department = await this.prisma.department.findFirst({
-      where: { slug: prayerDepartmentSlug(), archived: false },
-      select: {
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
-        memberships: {
-          where: { member: { userId: user.id } },
-          select: { memberId: true },
-          take: 1,
-        },
-      },
-    });
     return prayerAccess({
       isSuperAdmin,
-      isDepartmentMember: Boolean(department?.memberships.length),
-      isDepartmentLeader:
-        department?.leaderUserId === user.id ||
-        department?.leader?.member.userId === user.id,
+      ...(await departmentRole(this.prisma, prayerDepartmentSlug(), user.id)),
     });
   }
 

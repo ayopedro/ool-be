@@ -39,6 +39,7 @@ import {
   followUpTeam,
   newcomersAccess,
 } from './newcomers-access';
+import { departmentRole } from '../departments/department-leader';
 
 export { NEWCOMERS_SCOPE };
 
@@ -101,24 +102,9 @@ export class NewcomersService {
         isDepartmentMember: false,
         isDepartmentLeader: false,
       });
-    const department = await this.prisma.department.findFirst({
-      where: { slug: followUpDepartmentSlug(), archived: false },
-      select: {
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
-        memberships: {
-          where: { member: { userId: user.id } },
-          select: { memberId: true },
-          take: 1,
-        },
-      },
-    });
     return newcomersAccess({
       isAdminWithScope: false,
-      isDepartmentMember: Boolean(department?.memberships.length),
-      isDepartmentLeader:
-        department?.leaderUserId === user.id ||
-        department?.leader?.member.userId === user.id,
+      ...(await departmentRole(this.prisma, followUpDepartmentSlug(), user.id)),
     });
   }
 
