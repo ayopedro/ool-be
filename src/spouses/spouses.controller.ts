@@ -17,7 +17,7 @@ import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { array, object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
-import { RequestSpouseDto } from './spouses.dto';
+import { RequestSpouseDto, SpouseWithoutAccountDto } from './spouses.dto';
 import { SpousesService } from './spouses.service';
 
 const text = { type: 'string' as const };
@@ -36,6 +36,15 @@ const spouseState = object({
   spouse: { ...object(personFields), nullable: true },
   sent: { ...waiting, nullable: true },
   received: array(waiting),
+  withoutAccount: {
+    ...object({
+      firstName: text,
+      lastName: text,
+      name: text,
+      email: { type: 'string', nullable: true },
+    }),
+    nullable: true,
+  },
 });
 
 /** Linking two members as a married couple: one asks, the other confirms. */
@@ -120,5 +129,46 @@ export class SpousesController {
     @Param('memberId', ParseUUIDPipe) memberId: string,
   ) {
     return this.spouses.decline(request.user.id, memberId);
+  }
+
+  @Put('without-account')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Audit('spouse_without_account')
+  @ApiOperation({
+    summary: 'Add a spouse who has no account',
+    description:
+      'Their name, and optionally their email: when it signs up, they get your spouse request. If the email already has an account, the request goes now (`alreadyHasAccount`).',
+  })
+  @ApiEnvelope(200, spouseState)
+  @ApiErrors(400, 401, 404, 409)
+  addWithoutAccount(
+    @Req() request: RequestWithUser,
+    @Body() dto: SpouseWithoutAccountDto,
+  ) {
+    return this.spouses.addWithoutAccount(request.user.id, dto);
+  }
+
+  @Delete('without-account')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Remove a spouse who has no account' })
+  @ApiEnvelope(200, spouseState)
+  @ApiErrors(401, 404)
+  removeWithoutAccount(@Req() request: RequestWithUser) {
+    return this.spouses.removeWithoutAccount(request.user.id);
+  }
+
+  @Post('without-account/invite')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Audit('spouse_invite')
+  @ApiOperation({
+    summary: 'Invite a spouse who has no account to join',
+    description:
+      'Emails them a link to sign up, with your spouse request waiting. If the email already has an account, the request goes now.',
+  })
+  @ApiEnvelope(200, spouseState)
+  @ApiErrors(400, 401, 404, 409, 503)
+  inviteWithoutAccount(@Req() request: RequestWithUser) {
+    return this.spouses.inviteWithoutAccount(request.user.id);
   }
 }
