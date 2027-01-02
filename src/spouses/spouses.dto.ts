@@ -14,6 +14,19 @@ export class RequestSpouseDto {
   memberId: string;
 }
 
+export class FamilyNameDto {
+  @ApiProperty({
+    nullable: true,
+    example: 'Shaw-Carter',
+    description:
+      'One of familyNameOptions, without "family", or null to work it out from your surnames.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name: string | null;
+}
+
 export class SpouseWithoutAccountDto {
   @IsString()
   @MinLength(1)

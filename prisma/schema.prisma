@@ -544,6 +544,9 @@ model Member {
   spouseLastName       String?                       @db.VarChar(30)
   /// Optional, lower case, seen only by this member: when it signs up, the spouse request is sent.
   spouseEmail          String?                       @db.VarChar(320)
+  /// The family name the couple chose, without "family" ("Shaw-Carter", "Carter & Shaw-Carter").
+  /// Only one of the names their surnames allow; null, or no longer allowed, means automatic.
+  familyName           String?                       @db.VarChar(80)
   childLinksIn         ChildLinkRequest[]            @relation("ChildLinkTo")
   childLinksSent       ChildLinkRequest[]            @relation("ChildLinkFrom")
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)

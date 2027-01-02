@@ -6,6 +6,13 @@ import {
   type PresentedChild,
 } from './child-present';
 import { byAge } from './children.service';
+import { chosenFamilyName, familySurnames } from './family-name';
+
+export {
+  chosenFamilyName,
+  familyNameOptions,
+  familySurnames,
+} from './family-name';
 
 type Prisma = Pick<PrismaService, 'member' | 'child'>;
 
@@ -27,40 +34,6 @@ export type Family = {
   }[];
   children: PresentedChild[];
 };
-
-const nameParts = (surname: string) =>
-  surname
-    .toLowerCase()
-    .split(/[\s\-‐‑–—]+/u)
-    .filter(Boolean);
-
-/**
- * The surnames a family is named by, A to Z, each once. One whose every part is in another, longer
- * surname is left out, so Carter and Shaw-Carter give just Shaw-Carter.
- */
-export function familySurnames(lastNames: string[]) {
-  const unique = [
-    ...new Map(
-      lastNames
-        .map((name) => name.trim())
-        .filter(Boolean)
-        .map((name) => [name.toLowerCase(), name]),
-    ).values(),
-  ];
-  return unique
-    .filter((name) => {
-      const parts = nameParts(name);
-      return !unique.some((other) => {
-        if (other === name) return false;
-        const otherParts = nameParts(other);
-        return (
-          otherParts.length > parts.length &&
-          parts.every((part) => otherParts.includes(part))
-        );
-      });
-    })
-    .sort((a, b) => a.localeCompare(b));
-}
 
 /**
  * Families as admins see them: everyone joined by a confirmed spouse link or a child they both
@@ -88,6 +61,7 @@ export async function families(
         spouseId: true,
         spouseFirstName: true,
         spouseLastName: true,
+        familyName: true,
       },
     }),
     prisma.child.findMany({ select: childSelect }),
@@ -154,12 +128,17 @@ export async function families(
         ...members.map((member) => ({ ...member, account: true })),
         ...unlisted.map((spouse) => ({ ...spouse, account: false })),
       ].sort((a, b) => a.firstName.localeCompare(b.firstName));
-      const surnames = familySurnames(
-        (parents.length ? parents : found.children).map((p) => p.lastName),
+      const lastNames = (parents.length ? parents : found.children).map(
+        (p) => p.lastName,
+      );
+      // The couple's own choice, else worked out from their surnames.
+      const chosen = chosenFamilyName(
+        members.map((member) => member.familyName),
+        lastNames,
       );
       return {
         id: members[0]?.id ?? key,
-        name: `${surnames.join(' & ')} family`,
+        name: `${chosen ?? familySurnames(lastNames).join(' & ')} family`,
         parents: parents.map((parent) =>
           parent.account && 'photoUrl' in parent
             ? {
