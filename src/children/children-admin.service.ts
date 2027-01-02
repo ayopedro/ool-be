@@ -1,20 +1,12 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../database/prisma.service';
 import { pageResult, pageWindow } from '../common/pagination';
 import { childSelect, presentChild } from './child-present';
 import { ChildrenService } from './children.service';
-import type {
-  AdminChildQueryDto,
-  ChildBirthdayQueryDto,
-  UpdateChildDto,
-} from './children.dto';
+import type { AdminChildQueryDto, ChildBirthdayQueryDto } from './children.dto';
 
-/** Children as admins with children:read or children:edit see and correct them. */
+/** Children as admins with children:read see them. Only parents change or remove them. */
 @Injectable()
 export class ChildrenAdminService {
   constructor(
@@ -51,7 +43,7 @@ export class ChildrenAdminService {
     const [children, total] = await this.prisma.$transaction([
       this.prisma.child.findMany({
         where,
-        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
         ...pageWindow(query),
         select: childSelect,
       }),
@@ -75,30 +67,5 @@ export class ChildrenAdminService {
           a.nextBirthday.daysAway - b.nextBirthday.daysAway ||
           a.name.localeCompare(b.name),
       );
-  }
-
-  /** Admins can stop sharing a child's birthday, but only a guardian can choose to share it. */
-  async update(childId: string, dto: UpdateChildDto) {
-    if (dto.birthdayShared === true)
-      throw new BadRequestException(
-        "Only a child's guardians can share their birthday",
-      );
-    await this.exists(childId);
-    return this.children.save(childId, dto);
-  }
-
-  async remove(childId: string) {
-    const child = await this.exists(childId);
-    await this.prisma.child.delete({ where: { id: childId } });
-    return { name: `${child.firstName} ${child.lastName}` };
-  }
-
-  private async exists(childId: string) {
-    const child = await this.prisma.child.findUnique({
-      where: { id: childId },
-      select: { firstName: true, lastName: true },
-    });
-    if (!child) throw new NotFoundException('Child not found');
-    return child;
   }
 }

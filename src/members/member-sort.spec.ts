@@ -19,9 +19,22 @@ describe('member sorting', () => {
     });
   });
 
-  it('keeps the member directory in last-name order whatever is asked', async () => {
+  it('keeps the member directory in first-name order whatever is asked', async () => {
     const { members, findMany } = setup();
     await members.list({ page: 1, pageSize: 20, sort: 'name-desc' }, false);
-    expect(findMany.mock.calls[0][0].orderBy[0]).toEqual({ lastName: 'asc' });
+    expect(findMany.mock.calls[0][0].orderBy[0]).toEqual({ firstName: 'asc' });
+  });
+
+  it('sorts admins by first name by default, with last name on request', async () => {
+    const { members, findMany } = setup();
+    await members.list({ page: 1, pageSize: 20 }, true);
+    expect(findMany.mock.calls[0][0].orderBy[0]).toEqual({ firstName: 'asc' });
+    await members.list(
+      { page: 1, pageSize: 20, sort: 'first-name-desc' },
+      true,
+    );
+    expect(findMany.mock.calls[1][0].orderBy[0]).toEqual({ firstName: 'desc' });
+    await members.list({ page: 1, pageSize: 20, sort: 'last-name' }, true);
+    expect(findMany.mock.calls[2][0].orderBy[0]).toEqual({ lastName: 'asc' });
   });
 });

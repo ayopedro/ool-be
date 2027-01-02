@@ -134,18 +134,20 @@ function searchWhere(
   };
 }
 
-/** Members sort by last name unless an admin chooses another order. */
+/** Members sort by first name unless an admin chooses another order. */
 function memberOrder(
   sort?: MemberSort,
 ): Prisma.MemberOrderByWithRelationInput[] {
   const byName: Prisma.MemberOrderByWithRelationInput[] = [
-    { lastName: 'asc' },
     { firstName: 'asc' },
+    { lastName: 'asc' },
     { id: 'asc' },
   ];
   switch (sort) {
-    case 'first-name':
-      return [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }];
+    case 'first-name-desc':
+      return [{ firstName: 'desc' }, { lastName: 'desc' }, { id: 'desc' }];
+    case 'last-name':
+      return [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }];
     case 'name-desc':
       return [{ lastName: 'desc' }, { firstName: 'desc' }, { id: 'desc' }];
     case 'recent-login':

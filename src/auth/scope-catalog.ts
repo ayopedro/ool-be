@@ -60,13 +60,6 @@ export const SCOPE_CATALOG = {
       'See the children parents have added to their profiles, with their dates of birth and upcoming birthdays.',
     sensitive: true,
   },
-  'children:edit': {
-    category: 'Members',
-    label: 'Edit children',
-    description:
-      'Correct or remove the children parents have added. Seeing them also requires View children.',
-    sensitive: true,
-  },
   'member:suspend': {
     category: 'Members',
     label: 'Suspend members',

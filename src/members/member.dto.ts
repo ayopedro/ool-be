@@ -44,8 +44,9 @@ export class MemberQueryDto extends PageQueryDto() {
 }
 
 export const MEMBER_SORTS = [
-  'last-name',
   'first-name',
+  'first-name-desc',
+  'last-name',
   'name-desc',
   'recent-login',
   'least-recent-login',
@@ -57,7 +58,7 @@ export class AdminMemberQueryDto extends MemberQueryDto {
   @IsEnum(MemberStatus)
   status?: MemberStatus;
 
-  @ApiPropertyOptional({ enum: MEMBER_SORTS, default: 'last-name' })
+  @ApiPropertyOptional({ enum: MEMBER_SORTS, default: 'first-name' })
   @IsOptional()
   @IsIn(MEMBER_SORTS)
   sort?: MemberSort;
