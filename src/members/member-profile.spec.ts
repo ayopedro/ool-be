@@ -11,6 +11,8 @@ function record(overrides: Record<string, unknown> = {}) {
     userId: 'user-1',
     firstName: 'Grace',
     lastName: 'Eze',
+    title: 'Dr',
+    addressByTitle: false,
     phone: null,
     gender: 'FEMALE',
     birthMonth: 12,
@@ -126,5 +128,16 @@ describe('member profiles', () => {
       'AGE_25_34',
       'AGE_35_44',
     ]);
+  });
+
+  it('shows a title with the name only when the member chose it', async () => {
+    const plain = service(record());
+    expect(await plain.members.profile('viewer', memberId)).toMatchObject({
+      name: 'Grace Eze',
+    });
+    const titled = service(record({ addressByTitle: true }));
+    expect(await titled.members.profile('viewer', memberId)).toMatchObject({
+      name: 'Dr Grace Eze',
+    });
   });
 });

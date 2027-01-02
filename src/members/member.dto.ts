@@ -18,6 +18,7 @@ import {
 import { AgeBand, MemberGender } from '../generated/prisma/enums';
 import { normalizePhoneNumber } from './phone-number';
 import { PageQueryDto } from '../common/pagination';
+import { TITLE_PATTERN } from './member-name';
 
 export enum MemberStatus {
   ACTIVE = 'ACTIVE',
@@ -112,6 +113,31 @@ export class UpdateMemberDatesDto {
 }
 
 export class UpdateOwnMemberDto extends UpdateMemberDto {
+  @ApiPropertyOptional({
+    nullable: true,
+    maxLength: 30,
+    example: 'Deacon',
+    description: 'The title the member chose, such as Mrs, Dr or Pastor.',
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value.trim().replace(/\s+/g, ' ') || null
+      : value,
+  )
+  @ValidateIf((_, value) => value !== null)
+  @Matches(TITLE_PATTERN, {
+    message: 'Title must be up to 30 letters, such as Mrs, Dr or Deacon',
+  })
+  title?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Show the title with their name across Oasis Connect.',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  addressByTitle?: boolean;
+
   @ApiPropertyOptional({
     nullable: true,
     example: '03-14',

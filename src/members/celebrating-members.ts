@@ -19,6 +19,8 @@ export async function celebratingMembers(
       id: true,
       firstName: true,
       lastName: true,
+      title: true,
+      addressByTitle: true,
       birthMonth: true,
       birthDay: true,
       weddingDate: true,

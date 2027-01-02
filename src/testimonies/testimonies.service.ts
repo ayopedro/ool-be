@@ -16,8 +16,15 @@ import {
   DEFAULT_PAGE_SIZE,
   encodeTimeCursor,
 } from '../common/pagination';
+import { memberName } from '../members/member-name';
 
-const author = { id: true, firstName: true, lastName: true } as const;
+const author = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  title: true,
+  addressByTitle: true,
+} as const;
 const moderationSelect = {
   id: true,
   content: true,
@@ -54,7 +61,14 @@ export class TestimoniesService {
         status: true,
         createdAt: true,
         authorId: true,
-        author: { select: { firstName: true, lastName: true } },
+        author: {
+          select: {
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
+        },
       },
     });
     const { items, nextCursor } = cursorResult(found, limit, encodeTimeCursor);
@@ -88,10 +102,7 @@ export class TestimoniesService {
       return {
         id: item.id,
         content: item.content,
-        authorName:
-          item.anonymous && !isOwner
-            ? null
-            : `${item.author.firstName} ${item.author.lastName}`,
+        authorName: item.anonymous && !isOwner ? null : memberName(item.author),
         anonymous: item.anonymous,
         status: item.status,
         isOwner,
@@ -136,7 +147,7 @@ export class TestimoniesService {
       await this.notifications.reacted({
         recipientUserId: testimony.author.userId,
         actorMemberId: member.id,
-        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        actorName: memberName(member),
         kind: 'TESTIMONY',
         id: testimonyId,
       });
@@ -150,7 +161,13 @@ export class TestimoniesService {
   private async requireMember(userId: string) {
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true, firstName: true, lastName: true },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        title: true,
+        addressByTitle: true,
+      },
     });
     if (!member) throw new ForbiddenException('A member profile is required');
     return member;
@@ -183,13 +200,20 @@ export class TestimoniesService {
         content: true,
         anonymous: true,
         createdAt: true,
-        author: { select: { firstName: true, lastName: true } },
+        author: {
+          select: {
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
+        },
       },
     });
     return items.map(({ id, content, anonymous, createdAt, author }) => ({
       id,
       content,
-      authorName: anonymous ? null : `${author.firstName} ${author.lastName}`,
+      authorName: anonymous ? null : memberName(author),
       createdAt,
     }));
   }

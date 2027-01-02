@@ -19,6 +19,7 @@ import {
 } from './member-birthday';
 import { assertOldEnoughForAccount } from '../children/child-age';
 import { birthdayOf } from '../personal-data/birth-date';
+import { memberName } from './member-name';
 
 const DATES_LOCKED =
   'Gender and wedding date cannot be changed once set. Contact an admin for corrections.';
@@ -52,6 +53,8 @@ const memberSelect = {
   id: true,
   firstName: true,
   lastName: true,
+  title: true,
+  addressByTitle: true,
   phone: true,
   gender: true,
   ageBand: true,
@@ -88,7 +91,7 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     id: member.id,
     firstName: member.firstName,
     lastName: member.lastName,
-    name: `${member.firstName} ${member.lastName}`,
+    name: memberName(member),
     photoUrl: member.photoUrl,
     // Members choose whether other members see their email and phone; admins always do.
     email: admin || member.emailVisible ? member.user.email : null,
@@ -264,6 +267,8 @@ export class MemberService {
       ...presentMember(member, false),
       ageBand: currentAgeBand(member.ageBand, member.ageBandSetOn, new Date()),
       birthday: formatBirthday(member),
+      title: member.title,
+      addressByTitle: member.addressByTitle,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
       celebrationsVisible: member.celebrationsVisible,
       // Your own details are always shown to you, with your sharing choices.

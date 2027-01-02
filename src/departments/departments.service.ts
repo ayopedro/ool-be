@@ -27,6 +27,7 @@ import type {
 } from './departments.dto';
 import { adminsWithScope } from '../auth/active-user';
 import { retryOnConflict } from '../database/retry-on-conflict';
+import { memberName, type NamedMember } from '../members/member-name';
 
 const departmentFields = {
   id: true,
@@ -43,7 +44,16 @@ const departmentFields = {
   isPublic: true,
   archived: true,
   leader: {
-    select: { member: { select: { firstName: true, lastName: true } } },
+    select: {
+      member: {
+        select: {
+          firstName: true,
+          lastName: true,
+          title: true,
+          addressByTitle: true,
+        },
+      },
+    },
   },
 } as const;
 
@@ -61,16 +71,14 @@ const publicDepartmentFields = {
 
 function presentDepartment<
   T extends {
-    leader: { member: { firstName: string; lastName: string } } | null;
+    leader: { member: NamedMember } | null;
     leaderName: string;
   },
 >(department: T) {
   const { leader, ...details } = department;
   return {
     ...details,
-    leader: leader
-      ? `${leader.member.firstName} ${leader.member.lastName}`
-      : department.leaderName,
+    leader: leader ? memberName(leader.member) : department.leaderName,
   };
 }
 
@@ -92,13 +100,20 @@ export class DepartmentsService {
       select: {
         id: true,
         email: true,
-        member: { select: { firstName: true, lastName: true } },
+        member: {
+          select: {
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
+        },
       },
       orderBy: [{ email: 'asc' }, { id: 'asc' }],
     });
     return users.map(({ id, email, member }) => ({
       id,
-      name: member ? `${member.firstName} ${member.lastName}` : email,
+      name: member ? memberName(member) : email,
     }));
   }
 
@@ -196,6 +211,8 @@ export class DepartmentsService {
                 id: true,
                 firstName: true,
                 lastName: true,
+                title: true,
+                addressByTitle: true,
                 photoUrl: true,
               },
             },
@@ -227,7 +244,14 @@ export class DepartmentsService {
         user: { isActive: true, isSuspended: false, deletedAt: null },
         departments: { some: { departmentId } },
       },
-      select: { id: true, userId: true, firstName: true, lastName: true },
+      select: {
+        id: true,
+        userId: true,
+        firstName: true,
+        lastName: true,
+        title: true,
+        addressByTitle: true,
+      },
     });
     if (!member)
       throw new BadRequestException(
@@ -236,7 +260,7 @@ export class DepartmentsService {
     return {
       leaderMemberId: member.id,
       leaderUserId: member.userId,
-      leaderName: `${member.firstName} ${member.lastName}`,
+      leaderName: memberName(member),
     };
   }
 
@@ -425,7 +449,13 @@ export class DepartmentsService {
   private async memberFor(userId: string) {
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true, firstName: true, lastName: true },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        title: true,
+        addressByTitle: true,
+      },
     });
     if (!member) throw new ForbiddenException('A member profile is required');
     return member;
@@ -596,7 +626,7 @@ export class DepartmentsService {
       await this.notifications?.membership({
         recipientUserId,
         title: 'New request to join',
-        body: `${member.firstName} ${member.lastName} would like to join ${department.name}.`,
+        body: `${memberName(member)} would like to join ${department.name}.`,
         kind: 'DEPARTMENT',
         id,
       });
@@ -657,7 +687,14 @@ export class DepartmentsService {
       select: {
         createdAt: true,
         member: {
-          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+            photoUrl: true,
+          },
         },
       },
     });

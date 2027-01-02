@@ -24,6 +24,7 @@ import {
 } from '../members/owner-memberships';
 import { adminsWithScope } from '../auth/active-user';
 import { retryOnConflict } from '../database/retry-on-conflict';
+import { memberName } from '../members/member-name';
 
 @Injectable()
 export class GroupsService {
@@ -215,13 +216,18 @@ export class GroupsService {
                 user: { isActive: true, isSuspended: false },
                 groups: { some: { groupId: id } },
               },
-              select: { firstName: true, lastName: true },
+              select: {
+                firstName: true,
+                lastName: true,
+                title: true,
+                addressByTitle: true,
+              },
             });
             if (!leader)
               throw new BadRequestException(
                 'Only a member of the group can lead it. Add them to the group first.',
               );
-            leaderName = `${leader.firstName} ${leader.lastName}`;
+            leaderName = memberName(leader);
           }
           return tx.group.update({
             where: { id },
@@ -286,7 +292,14 @@ export class GroupsService {
       where: { groupId: id },
       select: {
         member: {
-          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+            photoUrl: true,
+          },
         },
       },
       orderBy: { memberId: 'asc' },
@@ -365,7 +378,14 @@ export class GroupsService {
       select: {
         createdAt: true,
         member: {
-          select: { id: true, firstName: true, lastName: true, photoUrl: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+            photoUrl: true,
+          },
         },
       },
       orderBy: [{ createdAt: 'asc' }, { memberId: 'asc' }],
@@ -392,7 +412,12 @@ export class GroupsService {
         }),
         this.prisma.member.findUnique({
           where: { userId: requesterUserId },
-          select: { firstName: true, lastName: true },
+          select: {
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
         }),
         this.prisma.user.findMany({
           where: adminsWithScope('groups:members:write'),
@@ -410,7 +435,7 @@ export class GroupsService {
         await this.notifications.membership({
           recipientUserId,
           title: 'New request to join',
-          body: `${requester.firstName} ${requester.lastName} would like to join ${group.name}.`,
+          body: `${memberName(requester)} would like to join ${group.name}.`,
           kind: 'GROUP',
           id: groupId,
         });
