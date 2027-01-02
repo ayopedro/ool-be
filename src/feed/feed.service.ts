@@ -7,6 +7,7 @@ import { isUUID } from 'class-validator';
 import { PrismaService } from '../database/prisma.service';
 import { FeedReactionType } from '../generated/prisma/enums';
 import { notBlockedBy } from '../safety/blocks';
+import { postBody, postPreview } from '../walls/post-images';
 import { NotificationsService } from '../notifications/notifications.service';
 import type {
   CommentQueryDto,
@@ -78,6 +79,8 @@ type FeedItem = {
   author: FeedAuthor | null;
   isOwner: boolean;
   title?: string;
+  /** Photos on a member's post. */
+  images?: string[];
   /** Announcements with a picture. */
   imageUrl?: string | null;
   imageAlt?: string | null;
@@ -123,12 +126,14 @@ export class FeedService {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const onlyMine = Boolean(query.mine);
     // "My posts" only has things members write; a single item only queries its own source.
+    // House fellowship posts stay on their fellowship's wall, so the main feed isn't crowded
+    // with them; they still show under "My posts" and open (and take reactions) one at a time.
     const wants = (type: FeedType) =>
       only.item
         ? only.item.type === type
-        : !onlyMine ||
-          type === FeedType.MEMBER_POST ||
-          type === FeedType.FELLOWSHIP_POST;
+        : onlyMine
+          ? type === FeedType.MEMBER_POST || type === FeedType.FELLOWSHIP_POST
+          : type !== FeedType.FELLOWSHIP_POST;
     const idWhere = (type: FeedType) =>
       only.item?.type === type ? { id: only.item.sourceId } : {};
     const authorWhere = onlyMine
@@ -195,6 +200,7 @@ export class FeedService {
               select: {
                 id: true,
                 content: true,
+                images: true,
                 createdAt: true,
                 author: {
                   select: {
@@ -276,6 +282,7 @@ export class FeedService {
         type: FeedType.MEMBER_POST,
         createdAt: item.createdAt,
         text: item.content,
+        images: item.images,
         author: {
           id: item.author.userId,
           memberId: item.author.id,
@@ -405,10 +412,11 @@ export class FeedService {
   async createPost(userId: string, dto: CreateMemberPostDto) {
     const member = await requireNamedMember(this.prisma, userId);
     const post = await this.prisma.memberPost.create({
-      data: { authorId: member.id, content: dto.content },
+      data: { authorId: member.id, ...postBody(dto.content, dto.images) },
       select: {
         id: true,
         content: true,
+        images: true,
         createdAt: true,
         author: {
           select: {
@@ -429,7 +437,10 @@ export class FeedService {
       actorName: memberName(member),
       kind: 'MEMBER_POST',
       id: post.id,
-      preview: withoutMentionMarkup(post.content),
+      preview: postPreview({
+        content: withoutMentionMarkup(post.content),
+        images: post.images,
+      }),
       inComment: false,
     });
     return {
@@ -438,6 +449,7 @@ export class FeedService {
       type: 'MEMBER_POST' as const,
       createdAt: post.createdAt,
       text: post.content,
+      images: post.images,
       author: {
         id: post.author.userId,
         memberId: post.author.id,

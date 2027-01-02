@@ -34,9 +34,26 @@ export function missingRoomDetails(input: {
   roomAvailability?: string | null;
 }) {
   if (input.type !== 'ROOM') return [];
-  return (['location', 'roomPrice', 'roomAvailability'] as const).filter(
+  return (['location', 'roomAvailability'] as const).filter(
     (field) => !input[field]?.trim(),
   );
+}
+
+/** The most an item can be listed for: £10,000. */
+export const MAX_ITEM_PRICE_PENCE = 1_000_000;
+
+/**
+ * Every offer shows its price, so no one has to ask. Items give an amount (0 is free); services
+ * and rooms describe theirs in words, as it can vary: "£15–£25 an hour", "From £450 a month".
+ */
+export function missingPrice(input: {
+  type: string;
+  itemPricePence?: number | null;
+  roomPrice?: string | null;
+}) {
+  if (input.type === 'ITEM')
+    return input.itemPricePence === undefined || input.itemPricePence === null;
+  return !input.roomPrice?.trim();
 }
 
 /** Editing an offer sends it back for review unless it is already waiting or closed. */

@@ -1,3 +1,4 @@
+import { WallPostBodyDto } from '../walls/wall-post.dto';
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { FeedReactionType } from '../generated/prisma/enums';
@@ -12,9 +13,6 @@ import {
 } from 'class-validator';
 import { CursorQueryDto, IntQuery } from '../common/pagination';
 
-const trim = ({ value }: { value: unknown }) =>
-  typeof value === 'string' ? value.trim() : value;
-
 export class FeedQueryDto extends CursorQueryDto({ max: 50 }) {
   @ApiPropertyOptional({
     description: 'Only show posts I wrote (member posts and fellowship posts).',
@@ -28,13 +26,8 @@ export class FeedQueryDto extends CursorQueryDto({ max: 50 }) {
   mine?: boolean;
 }
 
-export class CreateMemberPostDto {
-  @ApiProperty({ minLength: 1 })
-  @Transform(trim)
-  @IsString()
-  @Matches(/\S/)
-  content: string;
-}
+/** Words, photos or both: checked by postBody. */
+export class CreateMemberPostDto extends WallPostBodyDto {}
 
 export class SetReactionDto {
   @ApiProperty({ enum: FeedReactionType })

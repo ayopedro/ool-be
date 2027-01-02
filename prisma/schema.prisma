@@ -218,6 +218,8 @@ model HelpOffer {
   location         String?
   roomPrice        String?
   roomAvailability String?
+  /// An item's price in pence: 0 means free. Null for services, rooms and items shared before prices.
+  itemPricePence   Int?
   photos           String[]
   status           HelpOfferStatus @default(PENDING)
   reviewNote       String?
@@ -872,6 +874,8 @@ model GroupPost {
 model MemberPost {
   id        String         @id @default(uuid())
   content   String
+  /// Photos added to the post, in order (URLs from POST /uploads/post-images).
+  images    String[]       @default([])
   authorId  String
   createdAt DateTime       @default(now())
   author    Member         @relation(fields: [authorId], references: [id], onDelete: Cascade)
@@ -977,6 +981,8 @@ enum NotificationType {
   REPORT
   /// Someone asked you to confirm you're married, or answered your request.
   SPOUSE
+  /// A Help Bank offer you shared was approved, sent back for changes or declined.
+  HELP_BANK
 }
 
 /// What a team leader can hand to a member of their department, group or house fellowship.
@@ -1007,6 +1013,8 @@ enum NotificationTargetKind {
   REPORT
   /// A spouse request or answer: opens your own profile. The target is the other member.
   SPOUSE
+  /// A review of your Help Bank offer: opens your Help Bank activity. The target is the offer.
+  HELP_BANK
 }
 
 model Notification {

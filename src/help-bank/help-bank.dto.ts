@@ -1,5 +1,8 @@
 import { Transform } from 'class-transformer';
 import {
+  IsInt,
+  Max,
+  Min,
   ArrayMaxSize,
   IsArray,
   IsEnum,
@@ -13,6 +16,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { HelpOfferType, HelpRequestStatus } from '../generated/prisma/enums';
 import { OffsetQueryDto } from '../common/pagination';
+import { MAX_ITEM_PRICE_PENCE } from './help-bank-policy';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -57,7 +61,26 @@ export class OfferDto {
   @MaxLength(120)
   location?: string | null;
 
-  @ApiPropertyOptional({ maxLength: 60, nullable: true })
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    maximum: MAX_ITEM_PRICE_PENCE,
+    nullable: true,
+    description:
+      'Items only, and required for them: the price in pence, 0 for free.',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined && value !== null)
+  @IsInt()
+  @Min(0)
+  @Max(MAX_ITEM_PRICE_PENCE)
+  itemPricePence?: number | null;
+
+  @ApiPropertyOptional({
+    maxLength: 60,
+    nullable: true,
+    description:
+      'Services and rooms, and required for them: the price in words, as it can vary, such as "£15–£25 an hour", "From £450 a month" or "Free".',
+  })
   @Transform(emptyToNull)
   @ValidateIf((_dto, value: unknown) => value !== undefined && value !== null)
   @IsString()

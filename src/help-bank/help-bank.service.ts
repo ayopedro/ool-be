@@ -11,6 +11,7 @@ import { STORAGE_FOLDERS } from '../storage/object-storage';
 import { UploadService } from '../uploads/upload.service';
 import {
   canModerateHelpBank,
+  missingPrice,
   missingRoomDetails,
   statusAfterOwnerEdit,
   validOfferPhotos,
@@ -25,6 +26,30 @@ import type {
   ReviewListDto,
 } from './help-bank.dto';
 import { offsetResult, offsetWindow } from '../common/pagination';
+import { NotificationsService } from '../notifications/notifications.service';
+
+/** What the person who shared an offer is told about the review. */
+export function reviewNotice(
+  title: string,
+  decision: ReviewDecisionDto['decision'],
+  note: string | null,
+) {
+  const reason = note ? ` ${note}` : '';
+  if (decision === 'APPROVED')
+    return {
+      title: 'Your Help Bank offer is live',
+      body: `“${title}” is now on the Help Bank for others to see.`,
+    };
+  if (decision === 'CHANGES_REQUESTED')
+    return {
+      title: 'Your Help Bank offer needs a change',
+      body: `“${title}” needs a small change before it goes live.${reason}`,
+    };
+  return {
+    title: 'Your Help Bank offer wasn’t approved',
+    body: `“${title}” won’t be shared on the Help Bank.${reason}`,
+  };
+}
 
 const publicOfferSelect = {
   id: true,
@@ -35,6 +60,7 @@ const publicOfferSelect = {
   location: true,
   roomPrice: true,
   roomAvailability: true,
+  itemPricePence: true,
   photos: true,
   createdAt: true,
   ownerUserId: true,
@@ -57,6 +83,7 @@ export class HelpBankService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private requireMember(user: AuthenticatedUser) {
@@ -80,6 +107,7 @@ export class HelpBankService {
       location: offer.location,
       roomPrice: offer.roomPrice,
       roomAvailability: offer.roomAvailability,
+      itemPricePence: offer.itemPricePence,
       photos: offer.photos,
       createdAt: offer.createdAt,
       sharedBy: offer.owner.member?.firstName ?? null,
@@ -165,7 +193,13 @@ export class HelpBankService {
     const missing = missingRoomDetails(dto);
     if (missing.length)
       throw new BadRequestException(
-        'Rooms need a general location, a price and availability',
+        'Rooms need a general location and when they’re available',
+      );
+    if (missingPrice(dto))
+      throw new BadRequestException(
+        dto.type === 'ITEM'
+          ? 'Items need a price: enter 0 if it’s free'
+          : 'Add a price, even a rough one, such as “£15–£25 an hour” or “Free”',
       );
   }
 
@@ -177,8 +211,10 @@ export class HelpBankService {
       category: dto.category,
       description: dto.description,
       location: dto.location ?? null,
-      roomPrice: room ? (dto.roomPrice ?? null) : null,
+      // Services and rooms: the price in words, as it can vary.
+      roomPrice: dto.type === 'ITEM' ? null : (dto.roomPrice ?? null),
       roomAvailability: room ? (dto.roomAvailability ?? null) : null,
+      itemPricePence: dto.type === 'ITEM' ? (dto.itemPricePence ?? null) : null,
       photos: dto.photos ?? [],
     };
   }
@@ -288,6 +324,7 @@ export class HelpBankService {
           location: true,
           roomPrice: true,
           roomAvailability: true,
+          itemPricePence: true,
           photos: true,
           status: true,
           reviewNote: true,
@@ -367,6 +404,7 @@ export class HelpBankService {
         location: true,
         roomPrice: true,
         roomAvailability: true,
+        itemPricePence: true,
         photos: true,
         status: true,
         reviewNote: true,
@@ -392,10 +430,10 @@ export class HelpBankService {
     this.requireModerator(user);
     const offer = await this.prisma.helpOffer.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, title: true, ownerUserId: true },
     });
     if (!offer) throw new NotFoundException('Offer not found');
-    return this.prisma.helpOffer.update({
+    const reviewed = await this.prisma.helpOffer.update({
       where: { id },
       data: {
         status: dto.decision,
@@ -404,6 +442,12 @@ export class HelpBankService {
       },
       select: { id: true, status: true, reviewNote: true },
     });
+    await this.notifications.helpBankReviewed({
+      recipientUserId: offer.ownerUserId,
+      offerId: offer.id,
+      ...reviewNotice(offer.title, dto.decision, reviewed.reviewNote),
+    });
+    return reviewed;
   }
 
   async reviewRequests(user: AuthenticatedUser, query: RequestListDto) {

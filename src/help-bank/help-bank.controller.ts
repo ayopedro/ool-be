@@ -63,6 +63,11 @@ const offerFields = {
   location: nullableText,
   roomPrice: nullableText,
   roomAvailability: nullableText,
+  itemPricePence: {
+    type: 'integer',
+    nullable: true,
+    description: "An item's price in pence; 0 is free.",
+  },
   photos: array(text),
   createdAt: date,
 };

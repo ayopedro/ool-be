@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AuthenticatedUser } from '../auth/authenticated-request';
 import {
   canModerateHelpBank,
+  missingPrice,
   missingRoomDetails,
   statusAfterOwnerEdit,
   validOfferPhotos,
@@ -55,12 +56,28 @@ describe('help bank policy', () => {
         roomPrice: ' ',
         roomAvailability: null,
       }),
-    ).toEqual(['roomPrice', 'roomAvailability']);
+    ).toEqual(['roomAvailability']);
   });
 
   it('sends edited offers back for review', () => {
     expect(statusAfterOwnerEdit('APPROVED')).toBe('PENDING');
     expect(statusAfterOwnerEdit('CHANGES_REQUESTED')).toBe('PENDING');
     expect(statusAfterOwnerEdit('CLOSED')).toBe('CLOSED');
+  });
+});
+
+describe('help bank prices', () => {
+  it('needs a price on every offer: an amount for items (0 is free), words for the rest', () => {
+    expect(missingPrice({ type: 'ITEM' })).toBe(true);
+    expect(missingPrice({ type: 'ITEM', itemPricePence: 0 })).toBe(false);
+    expect(missingPrice({ type: 'ITEM', itemPricePence: 1250 })).toBe(false);
+    expect(missingPrice({ type: 'SERVICE', roomPrice: ' ' })).toBe(true);
+    expect(
+      missingPrice({ type: 'SERVICE', roomPrice: '£15–£25 an hour' }),
+    ).toBe(false);
+    expect(missingPrice({ type: 'ROOM' })).toBe(true);
+    expect(missingPrice({ type: 'ROOM', roomPrice: 'From £450 a month' })).toBe(
+      false,
+    );
   });
 });
