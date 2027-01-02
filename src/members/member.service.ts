@@ -411,6 +411,12 @@ export class MemberService {
   }
 
   async updateOwn(userId: string, dto: UpdateOwnMemberDto) {
+    // Everyone gives a birthday and age range in the welcome steps; they can change them, not
+    // remove them.
+    if (dto.birthday === null || dto.dateOfBirth === null)
+      throw new BadRequestException('Your birthday is required');
+    if (dto.ageBand === null)
+      throw new BadRequestException('Your age range is required');
     const data = this.updateData(dto);
     // Everyone gives a gender when they sign up. Afterwards only an admin can
     // change it. Older clients may still send "not specified": keep the current one.

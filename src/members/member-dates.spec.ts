@@ -133,21 +133,25 @@ describe('member special dates', () => {
     },
   );
 
-  it('accepts 29 February and clears the birthday and age range', async () => {
+  it('accepts 29 February', async () => {
     const { service, updateMany } = setup();
     await service.updateOwn('user', { birthday: '02-29' });
     expect(updateMany.mock.calls[0][0].data).toMatchObject({
       birthMonth: 2,
       birthDay: 29,
     });
-    await service.updateOwn('user', { birthday: null, ageBand: null });
-    expect(updateMany.mock.calls[1][0].data).toMatchObject({
-      birthMonth: null,
-      birthDay: null,
-      ageBand: null,
-      ageBandSetOn: null,
-    });
   });
+
+  it.each([{ birthday: null }, { dateOfBirth: null }, { ageBand: null }])(
+    'refuses to remove a birthday or age range (%o)',
+    async (dto) => {
+      const { service, updateMany } = setup();
+      await expect(service.updateOwn('user', dto)).rejects.toBeInstanceOf(
+        BadRequestException,
+      );
+      expect(updateMany).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps their gender when a member tries to clear it', async () => {
     const { service, updateMany } = setup();

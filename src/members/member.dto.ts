@@ -159,20 +159,20 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
   occupation?: string | null;
 
   @ApiPropertyOptional({
-    nullable: true,
     example: '03-14',
     description:
-      'Day and month as MM-DD, for birthday celebrations. No year is stored.',
+      'Day and month as MM-DD, for birthday celebrations. No year is stored. ' +
+      'Required: it can be changed but not removed (null is refused).',
   })
   @IsOptional()
   @Matches(/^\d{2}-\d{2}$/)
   birthday?: string | null;
 
   @ApiPropertyOptional({
-    nullable: true,
     enum: AgeBand,
     description:
-      "The member's age range, for the church's anonymous statistics. UNDER_18 means 15 to 17.",
+      "The member's age range, for the church's anonymous statistics. UNDER_18 means 15 to 17. " +
+      'Required: it can be changed but not removed (null is refused).',
   })
   @IsOptional()
   @IsEnum(AgeBand)
