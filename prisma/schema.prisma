@@ -200,6 +200,8 @@ enum HelpOfferStatus {
   CHANGES_REQUESTED
   DECLINED
   CLOSED
+  /// An item or room that has gone to someone (see HelpHandover).
+  TAKEN
 }
 
 enum HelpRequestStatus {
@@ -228,6 +230,7 @@ model HelpOffer {
   updatedAt        DateTime        @updatedAt
   owner            User            @relation("HelpOfferOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   interests        HelpInterest[]
+  handovers        HelpHandover[]
 
   @@index([status, createdAt, id])
   @@index([ownerUserId])
@@ -245,6 +248,22 @@ model HelpInterest {
   @@id([offerId, userId])
   @@index([userId])
   @@map("help_interests")
+}
+
+/// Who an offer went to: the one person an item or room was given, sold or let to, or each person
+/// a service helped. Private: only the owner, the recipient and the Help Bank team see the name.
+model HelpHandover {
+  id              String    @id @default(uuid())
+  offerId         String
+  /// Someone who showed interest, or null for someone outside the Help Bank.
+  recipientUserId String?
+  createdAt       DateTime  @default(now())
+  offer           HelpOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  recipient       User?     @relation("HelpHandoverRecipient", fields: [recipientUserId], references: [id], onDelete: SetNull)
+
+  @@index([offerId])
+  @@index([recipientUserId])
+  @@map("help_handovers")
 }
 
 model HelpRequest {
@@ -482,6 +501,9 @@ model User {
   helpOffers                  HelpOffer[]                  @relation("HelpOfferOwner")
   helpInterests               HelpInterest[]               @relation("HelpInterestUser")
   helpRequests                HelpRequest[]                @relation("HelpRequestUser")
+  helpHandovers               HelpHandover[]               @relation("HelpHandoverRecipient")
+  /// When they agreed to the Help Bank terms (asked again if the terms change; see help-bank-terms.ts).
+  helpBankTermsAcceptedAt     DateTime?
   quizAttempts                QuizAttempt[]                @relation("QuizAttemptUser")
   triviaAnswers               TriviaAnswer[]
   activeDays                  UserActiveDay[]

@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsInt,
+  IsUUID,
   Max,
   Min,
   ArrayMaxSize,
@@ -112,6 +113,19 @@ export class InterestDto {
   message?: string | null;
 }
 
+export class HandoverDto {
+  @ApiPropertyOptional({
+    type: 'string',
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Someone who showed interest, or null (or left out) for someone outside the Help Bank.',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined && value !== null)
+  @IsUUID()
+  recipientUserId?: string | null;
+}
+
 export class HelpRequestDto {
   @ApiProperty({ maxLength: 120 })
   @Transform(trim)
@@ -155,13 +169,32 @@ export class ListOffersDto extends OffsetQueryDto({ max: 48, default: 24 }) {
 
 export class ReviewListDto {
   @ApiPropertyOptional({
-    enum: ['PENDING', 'APPROVED', 'CHANGES_REQUESTED', 'DECLINED', 'CLOSED'],
+    enum: [
+      'PENDING',
+      'APPROVED',
+      'CHANGES_REQUESTED',
+      'DECLINED',
+      'CLOSED',
+      'TAKEN',
+    ],
     default: 'PENDING',
   })
   @IsOptional()
-  @IsIn(['PENDING', 'APPROVED', 'CHANGES_REQUESTED', 'DECLINED', 'CLOSED'])
-  status: 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED' | 'DECLINED' | 'CLOSED' =
-    'PENDING';
+  @IsIn([
+    'PENDING',
+    'APPROVED',
+    'CHANGES_REQUESTED',
+    'DECLINED',
+    'CLOSED',
+    'TAKEN',
+  ])
+  status:
+    | 'PENDING'
+    | 'APPROVED'
+    | 'CHANGES_REQUESTED'
+    | 'DECLINED'
+    | 'CLOSED'
+    | 'TAKEN' = 'PENDING';
 }
 
 export class ReviewDecisionDto {

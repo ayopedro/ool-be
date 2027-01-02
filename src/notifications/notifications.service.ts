@@ -666,8 +666,11 @@ export class NotificationsService {
     }
   }
 
-  /** A moderator's decision on a Help Bank offer, for the person who shared it. */
-  async helpBankReviewed(target: {
+  /**
+   * Help Bank news for one person: a decision on their offer, or an offer marked as gone to them.
+   * One notice per offer, refreshed as things change.
+   */
+  async helpBank(target: {
     recipientUserId: string;
     offerId: string;
     title: string;
