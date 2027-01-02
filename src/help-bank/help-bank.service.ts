@@ -25,6 +25,30 @@ import type {
   ReviewListDto,
 } from './help-bank.dto';
 import { offsetResult, offsetWindow } from '../common/pagination';
+import { NotificationsService } from '../notifications/notifications.service';
+
+/** What the person who shared an offer is told about the review. */
+export function reviewNotice(
+  title: string,
+  decision: ReviewDecisionDto['decision'],
+  note: string | null,
+) {
+  const reason = note ? ` ${note}` : '';
+  if (decision === 'APPROVED')
+    return {
+      title: 'Your Help Bank offer is live',
+      body: `“${title}” is now on the Help Bank for others to see.`,
+    };
+  if (decision === 'CHANGES_REQUESTED')
+    return {
+      title: 'Your Help Bank offer needs a change',
+      body: `“${title}” needs a small change before it goes live.${reason}`,
+    };
+  return {
+    title: 'Your Help Bank offer wasn’t approved',
+    body: `“${title}” won’t be shared on the Help Bank.${reason}`,
+  };
+}
 
 const publicOfferSelect = {
   id: true,
@@ -57,6 +81,7 @@ export class HelpBankService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly uploads: UploadService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   private requireMember(user: AuthenticatedUser) {
@@ -392,10 +417,10 @@ export class HelpBankService {
     this.requireModerator(user);
     const offer = await this.prisma.helpOffer.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, title: true, ownerUserId: true },
     });
     if (!offer) throw new NotFoundException('Offer not found');
-    return this.prisma.helpOffer.update({
+    const reviewed = await this.prisma.helpOffer.update({
       where: { id },
       data: {
         status: dto.decision,
@@ -404,6 +429,12 @@ export class HelpBankService {
       },
       select: { id: true, status: true, reviewNote: true },
     });
+    await this.notifications.helpBankReviewed({
+      recipientUserId: offer.ownerUserId,
+      offerId: offer.id,
+      ...reviewNotice(offer.title, dto.decision, reviewed.reviewNote),
+    });
+    return reviewed;
   }
 
   async reviewRequests(user: AuthenticatedUser, query: RequestListDto) {

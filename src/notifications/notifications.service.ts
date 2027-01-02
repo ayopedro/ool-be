@@ -666,6 +666,31 @@ export class NotificationsService {
     }
   }
 
+  /** A moderator's decision on a Help Bank offer, for the person who shared it. */
+  async helpBankReviewed(target: {
+    recipientUserId: string;
+    offerId: string;
+    title: string;
+    body: string;
+  }) {
+    const type = NotificationType.HELP_BANK;
+    try {
+      const recipient = await this.recipient(target.recipientUserId, type);
+      if (!recipient) return;
+      await this.refresh(recipient.id, type, target.offerId, {
+        title: target.title,
+        body: target.body,
+        targetKind: 'HELP_BANK',
+        fellowshipId: null,
+        groupId: null,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Failed to send Help Bank notification: ${errorMessage(error)}`,
+      );
+    }
+  }
+
   async announcementPublished(
     tx: Prisma.TransactionClient,
     announcement: { id: string; title: string },

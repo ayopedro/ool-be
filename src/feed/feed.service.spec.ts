@@ -182,7 +182,7 @@ describe('FeedService', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('merges feed sources and limits fellowship posts to approved memberships', async () => {
+  it('merges feed sources and leaves house fellowship posts on their walls', async () => {
     announcementsFindMany.mockResolvedValue([
       {
         id: '384f0916-a732-428e-a37f-9a14d7307384',
@@ -239,14 +239,7 @@ describe('FeedService', () => {
       author: null,
       recipientName: 'Church members',
     });
-    expect(fellowshipPostsFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          fellowshipId: { in: [fellowshipId] },
-          parentId: null,
-        }),
-      }),
-    );
+    expect(fellowshipPostsFindMany).not.toHaveBeenCalled();
   });
 
   it('deletes only posts authored by the requesting member', async () => {
@@ -274,7 +267,7 @@ describe('FeedService', () => {
 
     expect(memberPostsCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { authorId: memberId, content: 'A new post' },
+        data: { authorId: memberId, content: 'A new post', images: [] },
       }),
     );
     expect(result).toMatchObject({
@@ -519,7 +512,7 @@ describe('FeedService', () => {
       }),
     );
   });
-  it('includes fellowship identifiers only for fellowships the member belongs to', async () => {
+  it('shows the member’s own fellowship posts under My posts, only from their fellowships', async () => {
     fellowshipPostsFindMany.mockResolvedValue([
       {
         id: '7c4c6e9a-86b4-4bd0-9cb1-8c4de2760232',
@@ -534,7 +527,7 @@ describe('FeedService', () => {
       },
     ]);
 
-    const result = await service.list(userId, {});
+    const result = await service.list(userId, { mine: true });
 
     expect(result.items[0]).toMatchObject({
       type: 'FELLOWSHIP_POST',

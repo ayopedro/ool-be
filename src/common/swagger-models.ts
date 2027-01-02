@@ -62,6 +62,23 @@ export const publicTestimony = object({
   authorName: nullableText,
   createdAt: dateTime,
 });
+/** How many of each reaction, and the viewer's own (if any). */
+function reactionFields() {
+  return {
+    reactionCounts: object({
+      LIKE: integer,
+      LOVE: integer,
+      PRAY: integer,
+      CELEBRATE: integer,
+      LAUGH: integer,
+    }),
+    myReaction: {
+      type: 'string',
+      enum: ['LIKE', 'LOVE', 'PRAY', 'CELEBRATE', 'LAUGH'],
+      nullable: true,
+    },
+  } satisfies Record<string, SchemaObject>;
+}
 export const testimonyWallItem = object({
   id,
   content: text,
@@ -70,18 +87,7 @@ export const testimonyWallItem = object({
   status: { type: 'string', enum: ['PENDING', 'APPROVED', 'REJECTED'] },
   isOwner: boolean,
   createdAt: dateTime,
-  reactionCounts: object({
-    LIKE: integer,
-    LOVE: integer,
-    PRAY: integer,
-    CELEBRATE: integer,
-    LAUGH: integer,
-  }),
-  myReaction: {
-    type: 'string',
-    enum: ['LIKE', 'LOVE', 'PRAY', 'CELEBRATE', 'LAUGH'],
-    nullable: true,
-  },
+  ...reactionFields(),
 });
 export const scope = object({ id, name: text });
 export const permissionScope = object({
@@ -415,6 +421,8 @@ const fellowshipPostFields = {
 export const fellowshipPost = object(fellowshipPostFields);
 export const fellowshipPostWithReplies = object({
   ...fellowshipPostFields,
+  // Top-level posts take reactions, through the feed's reaction endpoints (type FELLOWSHIP_POST).
+  ...reactionFields(),
   replies: array(fellowshipPost),
   repliesNextCursor: nullableText,
 });

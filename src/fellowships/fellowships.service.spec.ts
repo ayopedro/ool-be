@@ -27,15 +27,48 @@ const post = (id: string, createdAt: Date, parentId: string | null = null) => ({
 describe('FellowshipsService wall pagination', () => {
   const findMany = vi.fn();
   const findFirst = vi.fn();
+  const reactionsGroupBy = vi.fn();
+  const reactionsFindMany = vi.fn();
   const prisma = {
     fellowship: { findUnique: vi.fn().mockResolvedValue({ id: 'fellowship' }) },
     fellowshipPost: { findMany, findFirst },
+    feedReaction: { groupBy: reactionsGroupBy, findMany: reactionsFindMany },
   } as unknown as PrismaService;
   const service = new FellowshipsService(prisma, {} as NotificationsService);
 
   beforeEach(() => {
     findMany.mockReset();
     findFirst.mockReset();
+    reactionsGroupBy.mockReset().mockResolvedValue([]);
+    reactionsFindMany.mockReset().mockResolvedValue([]);
+  });
+
+  it('shows reaction counts and the viewer’s own reaction on top-level posts', async () => {
+    findMany
+      .mockResolvedValueOnce([post('e', new Date('2026-02-03T00:00:00Z'))])
+      .mockResolvedValueOnce([]);
+    reactionsGroupBy.mockResolvedValue([
+      { fellowshipPostId: 'e', reaction: 'PRAY', _count: { _all: 3 } },
+      { fellowshipPostId: 'e', reaction: 'LIKE', _count: { _all: 1 } },
+    ]);
+    reactionsFindMany.mockResolvedValue([
+      { fellowshipPostId: 'e', reaction: 'PRAY' },
+    ]);
+
+    const wall = await service.posts('fellowship', undefined, 5, 'viewer');
+
+    expect(wall.items[0]).toMatchObject({
+      reactionCounts: { LIKE: 1, LOVE: 0, PRAY: 3, CELEBRATE: 0, LAUGH: 0 },
+      myReaction: 'PRAY',
+    });
+    expect(reactionsFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          fellowshipPostId: { in: ['e'] },
+          member: { userId: 'viewer' },
+        },
+      }),
+    );
   });
 
   it('uses descending creation time and id cursors for all root pages', async () => {

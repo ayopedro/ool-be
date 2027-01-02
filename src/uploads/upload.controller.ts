@@ -54,7 +54,7 @@ export class UploadController {
   @ApiOperation({
     summary: 'Upload a photo for a wall post',
     description:
-      'For any member. Accepts one JPEG, PNG or WebP image up to 5 MiB, resized to at most 1600px and stored as WebP under images/posts/. Add the returned URL to a group, department or fellowship post.',
+      'For any member. Accepts one JPEG, PNG or WebP image up to 5 MiB, resized to at most 1600px and stored as WebP under images/posts/. Add the returned URL to a feed, group, department or fellowship post.',
   })
   @ImageUpload()
   postImage(

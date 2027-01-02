@@ -76,11 +76,16 @@ const feedItem = object(
       nullable: true,
     },
     title: { type: 'string' },
+    images: {
+      type: 'array',
+      items: { type: 'string' },
+      description: "Photos on a member's post, in order.",
+    },
     fellowshipId: { type: 'string', format: 'uuid' },
     fellowshipName: { type: 'string' },
     recipientName: { type: 'string' },
   },
-  ['title', 'fellowshipId', 'fellowshipName', 'recipientName'],
+  ['title', 'images', 'fellowshipId', 'fellowshipName', 'recipientName'],
 );
 
 @ApiTags('Feed')
