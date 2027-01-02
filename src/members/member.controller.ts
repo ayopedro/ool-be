@@ -38,6 +38,7 @@ import {
   UpdateSuspensionDto,
 } from './member.dto';
 import { MemberService } from './member.service';
+import { AuthFlowService } from '../auth/auth-flow.service';
 import { UploadService } from '../uploads/upload.service';
 import { ImageUpload } from '../uploads/image-upload.decorator';
 
@@ -47,6 +48,7 @@ export class MemberController {
   constructor(
     private readonly members: MemberService,
     private readonly uploads: UploadService,
+    private readonly authFlows: AuthFlowService,
   ) {}
 
   @Get()
@@ -292,6 +294,23 @@ export class MemberController {
     @Body() dto: UpdateSuspensionDto,
   ) {
     return this.members.setSuspension(id, dto.isSuspended);
+  }
+
+  @Post('admin/:id/password-reset')
+  @HttpCode(202)
+  @Audit('member_password_reset')
+  @ApiEnvelope(202, nullData)
+  @ApiErrors(403, 404, 409, 429)
+  @ApiOperation({
+    summary: 'Email a member a password reset code',
+    description:
+      'Sends the same code as "Forgot password"; the member sets the new password themselves. Admins never set or see it. Requires the "Edit member records" scope.',
+  })
+  @AdminScopes('member:edit')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async sendPasswordReset(@Param('id', ParseUUIDPipe) id: string) {
+    await this.authFlows.sendPasswordResetFor(id);
+    return null;
   }
 
   @Delete('admin/:id')

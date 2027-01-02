@@ -386,10 +386,12 @@ describe('access management', () => {
         permissionProfileId: 'profile',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
+    // The super admin holds every scope already, so editing their own profile widens nothing.
     tx.user.findUnique.mockResolvedValueOnce(superAdmin);
-    await expect(
-      service.update(manager.id, 'own-profile', dto),
-    ).rejects.toBeInstanceOf(ForbiddenException);
+    const outcome = await service
+      .update(manager.id, 'own-profile', dto)
+      .catch((error: unknown) => error);
+    expect(outcome).not.toBeInstanceOf(ForbiddenException);
   });
 
   it('allows a counselling-authorized manager to assign a profile to the super admin', async () => {

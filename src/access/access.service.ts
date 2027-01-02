@@ -291,7 +291,10 @@ export class AccessService implements OnApplicationBootstrap {
     }
   }
 
-  /** A profile the actor may change: it exists, and isn't one they hold themselves. */
+  /**
+   * A profile the actor may change: it exists, and isn't one they hold themselves, so no one
+   * can widen their own access. The super admin may edit theirs: they hold every scope anyway.
+   */
   private async othersProfile(
     tx: Prisma.TransactionClient,
     actorId: string,
@@ -304,8 +307,14 @@ export class AccessService implements OnApplicationBootstrap {
       select: profileSelection,
     });
     if (!profile) throw new NotFoundException('Profile not found');
-    if (manager.permissionProfiles.some((held) => held.id === id))
-      throw new ForbiddenException(`Cannot ${verb} your own profile`);
+    const ownSuperAdmin = verb === 'edit' && manager.isSuperAdmin;
+    if (
+      !ownSuperAdmin &&
+      manager.permissionProfiles.some((held) => held.id === id)
+    )
+      throw new ForbiddenException(
+        `Cannot ${verb} your own profile. Ask another admin who holds all of its permissions, or the super admin`,
+      );
     return { manager, profile };
   }
 
@@ -314,13 +323,12 @@ export class AccessService implements OnApplicationBootstrap {
       where: { id },
       select: userSelection,
     });
-    if (
-      !user?.isActive ||
-      !user.emailVerified ||
-      !hasRole(user, 'admin') ||
-      !hasScope(user, 'access:manage')
-    )
-      throw new ForbiddenException();
+    if (!user?.isActive || !user.emailVerified)
+      throw new ForbiddenException(
+        'Your account must be active with a verified email',
+      );
+    if (!hasRole(user, 'admin') || !hasScope(user, 'access:manage'))
+      throw new ForbiddenException('You need the "Manage access" permission');
     return user;
   }
 
@@ -328,8 +336,19 @@ export class AccessService implements OnApplicationBootstrap {
     manager: AuthenticatedUser,
     scopes: { name: string }[],
   ) {
-    if (scopes.some((scope) => !hasScope(manager, scope.name)))
-      throw new ForbiddenException();
+    const missing = [
+      ...new Set(
+        scopes
+          .filter((scope) => !hasScope(manager, scope.name))
+          .map((scope) => scope.name),
+      ),
+    ];
+    if (missing.length)
+      throw new ForbiddenException(
+        `You can only grant or remove permissions you hold. You don't have: ${missing
+          .map((name) => describeScope({ name }).label)
+          .join(', ')}`,
+      );
   }
 
   private async requestedScopes(tx: Prisma.TransactionClient, ids: string[]) {
