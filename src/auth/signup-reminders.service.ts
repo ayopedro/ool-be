@@ -6,6 +6,7 @@ import type { Prisma } from '../generated/prisma/client';
 import { signupReminderEmailHtml } from '../messaging/email-templates';
 import { MessagingService } from '../messaging/messaging.service';
 import { errorMessage } from '../common/errors';
+import { greetingName } from '../members/member-name';
 
 const DAY = 86_400_000;
 /** The first reminder, this many days after they start. */
@@ -102,7 +103,9 @@ export class SignupRemindersService {
       select: {
         id: true,
         email: true,
-        member: { select: { firstName: true } },
+        member: {
+          select: { firstName: true, title: true, addressByTitle: true },
+        },
       },
       orderBy: { createdAt: 'asc' },
       take: BATCH,
@@ -121,7 +124,7 @@ export class SignupRemindersService {
         await this.messaging.sendAuth(
           signupReminder({
             email: person.email,
-            firstName: person.member?.firstName ?? null,
+            firstName: person.member ? greetingName(person.member) : null,
             final: step === 'final',
             // The last reminder promises at least a week.
             removeOn:

@@ -18,7 +18,7 @@ import {
 import { AgeBand, MemberGender } from '../generated/prisma/enums';
 import { normalizePhoneNumber } from './phone-number';
 import { PageQueryDto } from '../common/pagination';
-import { TITLE_PATTERN } from './member-name';
+import { MEMBER_TITLES } from './member-name';
 
 export enum MemberStatus {
   ACTIVE = 'ACTIVE',
@@ -44,8 +44,9 @@ export class MemberQueryDto extends PageQueryDto() {
 }
 
 export const MEMBER_SORTS = [
-  'last-name',
   'first-name',
+  'first-name-desc',
+  'last-name',
   'name-desc',
   'recent-login',
   'least-recent-login',
@@ -57,7 +58,7 @@ export class AdminMemberQueryDto extends MemberQueryDto {
   @IsEnum(MemberStatus)
   status?: MemberStatus;
 
-  @ApiPropertyOptional({ enum: MEMBER_SORTS, default: 'last-name' })
+  @ApiPropertyOptional({ enum: MEMBER_SORTS, default: 'first-name' })
   @IsOptional()
   @IsIn(MEMBER_SORTS)
   sort?: MemberSort;
@@ -115,24 +116,17 @@ export class UpdateMemberDatesDto {
 export class UpdateOwnMemberDto extends UpdateMemberDto {
   @ApiPropertyOptional({
     nullable: true,
-    maxLength: 30,
-    example: 'Deacon',
-    description: 'The title the member chose, such as Mrs, Dr or Pastor.',
+    enum: MEMBER_TITLES,
+    description: 'The title the member chose from the list, or null for none.',
   })
   @IsOptional()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string'
-      ? value.trim().replace(/\s+/g, ' ') || null
-      : value,
-  )
   @ValidateIf((_, value) => value !== null)
-  @Matches(TITLE_PATTERN, {
-    message: 'Title must be up to 30 letters, such as Mrs, Dr or Deacon',
-  })
+  @IsIn(MEMBER_TITLES, { message: 'Choose a title from the list' })
   title?: string | null;
 
   @ApiPropertyOptional({
-    description: 'Show the title with their name across Oasis Connect.',
+    description:
+      'Show the title with their name across Oasis Connect. Only possible with a title: removing the title turns it off.',
   })
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()

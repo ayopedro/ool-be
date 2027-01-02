@@ -8,10 +8,11 @@ export const ACTIVE_USER = {
   emailVerified: true,
 } as const satisfies Prisma.UserWhereInput;
 
-/** Accounts in use that haven't turned off notifications of this type. */
+/** Accounts in use that haven't turned off notifications, or ones of this type. */
 export function notifiable(type: NotificationType) {
   return {
     ...ACTIVE_USER,
+    notificationsPaused: false,
     notificationTypeMutes: { none: { type } },
   } satisfies Prisma.UserWhereInput;
 }

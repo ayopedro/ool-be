@@ -73,10 +73,16 @@ describe('PushService', () => {
     expect(sent[0]).toMatchObject({
       title: 'New post',
       badge: 3,
-      data: { targetKind: 'FELLOWSHIP_POST', targetId: 'p1', fellowshipId: 'f1' },
+      data: {
+        targetKind: 'FELLOWSHIP_POST',
+        targetId: 'p1',
+        fellowshipId: 'f1',
+      },
     });
     // Only notifications the person may still see are pushed.
-    expect(prisma.notification.findMany.mock.calls[1][0].where.AND[0]).toMatchObject({
+    expect(
+      prisma.notification.findMany.mock.calls[1][0].where.AND[0],
+    ).toMatchObject({
       userId: 'u1',
     });
     expect(prisma.pushDevice.deleteMany).not.toHaveBeenCalled();

@@ -18,7 +18,7 @@ export function mentionedMemberIds(text: string): string[] {
   return [...ids];
 }
 
-/** The text as people read it: `@[Ada Bello](id)` becomes `@Ada Bello`. */
+/** The text as people read it: `@[Mary Carter](id)` becomes `@Mary Carter`. */
 export function withoutMentionMarkup(text: string): string {
   return text.replace(MENTION_PATTERN, '@$1');
 }

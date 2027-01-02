@@ -23,6 +23,7 @@ import type { RequestWithUser } from '../auth/authenticated-request';
 import { NotificationType } from '../generated/prisma/client';
 import {
   NotificationMuteDto,
+  NotificationsOnDto,
   NotificationsQueryDto,
   PushDeviceDto,
   PushDeviceTokenDto,
@@ -80,6 +81,17 @@ export class NotificationsController {
   @ApiOperation({ summary: 'Get notification preferences' })
   preferences(@Req() request: RequestWithUser) {
     return this.notifications.preferences(request.user.id);
+  }
+
+  @Put('preferences/on')
+  @ApiEnvelope(200, notificationPreferences)
+  @ApiErrors(400)
+  @ApiOperation({ summary: 'Turn all notifications off or on' })
+  setNotificationsOn(
+    @Req() request: RequestWithUser,
+    @Body() dto: NotificationsOnDto,
+  ) {
+    return this.notifications.setNotificationsOn(request.user.id, dto.on);
   }
 
   @Put('preferences/types/:type')

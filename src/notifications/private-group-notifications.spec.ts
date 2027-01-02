@@ -12,16 +12,24 @@ describe('private group notifications', () => {
     expect(findMany.mock.calls[0][0].where.AND[0]).toEqual({
       userId: 'user-1',
       AND: [
-        { OR: [
-          { fellowshipId: null },
-          { fellowship: { memberships: { some: { member: { userId: 'user-1' } } } } },
-        ] },
-        { OR: [
-          { groupId: null },
-          { group: { isPrivate: false } },
-          { group: { members: { some: { member: { userId: 'user-1' } } } } },
-          { group: { leaderMember: { userId: 'user-1' } } },
-        ] },
+        {
+          OR: [
+            { fellowshipId: null },
+            {
+              fellowship: {
+                memberships: { some: { member: { userId: 'user-1' } } },
+              },
+            },
+          ],
+        },
+        {
+          OR: [
+            { groupId: null },
+            { group: { isPrivate: false } },
+            { group: { members: { some: { member: { userId: 'user-1' } } } } },
+            { group: { leaderMember: { userId: 'user-1' } } },
+          ],
+        },
       ],
     });
   });

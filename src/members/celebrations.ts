@@ -49,8 +49,8 @@ const nameOf = (person: Named) =>
   });
 
 /**
- * "Ada & Tobi Bello", or "Ada Bello & Tobi Adeyemi" when their surnames differ. When either is
- * addressed by a title, both full names: "Pastor Ada Bello & Tobi Bello".
+ * "Mary & Joseph Carter", or "Mary Carter & Joseph Hughes" when their surnames differ. When either is
+ * addressed by a title, both full names: "Pastor Mary Carter & Joseph Carter".
  */
 export function coupleName(a: Named, b: Named) {
   if ((a.addressByTitle && a.title) || (b.addressByTitle && b.title))

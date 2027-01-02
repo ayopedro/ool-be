@@ -198,7 +198,7 @@ export class AccessService implements OnApplicationBootstrap {
   }
 
   async accountTypeUsers(type: AccountType, query: AccountTypeMembersQueryDto) {
-    // Every word has to match a first name, last name or email: "grace eze" finds Grace Eze.
+    // Every word has to match a first name, last name or email: "grace hughes" finds Grace Hughes.
     const words = (query.search ?? '').split(/\s+/).filter(Boolean).slice(0, 5);
     const where: Prisma.UserWhereInput = {
       ...(type === AccountType.OWNER

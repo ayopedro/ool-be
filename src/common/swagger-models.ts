@@ -343,6 +343,7 @@ export const notification = object({
   ),
 });
 export const notificationPreferences = object({
+  notificationsOn: { type: 'boolean' },
   mutedTypes: array({ type: 'string', enum: Object.values(NotificationType) }),
   mutedFellowshipIds: array(id),
 });

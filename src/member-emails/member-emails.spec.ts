@@ -27,29 +27,25 @@ function setup() {
       upsert: vi.fn(),
     },
     member: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            id: MEMBER,
-            userId: 'u1',
-            firstName: 'Grace',
-            user: { email: 'grace@example.com' },
-          },
-        ]),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: MEMBER,
+          userId: 'u1',
+          firstName: 'Grace',
+          user: { email: 'grace@example.com' },
+        },
+      ]),
       findUnique: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     announcement: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            id: 'a1',
-            title: 'Harvest Sunday',
-            body: 'Bring a gift for the food bank.',
-          },
-        ]),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'a1',
+          title: 'Harvest Sunday',
+          body: 'Bring a gift for the food bank.',
+        },
+      ]),
     },
     eventReminder: {
       findMany: vi.fn().mockResolvedValue([{ eventId: 'e1' }]),
@@ -162,6 +158,40 @@ describe('member emails', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('greets with their title, and skips members who turned emails off', async () => {
+    const { service, prisma, send } = setup();
+    prisma.member.findMany.mockResolvedValue([
+      {
+        id: MEMBER,
+        userId: 'u1',
+        firstName: 'David',
+        title: 'Deacon',
+        addressByTitle: true,
+        user: { email: 'david@example.com' },
+      },
+    ]);
+    await service.sendDueSummaries(new Date('2026-12-12T18:05:00Z'));
+    expect(prisma.member.findMany.mock.calls[0][0].where).toMatchObject({
+      emailsPaused: false,
+      emailWeeklySummary: true,
+    });
+    expect(send.mock.calls[0][0].text).toContain('Hello Deacon David');
+  });
+
+  it('turns all emails off and on, keeping the choice for each', async () => {
+    const { service, prisma } = setup();
+    prisma.member.findUnique.mockResolvedValue({
+      emailsPaused: true,
+      emailWeeklySummary: true,
+      emailEventReminders: false,
+    });
+    const result = await service.savePreferences('u1', { emailsOn: false });
+    expect(prisma.member.updateMany.mock.calls[0][0].data).toEqual({
+      emailsPaused: true,
+    });
+    expect(result).toMatchObject({ emailsOn: false, weeklySummary: true });
+  });
+
   it('claims each member before sending, and sends their week with a calendar file', async () => {
     const { service, prisma, send, calendar } = setup();
     await service.sendDueSummaries(new Date('2026-12-12T18:05:00Z'));
@@ -193,6 +223,7 @@ describe('member emails', () => {
     const { service, prisma, send } = setup();
     await service.sendDueReminders(new Date('2026-12-11T19:00:00Z'));
     expect(prisma.member.findMany.mock.calls[0][0].where).toMatchObject({
+      emailsPaused: false,
       emailEventReminders: true,
       departments: { some: { departmentId: 'd1' } },
       user: { emailVerified: true, isSuspended: false },

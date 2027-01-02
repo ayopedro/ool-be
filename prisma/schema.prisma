@@ -468,6 +468,8 @@ model User {
   permissionProfiles          PermissionProfile[]
   member                      Member?
   notifications               Notification[]
+  /// Turns off every notification in Oasis Connect, keeping the choices by type and fellowship.
+  notificationsPaused         Boolean                      @default(false)
   notificationTypeMutes       NotificationTypeMute[]
   notificationFellowshipMutes NotificationFellowshipMute[]
   pushDevices                 PushDevice[]
@@ -522,6 +524,8 @@ model Member {
   /// When they finished or skipped the welcome step in Oasis Connect. Null shows it.
   onboardedAt          DateTime?
   /// Opted in to the weekly summary email (off until they choose it).
+  /// Turns off every email below, keeping the member's choices for each.
+  emailsPaused         Boolean                       @default(false)
   emailWeeklySummary   Boolean                       @default(false)
   /// Opted in to event reminder emails (off until they choose it).
   emailEventReminders  Boolean                       @default(false)

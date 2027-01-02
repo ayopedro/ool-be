@@ -38,3 +38,12 @@ export class PushDeviceDto extends PushDeviceTokenDto {
   @IsIn(['ios', 'android'])
   platform: 'ios' | 'android';
 }
+
+export class NotificationsOnDto {
+  @ApiProperty({
+    description:
+      'Notifications at all. Off creates none, keeping the choices by type and fellowship.',
+  })
+  @IsBoolean()
+  on!: boolean;
+}
