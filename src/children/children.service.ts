@@ -8,15 +8,53 @@ import { ACTIVE_USER } from '../auth/active-user';
 import { PrismaService } from '../database/prisma.service';
 import { celebrationStartDate } from '../members/celebrations';
 import type { CelebrationQueryDto } from '../members/member.dto';
-import { parseChildDateOfBirth } from './child-age';
+import { childWithoutYear, parseChildDateOfBirth } from './child-age';
+import { parseBirthday, utcDay } from '../members/member-birthday';
 import { childBirthdays } from './child-birthdays';
-import { childSelect, presentChild } from './child-present';
-import { sealBirthDate } from '../personal-data/birth-date';
+import {
+  childSelect,
+  presentChild,
+  type PresentedChild,
+} from './child-present';
+import type { ChildAgeBand } from '../generated/prisma/enums';
 import type {
   AddGuardianDto,
   CreateChildDto,
   UpdateChildDto,
 } from './children.dto';
+
+const BAND_ORDER = ['AGE_15_17', 'AGE_11_14', 'AGE_5_10', 'UNDER_5'];
+
+/** Oldest first (grown up first of all), then by first name. */
+export function byAge(a: PresentedChild, b: PresentedChild) {
+  const rank = (child: PresentedChild) =>
+    child.ageBand ? BAND_ORDER.indexOf(child.ageBand) : -1;
+  return rank(a) - rank(b) || a.name.localeCompare(b.name);
+}
+
+/**
+ * The birthday and age range to save. A full date from an older app is turned into those and
+ * never stored. Any change leaves nothing to convert from an encrypted date of birth.
+ */
+function birthDetails(
+  dto: { birthday?: string; ageBand?: ChildAgeBand; dateOfBirth?: string },
+  now: Date,
+) {
+  if (dto.dateOfBirth !== undefined)
+    return {
+      ...childWithoutYear(parseChildDateOfBirth(dto.dateOfBirth, now), now),
+      encryptedDateOfBirth: null,
+    };
+  return {
+    ...(dto.birthday !== undefined ? parseBirthday(dto.birthday) : {}),
+    ...(dto.ageBand !== undefined
+      ? { ageBand: dto.ageBand, ageBandSetOn: utcDay(now) }
+      : {}),
+    ...(dto.birthday !== undefined || dto.ageBand !== undefined
+      ? { encryptedDateOfBirth: null }
+      : {}),
+  };
+}
 
 /** Most children one member can add, to stop mistakes or abuse filling the table. */
 const MAX_CHILDREN = 20;
@@ -61,14 +99,7 @@ export class ChildrenService {
       where: { guardians: { some: { memberId } } },
       select: childSelect,
     });
-    // Oldest first, sorted here because dates of birth are encrypted.
-    return children
-      .map((child) => presentChild(child, now))
-      .sort(
-        (a, b) =>
-          a.dateOfBirth.localeCompare(b.dateOfBirth) ||
-          a.id.localeCompare(b.id),
-      );
+    return children.map((child) => presentChild(child, now)).sort(byAge);
   }
 
   /** Upcoming birthdays guardians chose to share with the church, soonest first. */
@@ -113,7 +144,7 @@ export class ChildrenService {
       data: {
         firstName: cleanName(dto.firstName, 'First name') as string,
         lastName: cleanName(dto.lastName, 'Last name') as string,
-        ...sealBirthDate(parseChildDateOfBirth(dto.dateOfBirth, now)),
+        ...birthDetails(dto, now),
         birthdayShared: dto.birthdayShared ?? false,
         guardians: {
           create: [{ memberId }, ...(spouse ? [{ memberId: spouse.id }] : [])],
@@ -145,9 +176,7 @@ export class ChildrenService {
       data: {
         firstName: cleanName(dto.firstName, 'First name'),
         lastName: cleanName(dto.lastName, 'Last name'),
-        ...(dto.dateOfBirth !== undefined
-          ? sealBirthDate(parseChildDateOfBirth(dto.dateOfBirth, now))
-          : {}),
+        ...birthDetails(dto, now),
         birthdayShared: dto.birthdayShared,
       },
       select: childSelect,

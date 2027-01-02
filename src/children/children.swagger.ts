@@ -11,8 +11,12 @@ export const childSchema = object({
   firstName: text,
   lastName: text,
   name: text,
-  dateOfBirth: date,
-  age: integer,
+  birthday: { type: 'string', example: '05-14', nullable: true },
+  ageBand: {
+    type: 'string',
+    enum: ['UNDER_5', 'AGE_5_10', 'AGE_11_14', 'AGE_15_17'],
+    nullable: true,
+  },
   canHaveAccount: { type: 'boolean' },
   account: {
     ...object({
@@ -23,18 +27,28 @@ export const childSchema = object({
   },
   grownUp: { type: 'boolean' },
   birthdayShared: { type: 'boolean' },
-  nextBirthday: object({
-    month: integer,
-    day: integer,
-    date,
-    daysAway: integer,
-    turning: integer,
-  }),
+  nextBirthday: {
+    ...object({ month: integer, day: integer, date, daysAway: integer }),
+    nullable: true,
+  },
   guardians: array(object({ memberId: id, name: text })),
 });
 
 export const childList = array(childSchema);
-export const childPage = memberPage(childSchema);
+export const familyPage = memberPage(
+  object({
+    id,
+    name: text,
+    parents: array(
+      object({
+        memberId: id,
+        name: text,
+        photoUrl: { type: 'string', nullable: true },
+      }),
+    ),
+    children: childList,
+  }),
+);
 export const removedChild = object({ name: text });
 export const invitedChild = object({ name: text, email: text });
 export const parentList = array(

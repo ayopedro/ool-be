@@ -8,12 +8,13 @@ import { AccountInvitesService } from '../newcomers/account-invites.service';
 import { MIN_ACCOUNT_AGE } from './child-age';
 import { presentChild } from './child-present';
 import { ChildrenService } from './children.service';
-import { withoutYear } from '../members/member-birthday';
+import { parseBirthday, utcDay } from '../members/member-birthday';
+import { AgeBand } from '../generated/prisma/enums';
 import type { InviteChildDto } from './children.dto';
 
 /**
  * Once a child is old enough, a guardian can give them their own account. The child gets the
- * usual invitation email and their date of birth goes on their new profile. The child record
+ * usual invitation email and their birthday and age range go on their new profile. The child record
  * stays, linked to the account, so they remain in their parents' family; from then on their own
  * profile holds their name and birthday.
  */
@@ -42,7 +43,7 @@ export class ChildInviteService {
       );
     if (!child.canHaveAccount)
       throw new BadRequestException(
-        `${child.firstName} can have their own account from age ${MIN_ACCOUNT_AGE}`,
+        `${child.firstName} can have their own account from age ${MIN_ACCOUNT_AGE}, once they're in the 15 to 17 range`,
       );
     const result = await this.invites.inviteOrLink({
       email: dto.email,
@@ -61,7 +62,12 @@ export class ChildInviteService {
       this.prisma.member.updateMany({
         // Their own profile gets the birthday and age range, never the year.
         where: { userId: result.userId, birthMonth: null, ageBand: null },
-        data: withoutYear(new Date(`${child.dateOfBirth}T00:00:00.000Z`), now),
+        data: {
+          ...parseBirthday(child.birthday),
+          // 15–17: the youngest range for an account.
+          ageBand: AgeBand.UNDER_18,
+          ageBandSetOn: utcDay(now),
+        },
       }),
       ...(member
         ? [

@@ -1,7 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
+import { ChildAgeBand } from '../generated/prisma/enums';
 import {
   IsBoolean,
+  IsEnum,
   IsEmail,
   IsInt,
   IsOptional,
@@ -17,6 +19,7 @@ import {
 import { PageQueryDto } from '../common/pagination';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const BIRTHDAY = /^\d{2}-\d{2}$/;
 
 export class CreateChildDto {
   @IsString()
@@ -29,9 +32,33 @@ export class CreateChildDto {
   @MaxLength(30)
   lastName: string;
 
-  @ApiProperty({ format: 'date', description: 'Must be under 18 today.' })
+  @ApiPropertyOptional({
+    example: '05-14',
+    description:
+      'Their birthday, "MM-DD". Required unless an older app sends dateOfBirth.',
+  })
+  @ValidateIf((dto: CreateChildDto) => dto.dateOfBirth === undefined)
+  @Matches(BIRTHDAY)
+  birthday?: string;
+
+  @ApiPropertyOptional({
+    enum: ChildAgeBand,
+    description:
+      'Their age range. Required unless an older app sends dateOfBirth.',
+  })
+  @ValidateIf((dto: CreateChildDto) => dto.dateOfBirth === undefined)
+  @IsEnum(ChildAgeBand)
+  ageBand?: ChildAgeBand;
+
+  @ApiPropertyOptional({
+    format: 'date',
+    deprecated: true,
+    description:
+      'From older apps: kept only as a birthday and age range. Must be under 18 today.',
+  })
+  @IsOptional()
   @Matches(DATE)
-  dateOfBirth: string;
+  dateOfBirth?: string;
 
   @ApiPropertyOptional({
     description:
@@ -63,7 +90,21 @@ export class UpdateChildDto {
   @MaxLength(30)
   lastName?: string;
 
-  @ApiPropertyOptional({ format: 'date' })
+  @ApiPropertyOptional({ example: '05-14', description: '"MM-DD".' })
+  @ValidateIf((_, value) => value !== undefined)
+  @Matches(BIRTHDAY)
+  birthday?: string;
+
+  @ApiPropertyOptional({ enum: ChildAgeBand })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsEnum(ChildAgeBand)
+  ageBand?: ChildAgeBand;
+
+  @ApiPropertyOptional({
+    format: 'date',
+    deprecated: true,
+    description: 'From older apps: kept only as a birthday and age range.',
+  })
   @ValidateIf((_, value) => value !== undefined)
   @Matches(DATE)
   dateOfBirth?: string;

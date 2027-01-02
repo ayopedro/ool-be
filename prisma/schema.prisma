@@ -587,10 +587,14 @@ model Child {
   id                   String          @id @default(uuid())
   firstName            String
   lastName             String
+  /// Being emptied at startup into birthday and age range (BirthYearRemovalService). To be dropped.
   encryptedDateOfBirth String?
-  /// Readable for birthday lists; the year is only in encryptedDateOfBirth.
+  /// Their birthday: day and month only. Children keep no year of birth.
   birthMonth           Int?            @db.SmallInt
   birthDay             Int?            @db.SmallInt
+  /// The age range a guardian chose, moved on as the years pass from ageBandSetOn.
+  ageBand              ChildAgeBand?
+  ageBandSetOn         DateTime?       @db.Date
   /// A guardian chose to show their birthday (day and month only) to the church.
   birthdayShared       Boolean         @default(false)
   /// Their own account, once a guardian invited them (from 15). They then manage their own name
@@ -602,6 +606,14 @@ model Child {
   guardians            ChildGuardian[]
 
   @@map("children")
+}
+
+/// A child's age range. Past 15–17 they're grown up.
+enum ChildAgeBand {
+  UNDER_5
+  AGE_5_10
+  AGE_11_14
+  AGE_15_17
 }
 
 /// Links a child to each member who looks after them (usually one or two parents).
