@@ -15,6 +15,7 @@ import {
   missingRoomDetails,
   statusAfterOwnerEdit,
   validOfferPhotos,
+  whatsappDigits,
 } from './help-bank-policy';
 import type {
   HandoverDto,
@@ -70,9 +71,29 @@ const publicOfferSelect = {
   photos: true,
   createdAt: true,
   ownerUserId: true,
-  owner: { select: { member: { select: { firstName: true } } } },
+  contactMethod: true,
+  whatsappNumber: true,
+  owner: { select: { email: true, member: { select: { firstName: true } } } },
   _count: { select: { interests: true, handovers: true } },
 } satisfies Prisma.HelpOfferSelect;
+
+/**
+ * How to reach the person sharing an offer: their WhatsApp number or their email, whichever they
+ * chose. Only for people who have shown interest (and the owner); everyone else gets null.
+ */
+export function offerContact(offer: {
+  contactMethod: 'EMAIL' | 'WHATSAPP';
+  whatsappNumber: string | null;
+  owner: { email: string };
+}) {
+  return offer.contactMethod === 'WHATSAPP' && offer.whatsappNumber
+    ? {
+        method: 'WHATSAPP' as const,
+        whatsapp: offer.whatsappNumber,
+        email: null,
+      }
+    : { method: 'EMAIL' as const, whatsapp: null, email: offer.owner.email };
+}
 
 type PublicOfferRecord = Prisma.HelpOfferGetPayload<{
   select: typeof publicOfferSelect;
@@ -117,6 +138,10 @@ export class HelpBankService {
       photos: offer.photos,
       createdAt: offer.createdAt,
       sharedBy: offer.owner.member?.firstName ?? null,
+      contact:
+        viewerId === offer.ownerUserId || interested?.has(offer.id)
+          ? offerContact(offer)
+          : null,
       interestCount: offer._count.interests,
       // Services stay up and say how many they've helped; never who.
       helpedCount: offer.type === 'SERVICE' ? offer._count.handovers : 0,
@@ -203,6 +228,10 @@ export class HelpBankService {
       throw new BadRequestException(
         'Rooms need a general location and when they’re available',
       );
+    if (dto.contactMethod === 'WHATSAPP' && !whatsappDigits(dto.whatsappNumber))
+      throw new BadRequestException(
+        'Add your WhatsApp number with the country code, such as +44 7700 900123',
+      );
     if (missingPrice(dto))
       throw new BadRequestException(
         dto.type === 'ITEM'
@@ -224,6 +253,36 @@ export class HelpBankService {
       roomAvailability: room ? (dto.roomAvailability ?? null) : null,
       itemPricePence: dto.type === 'ITEM' ? (dto.itemPricePence ?? null) : null,
       photos: dto.photos ?? [],
+      contactMethod: dto.contactMethod ?? 'EMAIL',
+      whatsappNumber:
+        dto.contactMethod === 'WHATSAPP'
+          ? whatsappDigits(dto.whatsappNumber)
+          : null,
+    };
+  }
+
+  /** One live offer, for a link to it (say, in a WhatsApp message); your own at any stage. */
+  async offer(id: string, viewer?: AuthenticatedUser) {
+    const offer = await this.prisma.helpOffer.findUnique({
+      where: { id },
+      select: { ...publicOfferSelect, status: true },
+    });
+    if (
+      !offer ||
+      (offer.status !== 'APPROVED' && offer.ownerUserId !== viewer?.id)
+    )
+      throw new NotFoundException('Offer not found');
+    const interested =
+      viewer &&
+      (await this.prisma.helpInterest.findUnique({
+        where: { offerId_userId: { offerId: id, userId: viewer.id } },
+        select: { offerId: true },
+      }))
+        ? new Set([id])
+        : undefined;
+    return {
+      ...this.presentOffer(offer, viewer?.id, interested),
+      status: offer.status,
     };
   }
 
@@ -323,7 +382,13 @@ export class HelpBankService {
     else this.requireMember(user);
     const offer = await this.prisma.helpOffer.findUnique({
       where: { id },
-      select: { status: true, ownerUserId: true },
+      select: {
+        status: true,
+        ownerUserId: true,
+        contactMethod: true,
+        whatsappNumber: true,
+        owner: { select: { email: true } },
+      },
     });
     if (!offer || offer.status !== 'APPROVED')
       throw new NotFoundException('Offer not found');
@@ -345,7 +410,12 @@ export class HelpBankService {
     const interestCount = await this.prisma.helpInterest.count({
       where: { offerId: id },
     });
-    return { interested, interestCount };
+    // Once interested, they can get in touch the way the person sharing chose.
+    return {
+      interested,
+      interestCount,
+      contact: interested ? offerContact(offer) : null,
+    };
   }
 
   /**
@@ -460,6 +530,8 @@ export class HelpBankService {
           roomAvailability: true,
           itemPricePence: true,
           photos: true,
+          contactMethod: true,
+          whatsappNumber: true,
           status: true,
           reviewNote: true,
           createdAt: true,
@@ -513,6 +585,14 @@ export class HelpBankService {
               title: true,
               type: true,
               status: true,
+              contactMethod: true,
+              whatsappNumber: true,
+              owner: {
+                select: {
+                  email: true,
+                  member: { select: { firstName: true } },
+                },
+              },
               handovers: {
                 where: { recipientUserId: user.id },
                 select: { id: true },
@@ -543,9 +623,21 @@ export class HelpBankService {
       })),
       requests,
       interests: interests.map(({ offer, createdAt }) => {
-        const { handovers, ...rest } = offer;
-        // Whether it went to them (or, for a service, helped them).
-        return { ...rest, receivedByMe: handovers.length > 0, createdAt };
+        const { handovers, contactMethod, whatsappNumber, owner, ...rest } =
+          offer;
+        const receivedByMe = handovers.length > 0;
+        return {
+          ...rest,
+          sharedBy: owner.member?.firstName ?? null,
+          // Still reachable while it's up, or once it has gone to them.
+          contact:
+            offer.status === 'APPROVED' || receivedByMe
+              ? offerContact({ contactMethod, whatsappNumber, owner })
+              : null,
+          // Whether it went to them (or, for a service, helped them).
+          receivedByMe,
+          createdAt,
+        };
       }),
     };
   }

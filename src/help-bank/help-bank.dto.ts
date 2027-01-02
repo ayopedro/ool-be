@@ -15,7 +15,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HelpOfferType, HelpRequestStatus } from '../generated/prisma/enums';
+import {
+  HelpContactMethod,
+  HelpOfferType,
+  HelpRequestStatus,
+} from '../generated/prisma/enums';
 import { OffsetQueryDto } from '../common/pagination';
 import { MAX_ITEM_PRICE_PENCE } from './help-bank-policy';
 
@@ -75,6 +79,29 @@ export class OfferDto {
   @Min(0)
   @Max(MAX_ITEM_PRICE_PENCE)
   itemPricePence?: number | null;
+
+  @ApiPropertyOptional({
+    enum: HelpContactMethod,
+    default: HelpContactMethod.EMAIL,
+    description:
+      'How people who show interest get in touch: your account email, or WhatsApp. Either is shown only to them.',
+  })
+  @IsOptional()
+  @IsEnum(HelpContactMethod)
+  contactMethod?: HelpContactMethod;
+
+  @ApiPropertyOptional({
+    type: 'string',
+    nullable: true,
+    maxLength: 32,
+    example: '+44 7700 900123',
+    description:
+      'Required for WhatsApp: the number with its country code. Shown only to people who show interest.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  whatsappNumber?: string | null;
 
   @ApiPropertyOptional({
     maxLength: 60,

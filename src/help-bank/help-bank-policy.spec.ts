@@ -6,6 +6,7 @@ import {
   missingRoomDetails,
   statusAfterOwnerEdit,
   validOfferPhotos,
+  whatsappDigits,
 } from './help-bank-policy';
 
 const user = (
@@ -79,5 +80,20 @@ describe('help bank prices', () => {
     expect(missingPrice({ type: 'ROOM', roomPrice: 'From £450 a month' })).toBe(
       false,
     );
+  });
+});
+
+describe('whatsappDigits', () => {
+  it('keeps the country code and drops spacing', () => {
+    expect(whatsappDigits('+44 7700 900123')).toBe('447700900123');
+    expect(whatsappDigits('0044 (7700) 900-123')).toBe('447700900123');
+    expect(whatsappDigits('447700900123')).toBe('447700900123');
+  });
+
+  it('refuses numbers without a country code, and junk', () => {
+    expect(whatsappDigits('07700 900123')).toBeNull();
+    expect(whatsappDigits('+44 77')).toBeNull();
+    expect(whatsappDigits('call me')).toBeNull();
+    expect(whatsappDigits('')).toBeNull();
   });
 });

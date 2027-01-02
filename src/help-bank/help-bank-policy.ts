@@ -43,6 +43,22 @@ export function missingRoomDetails(input: {
 export const MAX_ITEM_PRICE_PENCE = 1_000_000;
 
 /**
+ * A WhatsApp number as digits with the country code, for wa.me links, or null when it isn't one.
+ * Accepts "+44 7700 900123", "0044 7700-900123" or "447700900123"; refuses a local "07700…"
+ * because wa.me needs the country code.
+ */
+export function whatsappDigits(raw: string | null | undefined) {
+  const compact = (raw ?? '').trim().replace(/[\s().-]/g, '');
+  if (!compact) return null;
+  let digits: string;
+  if (compact.startsWith('+')) digits = compact.slice(1);
+  else if (compact.startsWith('00')) digits = compact.slice(2);
+  else if (compact.startsWith('0')) return null;
+  else digits = compact;
+  return /^[1-9]\d{7,14}$/.test(digits) ? digits : null;
+}
+
+/**
  * Every offer shows its price, so no one has to ask. Items give an amount (0 is free); services
  * and rooms describe theirs in words, as it can vary: "£15–£25 an hour", "From £450 a month".
  */

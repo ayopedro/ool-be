@@ -164,3 +164,68 @@ describe('Help Bank terms and handovers', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('Help Bank contact details', () => {
+  const offerRow = {
+    id: 'offer',
+    type: 'ITEM',
+    title: 'Baby cot',
+    category: 'Baby',
+    description: 'Good as new',
+    location: null,
+    roomPrice: null,
+    roomAvailability: null,
+    itemPricePence: 0,
+    photos: [],
+    createdAt: new Date('2027-01-20'),
+    ownerUserId: 'owner',
+    contactMethod: 'WHATSAPP',
+    whatsappNumber: '447700900123',
+    status: 'APPROVED',
+    owner: { email: 'mary@example.org', member: { firstName: 'Mary' } },
+    _count: { interests: 1, handovers: 0 },
+  };
+  const viewer = {
+    id: 'ruth',
+    roles: [],
+    permissionProfiles: [],
+  } as unknown as AuthenticatedUser;
+
+  function service(interested: boolean) {
+    const prisma = {
+      helpOffer: {
+        findMany: vi.fn().mockResolvedValue([offerRow]),
+        findUnique: vi.fn().mockResolvedValue(offerRow),
+      },
+      helpInterest: {
+        findMany: vi
+          .fn()
+          .mockResolvedValue(interested ? [{ offerId: 'offer' }] : []),
+        findUnique: vi
+          .fn()
+          .mockResolvedValue(interested ? { offerId: 'offer' } : null),
+      },
+    } as unknown as PrismaService;
+    return new HelpBankService(
+      prisma,
+      {} as UploadService,
+      {} as NotificationsService,
+    );
+  }
+
+  it('hides how to get in touch until someone shows interest', async () => {
+    const { items } = await service(false).listOffers({}, viewer);
+    expect(items[0].contact).toBeNull();
+    expect(JSON.stringify(items)).not.toContain('447700900123');
+    expect(JSON.stringify(items)).not.toContain('mary@example.org');
+  });
+
+  it('gives interested people the WhatsApp number, not the email', async () => {
+    const offer = await service(true).offer('offer', viewer);
+    expect(offer.contact).toEqual({
+      method: 'WHATSAPP',
+      whatsapp: '447700900123',
+      email: null,
+    });
+  });
+});

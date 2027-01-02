@@ -194,6 +194,12 @@ enum HelpOfferType {
   ROOM
 }
 
+/// How people who show interest in an offer get in touch with the person sharing it.
+enum HelpContactMethod {
+  EMAIL
+  WHATSAPP
+}
+
 enum HelpOfferStatus {
   PENDING
   APPROVED
@@ -211,7 +217,7 @@ enum HelpRequestStatus {
 }
 
 model HelpOffer {
-  id               String          @id @default(uuid())
+  id               String            @id @default(uuid())
   ownerUserId      String
   type             HelpOfferType
   title            String
@@ -223,12 +229,16 @@ model HelpOffer {
   /// An item's price in pence: 0 means free. Null for services, rooms and items shared before prices.
   itemPricePence   Int?
   photos           String[]
-  status           HelpOfferStatus @default(PENDING)
+  /// Shown only to people who have shown interest (and the owner): email, or a WhatsApp link.
+  contactMethod    HelpContactMethod @default(EMAIL)
+  /// Digits with the country code and no "+", e.g. 447700900123, for wa.me links. WhatsApp only.
+  whatsappNumber   String?
+  status           HelpOfferStatus   @default(PENDING)
   reviewNote       String?
   reviewedAt       DateTime?
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  owner            User            @relation("HelpOfferOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  owner            User              @relation("HelpOfferOwner", fields: [ownerUserId], references: [id], onDelete: Cascade)
   interests        HelpInterest[]
   handovers        HelpHandover[]
 
