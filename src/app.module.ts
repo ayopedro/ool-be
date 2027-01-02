@@ -90,6 +90,8 @@ import { RecognitionFeedbackService } from './recognition-feedback/recognition-f
 import { FeedModule } from './feed/feed.module';
 import { DevotionalsController } from './devotionals/devotionals.controller';
 import { DevotionalsService } from './devotionals/devotionals.service';
+import { DeclarationsController } from './declarations/declarations.controller';
+import { DeclarationsService } from './declarations/declarations.service';
 import { HymnsController } from './hymns/hymns.controller';
 import { HymnsService } from './hymns/hymns.service';
 import { HomepageSettingsController } from './homepage/homepage-settings.controller';
@@ -198,6 +200,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     AccountInvitesController,
     DevotionalsController,
     HymnsController,
+    DeclarationsController,
     HomepageSettingsController,
     MemberEmailsController,
     MemberEmailSettingsController,
@@ -240,6 +243,7 @@ import { TelemetryLifecycle } from './telemetry/telemetry-lifecycle';
     AccountInvitesService,
     DevotionalsService,
     HymnsService,
+    DeclarationsService,
     HomepageSettingsService,
     ShareImageService,
     MemberEmailsService,
