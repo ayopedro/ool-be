@@ -25,7 +25,9 @@ import {
   UpdateChildDto,
 } from './children.dto';
 import { ChildrenService } from './children.service';
+import { object } from '../common/swagger-models';
 import {
+  childLinkRequests,
   childList,
   childSchema,
   invitedChild,
@@ -33,6 +35,9 @@ import {
   removedChild,
   sharedChildBirthdays,
 } from './children.swagger';
+
+const text = { type: 'string' as const };
+const boolean = { type: 'boolean' as const };
 
 /** A parent's own children. Only the child's guardians can reach them here. */
 @ApiTags('Children')
@@ -153,9 +158,9 @@ export class ChildrenController {
   @ApiEnvelope(201, invitedChild)
   @ApiErrors(400, 404, 409, 503)
   @ApiOperation({
-    summary: 'Give a child aged 15 or over their own account',
+    summary: 'Give a child aged 15 to 17 their own account',
     description:
-      'Emails them an invitation and puts their date of birth on their new profile. They stay on every guardian’s profile, linked to their account.',
+      'Emails them an invitation and puts their birthday and age range on their new profile. If the email already has an account, they are asked to confirm instead (status `requested`). They stay on every guardian’s profile, linked to their account.',
   })
   invite(
     @Req() request: RequestWithUser,
@@ -163,5 +168,46 @@ export class ChildrenController {
     @Body() dto: InviteChildDto,
   ) {
     return this.invites.invite(request.user.id, id, dto);
+  }
+
+  @Get('link-requests')
+  @ApiEnvelope(200, childLinkRequests)
+  @ApiOperation({
+    summary: "Requests to confirm you're someone's child",
+    description:
+      'When a parent listed you as their child after you signed up yourself.',
+  })
+  linkRequests(@Req() request: RequestWithUser) {
+    return this.invites.requests(request.user.id);
+  }
+
+  @Post('link-requests/:childId/accept')
+  @Audit('child_link_accept')
+  @ApiEnvelope(201, object({ childId: text, linked: boolean }))
+  @ApiErrors(404, 409)
+  @ApiOperation({
+    summary: "Confirm you're this child",
+    description:
+      'Links your account to the child in their family. Your profile gets their birthday and age range if it has none.',
+  })
+  acceptLink(
+    @Req() request: RequestWithUser,
+    @Param('childId', ParseUUIDPipe) childId: string,
+  ) {
+    return this.invites.accept(request.user.id, childId);
+  }
+
+  @Delete('link-requests/:childId')
+  @Audit('child_link_decline')
+  @ApiEnvelope(200, object({ childId: text, removed: boolean }))
+  @ApiErrors(403, 404)
+  @ApiOperation({
+    summary: 'Decline a request, or take it back as a guardian',
+  })
+  declineLink(
+    @Req() request: RequestWithUser,
+    @Param('childId', ParseUUIDPipe) childId: string,
+  ) {
+    return this.invites.decline(request.user.id, childId);
   }
 }

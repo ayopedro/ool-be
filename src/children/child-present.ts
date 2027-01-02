@@ -28,6 +28,9 @@ export const childSelect = {
       member: { select: { id: true, firstName: true, lastName: true } },
     },
   },
+  linkRequest: {
+    select: { member: { select: { firstName: true, lastName: true } } },
+  },
 } as const;
 
 export type ChildRecord = {
@@ -49,6 +52,7 @@ export type ChildRecord = {
   guardians: {
     member: { id: string; firstName: string; lastName: string };
   }[];
+  linkRequest?: { member: { firstName: string; lastName: string } } | null;
 };
 
 /** A child as their guardians and admins see them: their birthday and age range, never a year. */
@@ -82,6 +86,12 @@ export function presentChild(record: ChildRecord, now = new Date()) {
           status: account.user.isActive
             ? ('joined' as const)
             : ('invited' as const),
+        }
+      : null,
+    /** Asked a member who signed up themselves to confirm they're this child: waiting on them. */
+    linkRequested: record.linkRequest
+      ? {
+          name: `${record.linkRequest.member.firstName} ${record.linkRequest.member.lastName}`,
         }
       : null,
     /** Past 15–17 with no account of their own: guardians should invite them or remove them. */

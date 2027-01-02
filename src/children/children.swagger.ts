@@ -26,6 +26,7 @@ export const childSchema = object({
     }),
     nullable: true,
   },
+  linkRequested: { ...object({ name: text }), nullable: true },
   grownUp: { type: 'boolean' },
   birthdayShared: { type: 'boolean' },
   nextBirthday: {
@@ -51,7 +52,14 @@ export const familyPage = memberPage(
   }),
 );
 export const removedChild = object({ name: text });
-export const invitedChild = object({ name: text, email: text });
+export const invitedChild = object({
+  name: text,
+  email: text,
+  status: { type: 'string', enum: ['invited', 'requested'] },
+});
+export const childLinkRequests = array(
+  object({ childId: id, childName: text, parents: array(text) }),
+);
 export const parentList = array(
   object({
     memberId: text,

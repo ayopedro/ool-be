@@ -113,26 +113,47 @@ describe('AuditService', () => {
   it('redacts private group targets except for group administrators', async () => {
     const { audit, findMany } = await setup();
     const event = {
-      id: 'a1', action: 'group_delete', userId: 'u1', createdAt: new Date(),
-      targetId: 'group-id', targetLabel: 'Private group', privateGroup: true,
+      id: 'a1',
+      action: 'group_delete',
+      userId: 'u1',
+      createdAt: new Date(),
+      targetId: 'group-id',
+      targetLabel: 'Private group',
+      privateGroup: true,
     };
     findMany.mockResolvedValue([event]);
-    const auditReader = { roles: [{ name: 'admin', scopes: [{ name: 'audit:read' }] }] } as AuthenticatedUser;
-    const groupAdmin = { roles: [{ name: 'admin', scopes: [{ name: 'groups:write' }] }] } as AuthenticatedUser;
+    const auditReader = {
+      roles: [{ name: 'admin', scopes: [{ name: 'audit:read' }] }],
+    } as AuthenticatedUser;
+    const groupAdmin = {
+      roles: [{ name: 'admin', scopes: [{ name: 'groups:write' }] }],
+    } as AuthenticatedUser;
     expect(await audit.list(10, 0, undefined, auditReader)).toMatchObject([
       { targetId: null, targetLabel: null },
     ]);
     expect(await audit.list(10, 0, undefined, groupAdmin)).toMatchObject([
       { targetId: 'group-id', targetLabel: 'Private group' },
     ]);
-    expect((await audit.list(10, 0, undefined, groupAdmin))[0]).not.toHaveProperty('privateGroup');
+    expect(
+      (await audit.list(10, 0, undefined, groupAdmin))[0],
+    ).not.toHaveProperty('privateGroup');
   });
 
   it('keeps deleted private groups private in the audit log', async () => {
     const { audit, create } = await setup();
-    await audit.record('group_delete', 'u1', { id: 'g1', label: 'Private group', privateGroup: true });
+    await audit.record('group_delete', 'u1', {
+      id: 'g1',
+      label: 'Private group',
+      privateGroup: true,
+    });
     expect(create).toHaveBeenCalledWith({
-      data: { action: 'group_delete', userId: 'u1', targetId: 'g1', targetLabel: 'Private group', privateGroup: true },
+      data: {
+        action: 'group_delete',
+        userId: 'u1',
+        targetId: 'g1',
+        targetLabel: 'Private group',
+        privateGroup: true,
+      },
     });
   });
 
@@ -143,14 +164,20 @@ describe('AuditService', () => {
     expect(findMany.mock.calls[0][0].where).toEqual({ userId: person });
     await audit.list(10, 0, 'page_view');
     expect(findMany.mock.calls[1][0].where).toEqual({ action: 'page_view' });
-    await expect(audit.list(10, 0, undefined, undefined, 'not-a-uuid')).rejects.toThrow(BadRequestException);
+    await expect(
+      audit.list(10, 0, undefined, undefined, 'not-a-uuid'),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('notes a page visit once every ten minutes, path only, and hides private groups', async () => {
     const { audit, create, findFirst, groupFindFirst } = await setup();
     await audit.visit('u1', '/portal/departments?tab=mine#top');
     expect(create).toHaveBeenCalledWith({
-      data: { action: 'page_view', userId: 'u1', targetLabel: '/portal/departments' },
+      data: {
+        action: 'page_view',
+        userId: 'u1',
+        targetLabel: '/portal/departments',
+      },
     });
     create.mockClear();
     findFirst.mockResolvedValueOnce({ id: 'recent' });
@@ -159,10 +186,17 @@ describe('AuditService', () => {
     groupFindFirst.mockResolvedValueOnce({ id: 'g1' });
     await audit.visit('u1', '/portal/groups/secret');
     expect(create).toHaveBeenCalledWith({
-      data: { action: 'page_view', userId: 'u1', targetLabel: '/portal/groups/secret', privateGroup: true },
+      data: {
+        action: 'page_view',
+        userId: 'u1',
+        targetLabel: '/portal/groups/secret',
+        privateGroup: true,
+      },
     });
     for (const path of ['portal', 'https://example.com/x', '/a b', 42]) {
-      await expect(audit.visit('u1', path)).rejects.toThrow(BadRequestException);
+      await expect(audit.visit('u1', path)).rejects.toThrow(
+        BadRequestException,
+      );
     }
   });
 });

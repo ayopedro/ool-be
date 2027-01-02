@@ -73,7 +73,10 @@ describe('mutation audit events', () => {
     };
     const logger = { error: logError } as unknown as Logger;
     const audit = new AuditService(
-      { auditEvent: { create: createAudit }, group: { findFirst: vi.fn().mockResolvedValue(null) } } as unknown as PrismaService,
+      {
+        auditEvent: { create: createAudit },
+        group: { findFirst: vi.fn().mockResolvedValue(null) },
+      } as unknown as PrismaService,
       logger,
     );
     app.useGlobalGuards(guard);

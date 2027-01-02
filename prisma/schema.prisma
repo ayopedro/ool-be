@@ -539,6 +539,8 @@ model Member {
   spouseOf             Member?                       @relation("Spouse")
   spouseRequestSent    SpouseRequest?                @relation("SpouseRequestFrom")
   spouseRequestsIn     SpouseRequest[]               @relation("SpouseRequestTo")
+  childLinksIn         ChildLinkRequest[]            @relation("ChildLinkTo")
+  childLinksSent       ChildLinkRequest[]            @relation("ChildLinkFrom")
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
   departments          DepartmentMembership[]
   groups               GroupMember[]
@@ -584,30 +586,48 @@ model SpouseRequest {
 /// A child a parent has added to their profile. Children have no account and can't sign in;
 /// only their guardians and admins with children:read can see them.
 model Child {
-  id                   String          @id @default(uuid())
+  id                   String            @id @default(uuid())
   firstName            String
   lastName             String
   /// Being emptied at startup into birthday and age range (BirthYearRemovalService). To be dropped.
   encryptedDateOfBirth String?
   /// Their birthday: day and month only. Children keep no year of birth.
-  birthMonth           Int?            @db.SmallInt
-  birthDay             Int?            @db.SmallInt
+  birthMonth           Int?              @db.SmallInt
+  birthDay             Int?              @db.SmallInt
   /// The age range a guardian chose, moved on as the years pass from ageBandSetOn.
   ageBand              ChildAgeBand?
-  ageBandSetOn         DateTime?       @db.Date
+  ageBandSetOn         DateTime?         @db.Date
   /// Boy or girl, as a guardian chose. UNSPECIFIED for children added before it was asked.
-  gender               MemberGender    @default(UNSPECIFIED)
+  gender               MemberGender      @default(UNSPECIFIED)
   /// A guardian chose to show their birthday (day and month only) to the church.
-  birthdayShared       Boolean         @default(false)
+  birthdayShared       Boolean           @default(false)
   /// Their own account, once a guardian invited them (from 15). They then manage their own name
   /// and birthday; the record keeps them in their parents' family.
-  memberId             String?         @unique
-  member               Member?         @relation("ChildAccount", fields: [memberId], references: [id], onDelete: SetNull)
-  createdAt            DateTime        @default(now())
-  updatedAt            DateTime        @updatedAt
+  memberId             String?           @unique
+  member               Member?           @relation("ChildAccount", fields: [memberId], references: [id], onDelete: SetNull)
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
   guardians            ChildGuardian[]
+  linkRequest          ChildLinkRequest?
 
   @@map("children")
+}
+
+/// A guardian asked a member who signed up themselves to confirm they're this child. Accepting
+/// links their account to the child record, so they appear once, in their family.
+model ChildLinkRequest {
+  childId       String   @id
+  /// The member asked to confirm.
+  memberId      String
+  /// The guardian who asked.
+  requestedById String
+  createdAt     DateTime @default(now())
+  child         Child    @relation(fields: [childId], references: [id], onDelete: Cascade)
+  member        Member   @relation("ChildLinkTo", fields: [memberId], references: [id], onDelete: Cascade)
+  requestedBy   Member   @relation("ChildLinkFrom", fields: [requestedById], references: [id], onDelete: Cascade)
+
+  @@index([memberId])
+  @@map("child_link_requests")
 }
 
 /// A child's age range. Past 15–17 they're grown up.

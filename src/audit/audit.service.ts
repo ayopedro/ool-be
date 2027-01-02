@@ -24,6 +24,8 @@ export type AuditAction =
   | 'child_remove'
   | 'child_guardian_add'
   | 'child_invite'
+  | 'child_link_accept'
+  | 'child_link_decline'
   | 'report_resolve'
   | 'group_create'
   | 'group_update'
