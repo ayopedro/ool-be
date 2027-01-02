@@ -19,6 +19,7 @@ import {
 } from './member-birthday';
 import { assertOldEnoughForAccount } from '../children/child-age';
 import { birthdayOf } from '../personal-data/birth-date';
+import { searchWhere } from './member-search';
 import { memberName } from './member-name';
 
 const DATES_LOCKED =
@@ -104,33 +105,6 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     ...(admin
       ? { status: status(member.user), lastLogin: member.user.lastLogin }
       : {}),
-  };
-}
-
-function searchWhere(
-  search: string | undefined,
-  admin: boolean,
-): Prisma.MemberWhereInput {
-  const term = search?.trim();
-  if (!term) return {};
-  return {
-    OR: [
-      {
-        AND: term.split(/\s+/).map((part) => ({
-          OR: [
-            { firstName: { contains: part, mode: 'insensitive' } },
-            { lastName: { contains: part, mode: 'insensitive' } },
-          ],
-        })),
-      },
-      ...(admin
-        ? [
-            {
-              user: { email: { contains: term, mode: 'insensitive' as const } },
-            },
-          ]
-        : []),
-    ],
   };
 }
 
