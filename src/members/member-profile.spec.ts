@@ -14,6 +14,8 @@ function record(overrides: Record<string, unknown> = {}) {
     title: 'Dr',
     addressByTitle: false,
     bio: 'Choir alto and lover of a good cup of tea.',
+    occupation: 'Nurse',
+    occupationVisible: true,
     phone: null,
     gender: 'FEMALE',
     birthMonth: 12,
@@ -60,6 +62,7 @@ describe('member profiles', () => {
       isSelf: false,
       bio: 'Choir alto and lover of a good cup of tea.',
       memberSince: '2026-09-14',
+      occupation: 'Nurse',
       birthday: { month: 12, day: 8 },
       weddingAnniversary: { month: 6, day: 20 },
       groups: [{ name: 'Youth' }],
@@ -142,6 +145,18 @@ describe('member profiles', () => {
     const titled = service(record({ addressByTitle: true }));
     expect(await titled.members.profile('viewer', memberId)).toMatchObject({
       name: 'Dr Grace Evans',
+    });
+  });
+  it('hides an occupation the member chose not to show, except from themselves', async () => {
+    const hidden = record({ occupationVisible: false });
+    const { members } = service(hidden);
+    expect(await members.profile('viewer', memberId)).toMatchObject({
+      occupation: null,
+    });
+    const { members: own } = service(hidden);
+    expect(await own.profile('user-1', memberId)).toMatchObject({
+      isSelf: true,
+      occupation: 'Nurse',
     });
   });
 });

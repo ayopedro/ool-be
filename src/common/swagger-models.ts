@@ -247,6 +247,11 @@ const memberFields = {
   /** Null when the member chose not to share it with other members. */
   email: nullableText,
   phone: nullableText,
+  occupation: {
+    ...nullableText,
+    description:
+      'Null unless the member shows it, except to admins and themselves.',
+  },
   gender: {
     type: 'string',
     enum: Object.values(MemberGender),
@@ -268,6 +273,7 @@ export const ownMember = object({
   title: nullableText,
   addressByTitle: boolean,
   bio: nullableText,
+  occupationVisible: boolean,
   birthday: {
     type: 'string',
     nullable: true,

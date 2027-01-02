@@ -506,6 +506,9 @@ model Member {
   addressByTitle       Boolean                       @default(false)
   /// A few words about themselves, shown on their profile to other members.
   bio                  String?                       @db.VarChar(300)
+  /// What they do for a living, such as "Nurse". Hidden from other members unless occupationVisible.
+  occupation           String?                       @db.VarChar(80)
+  occupationVisible    Boolean                       @default(false)
   phone                String?
   gender               MemberGender                  @default(UNSPECIFIED)
   /// Chosen by the member; with ageBandSetOn, moved on as the years pass. No year of birth is kept.
