@@ -35,6 +35,16 @@ export function configuration() {
     bible: {
       appKey: env('YOUVERSION_APP_KEY') || undefined,
       bibleId: Number(env('YOUVERSION_BIBLE_ID', '')) || undefined,
+      /** A version id or abbreviation, such as NKJV or esv. Defaults to NKJV where available. */
+      defaultVersion: env('BIBLE_DEFAULT_VERSION') || undefined,
+      esvApiKey: env('ESV_API_KEY') || undefined,
+      apiBibleKey: env('API_BIBLE_KEY') || undefined,
+      apiBibleIds:
+        env('API_BIBLE_IDS')
+          ?.split(',')
+          .map((id) => id.trim())
+          .filter(Boolean) || undefined,
+      apiBibleUrl: env('API_BIBLE_URL') || undefined,
       timeZone: env('BIBLE_TIMEZONE') || 'UTC',
     },
     messaging,
