@@ -207,6 +207,11 @@ export const SCOPE_CATALOG = {
     description:
       'Import the Open Heavens devotionals for a year, and remove them from the website.',
   },
+  'declarations:manage': {
+    category: 'Events & announcements',
+    label: 'Manage declarations',
+    description: 'Add, edit, remove and order the declarations on the website.',
+  },
   'homepage:manage': {
     category: 'Events & announcements',
     label: 'Manage the homepage',
