@@ -23,7 +23,7 @@ import {
 } from '../auth/authenticated-request';
 import { Audit } from '../audit/audit-action.decorator';
 import { ApiEnvelope, ApiErrors, nullData } from '../common/swagger-responses';
-import { object, page } from '../common/swagger-models';
+import { array, object, page } from '../common/swagger-models';
 import { FeedReactionType } from '../generated/prisma/enums';
 import {
   CommentQueryDto,
@@ -180,6 +180,36 @@ export class FeedController {
     @Param('sourceId', ParseUUIDPipe) sourceId: string,
   ) {
     return this.feed.setReaction(request.user.id, type, sourceId, null);
+  }
+
+  @Get('items/:type/:sourceId/reactions')
+  @ApiParam({ name: 'type', enum: FeedType })
+  @ApiEnvelope(
+    200,
+    array(
+      object({
+        reaction: { type: 'string', enum: Object.values(FeedReactionType) },
+        member: object({
+          id: { type: 'string', format: 'uuid' },
+          displayName: { type: 'string' },
+          photoUrl: { type: 'string', nullable: true },
+        }),
+        isMe: { type: 'boolean' },
+      }),
+    ),
+  )
+  @ApiErrors(400, 401, 403, 404)
+  @ApiOperation({
+    summary: 'List who reacted to a feed item',
+    description:
+      'Each reaction with the member who gave it, grouped by reaction and then by name (up to 500). Members who left, or who are blocked either way, are left out.',
+  })
+  listReactions(
+    @Req() request: RequestWithUser,
+    @Param('type', new ParseEnumPipe(FeedType)) type: FeedType,
+    @Param('sourceId', ParseUUIDPipe) sourceId: string,
+  ) {
+    return this.feed.listReactions(request.user.id, type, sourceId);
   }
 
   @Get('items/:type/:sourceId/comments')

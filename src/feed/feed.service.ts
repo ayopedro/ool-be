@@ -21,7 +21,11 @@ import {
   encodeCursor,
 } from '../common/pagination';
 import { ACTIVE_USER } from '../auth/active-user';
-import { memberName, type NamedMember } from '../members/member-name';
+import {
+  memberName,
+  memberNameSelect,
+  type NamedMember,
+} from '../members/member-name';
 import { requireNamedMember } from '../members/require-member';
 import { emptyReactionCounts } from './reactions';
 export enum FeedType {
@@ -39,6 +43,8 @@ const commentSource = {
 } as const;
 export type CommentableType = keyof typeof commentSource;
 export const COMMENT_PAGE_SIZE = 20;
+/** The most reactions listed for one item. */
+export const REACTOR_LIMIT = 500;
 
 const reactionSource = {
   ANNOUNCEMENT: 'announcementId',
@@ -509,6 +515,41 @@ export class FeedService {
         where: { memberId: member.id, ...source },
       });
     }
+  }
+
+  /**
+   * Who reacted to a feed item the member can see, and with what, grouped by reaction and then
+   * by name. Members who left, or who are blocked either way, aren't listed.
+   */
+  async listReactions(userId: string, type: FeedType, sourceId: string) {
+    const member = await requireNamedMember(this.prisma, userId);
+    await this.visibleItem(member, type, sourceId);
+    const rows = await this.prisma.feedReaction.findMany({
+      where: {
+        [reactionSource[type]]: sourceId,
+        member: { user: ACTIVE_USER, ...notBlockedBy(userId) },
+      },
+      orderBy: [
+        { reaction: 'asc' },
+        { member: { firstName: 'asc' } },
+        { member: { lastName: 'asc' } },
+      ],
+      take: REACTOR_LIMIT,
+      select: {
+        reaction: true,
+        memberId: true,
+        member: { select: { ...memberNameSelect, photoUrl: true } },
+      },
+    });
+    return rows.map((row) => ({
+      reaction: row.reaction,
+      member: {
+        id: row.memberId,
+        displayName: memberName(row.member),
+        photoUrl: row.member.photoUrl ?? null,
+      },
+      isMe: row.memberId === member.id,
+    }));
   }
 
   /** The feed item if the member may see it, including its author for notifications. */
