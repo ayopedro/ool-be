@@ -472,6 +472,11 @@ export const adminDashboard = object({
         date: { type: 'string', format: 'date' },
         startsAt: nullableDateTime,
         location: nullableText,
+        team: {
+          ...nullableText,
+          description:
+            'The department or group the event is for; null for church events.',
+        },
       }),
     ),
     nullable: true,

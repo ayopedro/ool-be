@@ -106,6 +106,9 @@ export class DashboardService {
               date: true,
               startsAt: true,
               location: true,
+              // A department's or group's own event: named so it isn't mistaken for a church one.
+              department: { select: { name: true } },
+              group: { select: { name: true } },
             },
           })
         : null,
@@ -190,7 +193,11 @@ export class DashboardService {
             testimonies: testimonyWeeks[index].count,
           })),
       attention,
-      upcomingEvents: events,
+      upcomingEvents: events?.map(({ department, group, ...event }) => ({
+        ...event,
+        /** The department or group the event is for; null for church events. */
+        team: department?.name ?? group?.name ?? null,
+      })),
       celebrations,
       recentActivity:
         audit?.map((event) => ({
