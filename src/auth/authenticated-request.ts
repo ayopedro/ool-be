@@ -21,6 +21,9 @@ export interface AuthenticatedUser {
     photoUrl?: string | null;
     /** When they finished (or skipped) the welcome step; null until then. */
     onboardedAt?: Date | null;
+    /** Their chosen title, and whether to address them by it (in greetings, say). */
+    title?: string | null;
+    addressByTitle?: boolean;
   } | null;
 }
 
