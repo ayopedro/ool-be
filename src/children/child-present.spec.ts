@@ -45,7 +45,7 @@ describe('presentChild', () => {
     expect(presentChild(child('2011-12-13'), now).canHaveAccount).toBe(false);
   });
 
-  it('shows a linked account and its own name and birthday', () => {
+  it('shows a linked account and its own name, with the date of birth on the record', () => {
     const linked = (isActive: boolean) =>
       presentChild(
         {
@@ -54,7 +54,6 @@ describe('presentChild', () => {
             id: 'tolu-member',
             firstName: 'Tolulope',
             lastName: 'Ade',
-            ...sealBirthDate(new Date('2010-02-02T00:00:00Z')),
             user: { isActive },
           },
         },
@@ -66,7 +65,7 @@ describe('presentChild', () => {
     });
     expect(linked(true).account?.status).toBe('joined');
     expect(linked(true).firstName).toBe('Tolulope');
-    expect(linked(true).dateOfBirth).toBe('2010-02-02');
+    expect(linked(true).dateOfBirth).toBe('2010-01-01');
     expect(linked(true).canHaveAccount).toBe(false);
   });
 

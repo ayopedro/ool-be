@@ -10,7 +10,6 @@ import { ADMIN_ONLY_KEY } from '../common/decorators/admin-scopes.decorator';
 import { MemberController } from './member.controller';
 import { UpdateMemberDatesDto, UpdateMemberDto } from './member.dto';
 import { MemberService } from './member.service';
-import { openBirthDate, sealBirthDate } from '../personal-data/birth-date';
 
 const birth = new Date('1990-01-02T00:00:00Z');
 const wedding = new Date('2010-03-04T00:00:00Z');
@@ -27,7 +26,10 @@ function setup(
     lastName: 'Smith',
     phone: null,
     gender: 'UNSPECIFIED',
-    ...sealBirthDate(dates.dateOfBirth),
+    birthMonth: dates.dateOfBirth ? dates.dateOfBirth.getUTCMonth() + 1 : null,
+    birthDay: dates.dateOfBirth?.getUTCDate() ?? null,
+    ageBand: dates.dateOfBirth ? 'AGE_35_44' : null,
+    ageBandSetOn: dates.dateOfBirth ? new Date('2027-01-01T00:00:00Z') : null,
     weddingDate: dates.weddingDate,
     celebrationsVisible: false,
     emailVisible: true,
@@ -78,47 +80,73 @@ function setup(
 }
 
 describe('member special dates', () => {
-  it('atomically permits unset or unchanged dates when updating a profile', async () => {
+  it('checks the wedding date in the database and lets members change their birthday', async () => {
     const { service, updateMany } = setup();
     await service.updateOwn('user', {
-      dateOfBirth: '1990-01-02',
+      birthday: '05-06',
+      ageBand: 'AGE_45_54',
       weddingDate: '2010-03-04',
     });
-    // The same date of birth again is dropped; the wedding date is checked in the database.
-    expect(updateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          id: 'member',
-          AND: [{ OR: [{ weddingDate: null }, { weddingDate: wedding }] }],
-        },
-      }),
-    );
-    const { data } = updateMany.mock.calls[0][0] as {
+    const { where, data } = updateMany.mock.calls[0][0] as {
+      where: unknown;
       data: Record<string, unknown>;
     };
-    expect(data).not.toHaveProperty('encryptedDateOfBirth');
+    // Only the wedding date is set once; the birthday and age range are the member's to change.
+    expect(where).toEqual({
+      id: 'member',
+      AND: [{ OR: [{ weddingDate: null }, { weddingDate: wedding }] }],
+    });
+    expect(data).toMatchObject({
+      birthMonth: 5,
+      birthDay: 6,
+      ageBand: 'AGE_45_54',
+      encryptedDateOfBirth: null,
+    });
+    expect(data.ageBandSetOn).toBeInstanceOf(Date);
   });
 
-  it('only sets an empty date of birth, and stores it encrypted', async () => {
+  it('keeps only the birthday and age range from a full date an older app sends', async () => {
     const { service, updateMany } = setup({
       dateOfBirth: null,
       weddingDate: null,
     });
     await service.updateOwn('user', { dateOfBirth: '1990-01-02' });
-    const { where, data } = updateMany.mock.calls[0][0] as {
-      where: unknown;
+    const { data } = updateMany.mock.calls[0][0] as {
       data: Record<string, unknown>;
     };
-    expect(where).toEqual({
-      id: 'member',
-      AND: [{ encryptedDateOfBirth: null }],
-    });
     expect(data).toMatchObject({
       birthMonth: 1,
       birthDay: 2,
+      encryptedDateOfBirth: null,
     });
-    expect(String(data.encryptedDateOfBirth)).not.toContain('1990');
-    expect(openBirthDate(data.encryptedDateOfBirth as string)).toEqual(birth);
+    expect(data.ageBand).toMatch(/^AGE_/);
+    expect(JSON.stringify(data)).not.toContain('1990');
+  });
+
+  it.each(['02-30', '13-01', '1-2'])(
+    'refuses an impossible birthday: %s',
+    async (birthday) => {
+      const { service } = setup();
+      await expect(
+        service.updateOwn('user', { birthday }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    },
+  );
+
+  it('accepts 29 February and clears the birthday and age range', async () => {
+    const { service, updateMany } = setup();
+    await service.updateOwn('user', { birthday: '02-29' });
+    expect(updateMany.mock.calls[0][0].data).toMatchObject({
+      birthMonth: 2,
+      birthDay: 29,
+    });
+    await service.updateOwn('user', { birthday: null, ageBand: null });
+    expect(updateMany.mock.calls[1][0].data).toMatchObject({
+      birthMonth: null,
+      birthDay: null,
+      ageBand: null,
+      ageBandSetOn: null,
+    });
   });
 
   it('keeps their gender when a member tries to clear it', async () => {
@@ -154,12 +182,7 @@ describe('member special dates', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it.each([
-    { dateOfBirth: '1991-01-02' },
-    { weddingDate: '2011-03-04' },
-    { dateOfBirth: null },
-    { weddingDate: null },
-  ])(
+  it.each([{ weddingDate: '2011-03-04' }, { weddingDate: null }])(
     'reports a conflict when an existing date is changed or cleared: %j',
     async (dto) => {
       const { service } = setup();
@@ -169,40 +192,21 @@ describe('member special dates', () => {
     },
   );
 
-  it('lets members set previously empty dates and then locks them', async () => {
+  it('lets members set an empty wedding date and then locks it', async () => {
     const { service } = setup({ dateOfBirth: null, weddingDate: null });
-    await service.updateOwn('user', {
-      dateOfBirth: '1990-01-02',
-      weddingDate: '2010-03-04',
-    });
-    await expect(
-      service.updateOwn('user', { dateOfBirth: null }),
-    ).rejects.toBeInstanceOf(ConflictException);
+    await service.updateOwn('user', { weddingDate: '2010-03-04' });
     await expect(
       service.updateOwn('user', { weddingDate: '2011-03-04' }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
-  it('allows the admin update path to correct dates', async () => {
+  it('allows the admin update path to correct the wedding date', async () => {
     const { service, updateMany } = setup();
-    await service.updateDates('member', {
-      dateOfBirth: '1991-01-02',
-      weddingDate: null,
-    });
+    await service.updateDates('member', { weddingDate: null });
     expect(updateMany).toHaveBeenCalledWith({
       where: { id: 'member' },
-      data: expect.objectContaining({
-        birthMonth: 1,
-        birthDay: 2,
-        weddingDate: null,
-      }),
+      data: { weddingDate: null },
     });
-    const { data } = updateMany.mock.calls[0][0] as {
-      data: { encryptedDateOfBirth: string };
-    };
-    expect(openBirthDate(data.encryptedDateOfBirth)).toEqual(
-      new Date('1991-01-02T00:00:00Z'),
-    );
   });
 
   it('requires the dedicated scope for reading and correcting dates', () => {
@@ -223,7 +227,7 @@ describe('member special dates', () => {
     ).toBe(true);
   });
 
-  it('rejects date fields on the ordinary member-edit endpoint', async () => {
+  it('rejects date fields on the ordinary member-edit endpoint, and dates of birth on the admin one', async () => {
     const pipe = new ValidationPipe({
       whitelist: true,
       forbidNonWhitelisted: true,
@@ -239,6 +243,6 @@ describe('member special dates', () => {
         { dateOfBirth: '1990-01-02' },
         { type: 'body', metatype: UpdateMemberDatesDto },
       ),
-    ).resolves.toMatchObject({ dateOfBirth: '1990-01-02' });
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

@@ -1,8 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
-import { sealBirthDate } from '../personal-data/birth-date';
 
 const finished = new Date('2026-12-18T10:00:00Z');
 
@@ -14,7 +12,9 @@ function setup(member: Record<string, unknown>) {
         id: 'm1',
         onboardedAt: null,
         gender: 'FEMALE',
-        ...sealBirthDate(new Date('1990-04-02T00:00:00Z')),
+        birthMonth: 4,
+        birthDay: 2,
+        ageBand: 'AGE_35_44',
         ...member,
       }),
       update,
@@ -24,7 +24,7 @@ function setup(member: Record<string, unknown>) {
 }
 
 describe('finishing the welcome step', () => {
-  it('finishes once gender and date of birth are on the profile', async () => {
+  it('finishes once their birthday and age range are on the profile', async () => {
     const { service, update } = setup({});
     await expect(service.finishOnboarding('u1')).resolves.toEqual({
       onboardedAt: finished,
@@ -38,18 +38,22 @@ describe('finishing the welcome step', () => {
     expect(update).toHaveBeenCalled();
   });
 
-  it('needs a date of birth', async () => {
-    const { service } = setup(sealBirthDate(null));
-    await expect(service.finishOnboarding('u1')).rejects.toThrow(
-      /date of birth/,
-    );
-  });
+  it.each([{ birthMonth: null, birthDay: null }, { ageBand: null }])(
+    'needs a birthday and an age range: %j',
+    async (missing) => {
+      const { service } = setup(missing);
+      await expect(service.finishOnboarding('u1')).rejects.toThrow(
+        /birthday and age range/,
+      );
+    },
+  );
 
   it('leaves members who already finished alone', async () => {
     const { service, update } = setup({
       onboardedAt: finished,
       gender: 'UNSPECIFIED',
-      ...sealBirthDate(null),
+      birthMonth: null,
+      ageBand: null,
     });
     await expect(service.finishOnboarding('u1')).resolves.toEqual({
       onboardedAt: finished,

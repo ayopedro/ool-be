@@ -2,7 +2,6 @@ import { NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
-import { sealBirthDate } from '../personal-data/birth-date';
 
 const memberId = '0d9f2c3e-1111-4a5b-8c9d-000000000001';
 
@@ -14,8 +13,10 @@ function record(overrides: Record<string, unknown> = {}) {
     lastName: 'Eze',
     phone: null,
     gender: 'FEMALE',
-    ...sealBirthDate(new Date('1990-12-08T00:00:00Z')),
-    ageVisible: false,
+    birthMonth: 12,
+    birthDay: 8,
+    ageBand: 'AGE_35_44',
+    ageBandSetOn: new Date('2027-01-01T00:00:00Z'),
     weddingDate: new Date('2015-06-20T00:00:00Z'),
     celebrationsVisible: true,
     emailVisible: true,
@@ -97,16 +98,17 @@ describe('member profiles', () => {
   });
 
   it('never shows a member’s age band to other members', async () => {
-    const { members } = service(record({ ageVisible: true }));
+    const { members } = service(record({ ageBand: 'AGE_25_34' }));
     expect(await members.profile('viewer', memberId)).toMatchObject({
       ageBand: null,
     });
   });
 
-  it('counts every member with a date of birth in the age statistics', async () => {
-    const findMany = vi
-      .fn()
-      .mockResolvedValue([sealBirthDate(new Date('1990-06-01T00:00:00Z'))]);
+  it('counts every member with an age range in the age statistics, moved on by the years since', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      { ageBand: 'AGE_25_34', ageBandSetOn: new Date('2027-01-01T00:00:00Z') },
+      { ageBand: 'AGE_25_34', ageBandSetOn: new Date('2017-01-01T00:00:00Z') },
+    ]);
     const prisma = {
       member: {
         count: vi.fn().mockResolvedValue(1),
@@ -117,9 +119,12 @@ describe('member profiles', () => {
     const overview = await new MemberService(prisma).overview();
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { encryptedDateOfBirth: { not: null } },
+        where: { ageBand: { not: null } },
       }),
     );
-    expect(overview.ageBands).toHaveLength(1);
+    expect(overview.ageBands.map((band) => band.ageBand).sort()).toEqual([
+      'AGE_25_34',
+      'AGE_35_44',
+    ]);
   });
 });

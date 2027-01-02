@@ -265,7 +265,12 @@ export const adminMember = object({
 });
 export const ownMember = object({
   ...memberFields,
-  dateOfBirth: { type: 'string', format: 'date', nullable: true },
+  birthday: {
+    type: 'string',
+    nullable: true,
+    example: '03-14',
+    description: 'Day and month (MM-DD); no year is kept.',
+  } satisfies SchemaObject,
   weddingDate: { type: 'string', format: 'date', nullable: true },
   celebrationsVisible: boolean,
   emailVisible: boolean,

@@ -500,12 +500,14 @@ model Member {
   lastName             String
   phone                String?
   gender               MemberGender                  @default(UNSPECIFIED)
+  /// Chosen by the member; with ageBandSetOn, moved on as the years pass. No year of birth is kept.
   ageBand              AgeBand?
+  ageBandSetOn         DateTime?                     @db.Date
+  /// Being emptied at startup into birthMonth, birthDay and ageBand. To be dropped.
   encryptedDateOfBirth String?
-  /// Readable for birthday lists; the year is only in encryptedDateOfBirth.
+  /// For birthday lists. Members keep no year of birth.
   birthMonth           Int?                          @db.SmallInt
   birthDay             Int?                          @db.SmallInt
-  ageVisible           Boolean                       @default(false)
   weddingDate          DateTime?                     @db.Date
   celebrationsVisible  Boolean                       @default(false)
   emailVisible         Boolean                       @default(true)

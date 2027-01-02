@@ -131,8 +131,8 @@ describe.skipIf(!databaseUrl)(
       ).rejects.toMatchObject({ status: 403 });
 
       const writes = await Promise.allSettled([
-        members.updateOwn(userId, { dateOfBirth: '1990-01-02' }),
-        members.updateOwn(userId, { dateOfBirth: '1991-01-02' }),
+        members.updateOwn(userId, { weddingDate: '2010-01-02' }),
+        members.updateOwn(userId, { weddingDate: '2011-01-02' }),
       ]);
       expect(
         writes.filter((result) => result.status === 'fulfilled'),
@@ -140,11 +140,24 @@ describe.skipIf(!databaseUrl)(
       expect(
         writes.filter((result) => result.status === 'rejected'),
       ).toHaveLength(1);
-      await members.updateDates(profile.id, { dateOfBirth: '1992-01-02' });
+      await members.updateDates(profile.id, { weddingDate: '2012-01-02' });
       await expect(
-        members.updateOwn(userId, { dateOfBirth: null }),
+        members.updateOwn(userId, { weddingDate: null }),
       ).rejects.toMatchObject({ status: 409 });
-      expect((await members.own(userId)).dateOfBirth).toBe('1992-01-02');
+      expect((await members.own(userId)).weddingDate).toBe('2012-01-02');
+
+      // From a full date, only the birthday and age range are stored.
+      await members.updateOwn(userId, { dateOfBirth: '1990-01-02' });
+      await members.updateOwn(userId, { birthday: '03-04' });
+      expect(await members.own(userId)).toMatchObject({
+        birthday: '03-04',
+        ageBand: 'AGE_35_44',
+      });
+      const row = await prisma.member.findUniqueOrThrow({
+        where: { id: profile.id },
+      });
+      expect(row.encryptedDateOfBirth).toBeNull();
+      expect(JSON.stringify(row)).not.toContain('1990');
     });
   },
 );

@@ -9,27 +9,19 @@ import * as argon2 from 'argon2';
 import { Prisma } from '../generated/prisma/client';
 import { AgeBand, MemberGender } from '../generated/prisma/enums';
 import { PrismaService } from '../database/prisma.service';
-import { ageBandFor, parseDateOfBirth } from './member-age';
-import { assertOldEnoughForAccount } from '../children/child-age';
+import { parseDateOfBirth } from './member-age';
 import {
-  birthdayOf,
-  openBirthDate,
-  sealBirthDate,
-} from '../personal-data/birth-date';
+  currentAgeBand,
+  formatBirthday,
+  parseBirthday,
+  utcDay,
+  withoutYear,
+} from './member-birthday';
+import { assertOldEnoughForAccount } from '../children/child-age';
+import { birthdayOf } from '../personal-data/birth-date';
 
 const DATES_LOCKED =
-  'Gender, date of birth and wedding date cannot be changed once set. Contact an admin for corrections.';
-
-/** For when the same date of birth is sent again. */
-function withoutBirthDate<T extends object>(data: T) {
-  const {
-    encryptedDateOfBirth: _encrypted,
-    birthMonth: _month,
-    birthDay: _day,
-    ...rest
-  } = data as T & Record<string, unknown>;
-  return rest as T;
-}
+  'Gender and wedding date cannot be changed once set. Contact an admin for corrections.';
 
 /** A member's own date of birth: valid, and old enough to have an account. */
 function ownDateOfBirth(value: string | null) {
@@ -62,7 +54,8 @@ const memberSelect = {
   lastName: true,
   phone: true,
   gender: true,
-  encryptedDateOfBirth: true,
+  ageBand: true,
+  ageBandSetOn: true,
   birthMonth: true,
   birthDay: true,
   weddingDate: true,
@@ -103,7 +96,7 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     gender: member.gender,
     // Age bands are for the church's anonymous statistics: only admins see them per person.
     ageBand: admin
-      ? ageBandFor(openBirthDate(member.encryptedDateOfBirth), now)
+      ? currentAgeBand(member.ageBand, member.ageBandSetOn, now)
       : null,
     ...(admin
       ? { status: status(member.user), lastLogin: member.user.lastLogin }
@@ -237,15 +230,15 @@ export class MemberService {
         }),
         this.prisma.member.groupBy({ by: ['gender'], _count: { _all: true } }),
         this.prisma.member.findMany({
-          // Every member who has added a date of birth counts towards the age statistics.
-          where: { encryptedDateOfBirth: { not: null } },
-          select: { encryptedDateOfBirth: true },
+          // Every member who has given an age range counts towards the age statistics.
+          where: { ageBand: { not: null } },
+          select: { ageBand: true, ageBandSetOn: true },
         }),
       ]);
     const now = new Date();
     const counts = new Map<AgeBand, number>();
-    for (const { encryptedDateOfBirth } of visibleBirthDates) {
-      const band = ageBandFor(openBirthDate(encryptedDateOfBirth), now);
+    for (const { ageBand, ageBandSetOn } of visibleBirthDates) {
+      const band = currentAgeBand(ageBand, ageBandSetOn, now);
       if (band) counts.set(band, (counts.get(band) ?? 0) + 1);
     }
     const ageBands = Object.values(AgeBand)
@@ -267,11 +260,10 @@ export class MemberService {
       select: memberSelect,
     });
     if (!member) throw new NotFoundException('Member profile not found');
-    const dateOfBirth = openBirthDate(member.encryptedDateOfBirth);
     return {
       ...presentMember(member, false),
-      ageBand: ageBandFor(dateOfBirth, new Date()),
-      dateOfBirth: dateOfBirth?.toISOString().slice(0, 10) ?? null,
+      ageBand: currentAgeBand(member.ageBand, member.ageBandSetOn, new Date()),
+      birthday: formatBirthday(member),
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
       celebrationsVisible: member.celebrationsVisible,
       // Your own details are always shown to you, with your sharing choices.
@@ -297,8 +289,8 @@ export class MemberService {
   }
 
   /**
-   * Marks the welcome step as done, so it isn't shown again. Their date of birth must be on their
-   * profile first. The welcome step also asks for gender, where "prefer not to say" stays UNSPECIFIED.
+   * Marks the welcome step as done, so it isn't shown again. Their birthday and age range must be
+   * on their profile first. The welcome step also asks for gender, where "prefer not to say" stays UNSPECIFIED.
    */
   async finishOnboarding(userId: string) {
     const member = await this.prisma.member.findUnique({
@@ -306,14 +298,15 @@ export class MemberService {
       select: {
         id: true,
         onboardedAt: true,
-        encryptedDateOfBirth: true,
+        birthMonth: true,
+        ageBand: true,
       },
     });
     if (!member) throw new NotFoundException('Member profile not found');
     if (member.onboardedAt) return { onboardedAt: member.onboardedAt };
-    if (!member.encryptedDateOfBirth)
+    if (!member.birthMonth || !member.ageBand)
       throw new BadRequestException(
-        'Add your date of birth to finish setting up your profile',
+        'Add your birthday and age range to finish setting up your profile',
       );
     return this.prisma.member.update({
       where: { id: member.id },
@@ -468,25 +461,6 @@ export class MemberService {
     client: Pick<Prisma.TransactionClient, 'member'> = this.prisma,
   ) {
     const checks: Prisma.MemberWhereInput[] = [];
-    // Encrypted values can't be compared in the database.
-    const sealed = (data as { encryptedDateOfBirth?: string | null })
-      .encryptedDateOfBirth;
-    if (sealed !== undefined) {
-      const current = await client.member.findUnique({
-        where: { id },
-        select: { encryptedDateOfBirth: true },
-      });
-      const saved = openBirthDate(current?.encryptedDateOfBirth ?? null);
-      if (saved) {
-        const wanted = openBirthDate(sealed);
-        if (wanted?.getTime() !== saved.getTime())
-          throw new ConflictException(DATES_LOCKED);
-        data = withoutBirthDate(data);
-      } else {
-        // Only while still unset, so two saves at once can't both set it.
-        checks.push({ encryptedDateOfBirth: null });
-      }
-    }
     if (data.weddingDate !== undefined)
       checks.push({
         OR: [
@@ -527,14 +501,10 @@ export class MemberService {
   async adminDates(id: string) {
     const member = await this.prisma.member.findUnique({
       where: { id },
-      select: { encryptedDateOfBirth: true, weddingDate: true },
+      select: { weddingDate: true },
     });
     if (!member) throw new NotFoundException('Member profile not found');
     return {
-      dateOfBirth:
-        openBirthDate(member.encryptedDateOfBirth)
-          ?.toISOString()
-          .slice(0, 10) ?? null,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
     };
   }
@@ -552,15 +522,27 @@ export class MemberService {
 
   private updateData(dto: UpdateOwnMemberDto) {
     // ageVisible is no longer stored: every age band counts towards the statistics.
-    const { dateOfBirth, weddingDate, ...rest } = dto;
+    const { dateOfBirth, birthday, ageBand, weddingDate, ...rest } = dto;
+    const now = new Date();
     const { ageVisible: _ignored, ...fields } = rest as typeof rest & {
       ageVisible?: boolean;
     };
     void _ignored;
     const data = {
       ...fields,
+      // Older apps send a full date: only its day, month and age range are kept.
       ...(dateOfBirth !== undefined
-        ? sealBirthDate(ownDateOfBirth(dateOfBirth))
+        ? withoutYear(ownDateOfBirth(dateOfBirth), now)
+        : {}),
+      ...(birthday !== undefined ? parseBirthday(birthday) : {}),
+      ...(ageBand !== undefined
+        ? { ageBand, ageBandSetOn: ageBand ? utcDay(now) : null }
+        : {}),
+      // Any change to these leaves nothing to convert from an encrypted date of birth.
+      ...(dateOfBirth !== undefined ||
+      birthday !== undefined ||
+      ageBand !== undefined
+        ? { encryptedDateOfBirth: null }
         : {}),
       ...(weddingDate !== undefined
         ? { weddingDate: parseDateOfBirth(weddingDate, 'Wedding date') }
@@ -735,10 +717,12 @@ export class MemberService {
           lastName: 'account',
           phone: null,
           ageBand: null,
-          ...sealBirthDate(null),
+          ageBandSetOn: null,
+          encryptedDateOfBirth: null,
+          birthMonth: null,
+          birthDay: null,
           weddingDate: null,
           calendarToken: null,
-          ageVisible: false,
           celebrationsVisible: false,
           emailVisible: false,
           phoneVisible: false,
