@@ -15,7 +15,7 @@ import {
   ValidateBy,
   ValidateIf,
 } from 'class-validator';
-import { MemberGender } from '../generated/prisma/enums';
+import { AgeBand, MemberGender } from '../generated/prisma/enums';
 import { normalizePhoneNumber } from './phone-number';
 import { PageQueryDto } from '../common/pagination';
 
@@ -108,25 +108,36 @@ export class UpdateMemberDatesDto {
   })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
-  dateOfBirth?: string | null;
-
-  @ApiPropertyOptional({
-    nullable: true,
-    format: 'date',
-    description:
-      'A valid past or current date. Members cannot change it once set.',
-  })
-  @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
   weddingDate?: string | null;
 }
 
 export class UpdateOwnMemberDto extends UpdateMemberDto {
   @ApiPropertyOptional({
     nullable: true,
+    example: '03-14',
+    description:
+      'Day and month as MM-DD, for birthday celebrations. No year is stored.',
+  })
+  @IsOptional()
+  @Matches(/^\d{2}-\d{2}$/)
+  birthday?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: AgeBand,
+    description:
+      "The member's age range, for the church's anonymous statistics. UNDER_18 means 15 to 17.",
+  })
+  @IsOptional()
+  @IsEnum(AgeBand)
+  ageBand?: AgeBand | null;
+
+  @ApiPropertyOptional({
+    deprecated: true,
+    nullable: true,
     format: 'date',
     description:
-      'A valid past or current date. Members cannot change it once set.',
+      'Use birthday and ageBand. From a full date only the day, month and age range are kept; the year is not stored.',
   })
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/)

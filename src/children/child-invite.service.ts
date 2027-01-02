@@ -8,7 +8,7 @@ import { AccountInvitesService } from '../newcomers/account-invites.service';
 import { MIN_ACCOUNT_AGE } from './child-age';
 import { presentChild } from './child-present';
 import { ChildrenService } from './children.service';
-import { sealBirthDate } from '../personal-data/birth-date';
+import { withoutYear } from '../members/member-birthday';
 import type { InviteChildDto } from './children.dto';
 
 /**
@@ -59,8 +59,9 @@ export class ChildInviteService {
     });
     await this.prisma.$transaction([
       this.prisma.member.updateMany({
-        where: { userId: result.userId, encryptedDateOfBirth: null },
-        data: sealBirthDate(new Date(`${child.dateOfBirth}T00:00:00.000Z`)),
+        // Their own profile gets the birthday and age range, never the year.
+        where: { userId: result.userId, birthMonth: null, ageBand: null },
+        data: withoutYear(new Date(`${child.dateOfBirth}T00:00:00.000Z`), now),
       }),
       ...(member
         ? [

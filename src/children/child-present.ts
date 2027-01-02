@@ -14,7 +14,6 @@ export const childSelect = {
       id: true,
       firstName: true,
       lastName: true,
-      encryptedDateOfBirth: true,
       user: { select: { isActive: true } },
     },
   },
@@ -36,7 +35,6 @@ export type ChildRecord = {
     id: string;
     firstName: string;
     lastName: string;
-    encryptedDateOfBirth: string | null;
     user: { isActive: boolean };
   } | null;
   guardians: {
@@ -53,10 +51,9 @@ function utcToday(now: Date) {
 /** A child as their guardians and admins see them. */
 export function presentChild(record: ChildRecord, now = new Date()) {
   const account = record.member ?? null;
-  // Once they have their own account, its name and birthday win.
-  const dateOfBirth =
-    openBirthDate(account?.encryptedDateOfBirth ?? null) ??
-    openBirthDate(record.encryptedDateOfBirth);
+  // Once they have their own account, its name wins. Their date of birth stays on this record:
+  // member profiles keep no year.
+  const dateOfBirth = openBirthDate(record.encryptedDateOfBirth);
   if (!dateOfBirth) throw new Error(`Child ${record.id} has no date of birth`);
   const child = account
     ? {

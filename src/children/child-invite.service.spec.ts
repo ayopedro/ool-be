@@ -3,7 +3,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { AccountInvitesService } from '../newcomers/account-invites.service';
 import { ChildInviteService } from './child-invite.service';
 import type { ChildrenService } from './children.service';
-import { openBirthDate, sealBirthDate } from '../personal-data/birth-date';
+import { sealBirthDate } from '../personal-data/birth-date';
 
 const now = new Date('2026-12-12T10:00:00Z');
 
@@ -55,16 +55,15 @@ describe('ChildInviteService', () => {
       lastName: 'Ade',
     });
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
-      where: { userId: 'new-user', encryptedDateOfBirth: null },
-      data: expect.objectContaining({
+      where: { userId: 'new-user', birthMonth: null, ageBand: null },
+      // Their own profile gets the birthday and age range, not the year.
+      data: {
         birthMonth: 12,
         birthDay: 12,
-      }),
+        ageBand: 'UNDER_18',
+        ageBandSetOn: new Date('2026-12-12T00:00:00Z'),
+      },
     });
-    const sealed = vi.mocked(prisma.member.updateMany).mock.calls[0][0].data;
-    expect(openBirthDate(sealed.encryptedDateOfBirth)).toEqual(
-      new Date('2011-12-12T00:00:00Z'),
-    );
     expect(prisma.child.update).toHaveBeenCalledWith({
       where: { id: 'child' },
       data: { memberId: 'new-member' },

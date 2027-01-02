@@ -229,9 +229,8 @@ export class MemberController {
   @Get('admin/:id/dates')
   @ApiEnvelope(200, {
     type: 'object',
-    required: ['dateOfBirth', 'weddingDate'],
+    required: ['weddingDate'],
     properties: {
-      dateOfBirth: { type: 'string', format: 'date', nullable: true },
       weddingDate: { type: 'string', format: 'date', nullable: true },
     },
   })
@@ -246,9 +245,8 @@ export class MemberController {
   @Audit('member_admin_update')
   @ApiEnvelope(200, {
     type: 'object',
-    required: ['dateOfBirth', 'weddingDate'],
+    required: ['weddingDate'],
     properties: {
-      dateOfBirth: { type: 'string', format: 'date', nullable: true },
       weddingDate: { type: 'string', format: 'date', nullable: true },
     },
   })
