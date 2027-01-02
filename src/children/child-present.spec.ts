@@ -14,6 +14,7 @@ const child = (
   birthDay: birthday[1],
   ageBand,
   ageBandSetOn: new Date(`${ageBandSetOn}T00:00:00Z`),
+  gender: 'MALE',
   birthdayShared: false,
   guardians: [
     { member: { id: 'parent', firstName: 'Mary', lastName: 'Carter' } },
@@ -29,6 +30,7 @@ describe('presentChild', () => {
       name: 'Timothy Carter',
       birthday: '12-20',
       ageBand: 'AGE_5_10',
+      gender: 'MALE',
       canHaveAccount: false,
       grownUp: false,
       nextBirthday: { month: 12, day: 20, date: '2026-12-20', daysAway: 8 },
