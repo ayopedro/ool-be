@@ -26,6 +26,7 @@ import { OptionalAuth } from '../common/decorators/optional-auth.decorator';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
 import { array, object } from '../common/swagger-models';
 import {
+  HandoverDto,
   HelpRequestDto,
   InterestDto,
   ListOffersDto,
@@ -48,7 +49,14 @@ const boolean = { type: 'boolean' } as const;
 const offerType = { type: 'string', enum: ['ITEM', 'SERVICE', 'ROOM'] };
 const offerStatus = {
   type: 'string',
-  enum: ['PENDING', 'APPROVED', 'CHANGES_REQUESTED', 'DECLINED', 'CLOSED'],
+  enum: [
+    'PENDING',
+    'APPROVED',
+    'CHANGES_REQUESTED',
+    'DECLINED',
+    'CLOSED',
+    'TAKEN',
+  ],
 };
 const requestStatus = {
   type: 'string',
@@ -71,20 +79,48 @@ const offerFields = {
   photos: array(text),
   createdAt: date,
 };
+const offerContact = {
+  ...object({
+    method: { type: 'string', enum: ['EMAIL', 'WHATSAPP'] },
+    whatsapp: {
+      ...nullableText,
+      description: 'Digits with the country code, for https://wa.me/<digits>.',
+    },
+    email: nullableText,
+  }),
+  nullable: true,
+  description:
+    'How to reach the person sharing it: only for people who have shown interest, and the owner.',
+};
 const publicOffer = object({
   ...offerFields,
   sharedBy: nullableText,
   interestCount: integer,
+  contact: offerContact,
+  helpedCount: {
+    ...integer,
+    description: 'Services only: how many people it has helped. Never who.',
+  },
   isMine: boolean,
   interested: boolean,
+});
+const handover = object({ id: uuid, name: nullableText, createdAt: date });
+const termsState = object({
+  accepted: boolean,
+  acceptedAt: { ...date, nullable: true },
+  updatedAt: date,
 });
 const offerResult = object({ id: uuid, status: offerStatus });
 const ownOffer = object({
   ...offerFields,
+  contactMethod: { type: 'string', enum: ['EMAIL', 'WHATSAPP'] },
+  whatsappNumber: nullableText,
   status: offerStatus,
   reviewNote: nullableText,
+  handovers: array(handover),
   interests: array(
     object({
+      userId: uuid,
       name: nullableText,
       email: text,
       message: nullableText,
@@ -106,6 +142,7 @@ const reviewOffer = object({
   ownerName: nullableText,
   ownerEmail: text,
   interestCount: integer,
+  handovers: array(object({ name: nullableText, createdAt: date })),
 });
 const reviewRequest = object({
   id: uuid,
@@ -117,7 +154,11 @@ const reviewRequest = object({
   requesterEmail: text,
   requesterPhone: nullableText,
 });
-const interestResult = object({ interested: boolean, interestCount: integer });
+const interestResult = object({
+  interested: boolean,
+  interestCount: integer,
+  contact: offerContact,
+});
 
 @ApiTags('Help Bank')
 @Controller('help-bank')
@@ -142,6 +183,22 @@ export class HelpBankController {
   @ApiErrors(400, 401)
   list(@Query() query: ListOffersDto, @Req() request: AuthenticatedRequest) {
     return this.service.listOffers(query, request.user);
+  }
+
+  @Get('offers/:id')
+  @OptionalAuth()
+  @ApiOperation({
+    summary: 'One approved Help Bank offer',
+    description:
+      'For links to an offer. Your own offers are found at any stage. How to get in touch is included only once you have shown interest.',
+  })
+  @ApiEnvelope(200, object({ ...publicOffer.properties, status: offerStatus }))
+  @ApiErrors(404)
+  offer(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.offer(id, request.user);
   }
 
   @Get('categories')
@@ -209,6 +266,60 @@ export class HelpBankController {
     return this.service.closeOffer(request.user, id);
   }
 
+  @Audit('help_offer_handover')
+  @Post('offers/:id/handovers')
+  @ApiOperation({
+    summary: 'Record who your offer went to',
+    description:
+      'Someone who showed interest, or null for someone else. An item or room comes off the listings as taken; a service stays up and counts the people it has helped. The name is seen only by you, them and the Help Bank team.',
+  })
+  @ApiEnvelope(201, object({ id: uuid, createdAt: date, status: offerStatus }))
+  @ApiErrors(400, 401, 404)
+  addHandover(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: HandoverDto,
+  ) {
+    return this.service.addHandover(request.user, id, dto);
+  }
+
+  @Audit('help_offer_handover_remove')
+  @Delete('offers/:id/handovers/:handoverId')
+  @ApiOperation({
+    summary: 'Undo a record of who your offer went to',
+    description: 'A taken item or room goes back on the listings.',
+  })
+  @ApiEnvelope(200, object({ status: offerStatus }))
+  @ApiErrors(400, 401, 404)
+  removeHandover(
+    @Req() request: RequestWithUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('handoverId', ParseUUIDPipe) handoverId: string,
+  ) {
+    return this.service.removeHandover(request.user, id, handoverId);
+  }
+
+  @Get('terms')
+  @ApiOperation({
+    summary: 'Whether you have agreed to the current Help Bank terms',
+    description:
+      'Sharing, asking for help and showing interest need them agreed; people are asked again when they change.',
+  })
+  @ApiEnvelope(200, termsState)
+  @ApiErrors(401)
+  terms(@Req() request: RequestWithUser) {
+    return this.service.terms(request.user);
+  }
+
+  @Audit('help_bank_terms_accept')
+  @Post('terms')
+  @ApiOperation({ summary: 'Agree to the Help Bank terms' })
+  @ApiEnvelope(201, termsState)
+  @ApiErrors(401, 403)
+  acceptTerms(@Req() request: RequestWithUser) {
+    return this.service.acceptTerms(request.user);
+  }
+
   @Audit('help_offer_interest')
   @Put('offers/:id/interest')
   @ApiOperation({
@@ -264,6 +375,9 @@ export class HelpBankController {
           title: text,
           type: offerType,
           status: offerStatus,
+          sharedBy: nullableText,
+          contact: offerContact,
+          receivedByMe: boolean,
           createdAt: date,
         }),
       ),

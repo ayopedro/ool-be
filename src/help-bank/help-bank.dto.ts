@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
 import {
   IsInt,
+  IsUUID,
   Max,
   Min,
   ArrayMaxSize,
@@ -14,7 +15,11 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { HelpOfferType, HelpRequestStatus } from '../generated/prisma/enums';
+import {
+  HelpContactMethod,
+  HelpOfferType,
+  HelpRequestStatus,
+} from '../generated/prisma/enums';
 import { OffsetQueryDto } from '../common/pagination';
 import { MAX_ITEM_PRICE_PENCE } from './help-bank-policy';
 
@@ -76,6 +81,29 @@ export class OfferDto {
   itemPricePence?: number | null;
 
   @ApiPropertyOptional({
+    enum: HelpContactMethod,
+    default: HelpContactMethod.EMAIL,
+    description:
+      'How people who show interest get in touch: your account email, or WhatsApp. Either is shown only to them.',
+  })
+  @IsOptional()
+  @IsEnum(HelpContactMethod)
+  contactMethod?: HelpContactMethod;
+
+  @ApiPropertyOptional({
+    type: 'string',
+    nullable: true,
+    maxLength: 32,
+    example: '+44 7700 900123',
+    description:
+      'Required for WhatsApp: the number with its country code. Shown only to people who show interest.',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  whatsappNumber?: string | null;
+
+  @ApiPropertyOptional({
     maxLength: 60,
     nullable: true,
     description:
@@ -110,6 +138,19 @@ export class InterestDto {
   @IsString()
   @MaxLength(500)
   message?: string | null;
+}
+
+export class HandoverDto {
+  @ApiPropertyOptional({
+    type: 'string',
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Someone who showed interest, or null (or left out) for someone outside the Help Bank.',
+  })
+  @ValidateIf((_dto, value: unknown) => value !== undefined && value !== null)
+  @IsUUID()
+  recipientUserId?: string | null;
 }
 
 export class HelpRequestDto {
@@ -155,13 +196,32 @@ export class ListOffersDto extends OffsetQueryDto({ max: 48, default: 24 }) {
 
 export class ReviewListDto {
   @ApiPropertyOptional({
-    enum: ['PENDING', 'APPROVED', 'CHANGES_REQUESTED', 'DECLINED', 'CLOSED'],
+    enum: [
+      'PENDING',
+      'APPROVED',
+      'CHANGES_REQUESTED',
+      'DECLINED',
+      'CLOSED',
+      'TAKEN',
+    ],
     default: 'PENDING',
   })
   @IsOptional()
-  @IsIn(['PENDING', 'APPROVED', 'CHANGES_REQUESTED', 'DECLINED', 'CLOSED'])
-  status: 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED' | 'DECLINED' | 'CLOSED' =
-    'PENDING';
+  @IsIn([
+    'PENDING',
+    'APPROVED',
+    'CHANGES_REQUESTED',
+    'DECLINED',
+    'CLOSED',
+    'TAKEN',
+  ])
+  status:
+    | 'PENDING'
+    | 'APPROVED'
+    | 'CHANGES_REQUESTED'
+    | 'DECLINED'
+    | 'CLOSED'
+    | 'TAKEN' = 'PENDING';
 }
 
 export class ReviewDecisionDto {

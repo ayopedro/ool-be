@@ -22,6 +22,7 @@ type DepartmentWallAccess = WallAccess & { departmentId: string };
 @Injectable()
 export class DepartmentWallService extends WallService<DepartmentWallAccess> {
   protected readonly ownerColumn = 'departmentId';
+  protected readonly reactionColumn = 'departmentPostId';
   protected readonly postDenied = 'Only members of this department can post';
 
   constructor(

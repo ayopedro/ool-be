@@ -34,8 +34,16 @@ export enum FeedType {
   FELLOWSHIP_POST = 'FELLOWSHIP_POST',
   MEMBER_POST = 'MEMBER_POST',
   RECOGNITION = 'RECOGNITION',
+  /** Group and department wall posts: never listed in the feed, but they take reactions. */
+  GROUP_POST = 'GROUP_POST',
+  DEPARTMENT_POST = 'DEPARTMENT_POST',
 }
 const feedTypes = Object.values(FeedType);
+/** Kinds that only live on a wall and never appear in the feed itself. */
+const wallOnly = new Set<FeedType>([
+  FeedType.GROUP_POST,
+  FeedType.DEPARTMENT_POST,
+]);
 /** Feed items that take comments. Fellowship posts use replies on the fellowship wall instead. */
 /** Announcements only take reactions; member posts and recognitions also take comments. */
 const commentSource = {
@@ -52,6 +60,8 @@ const reactionSource = {
   FELLOWSHIP_POST: 'fellowshipPostId',
   MEMBER_POST: 'memberPostId',
   RECOGNITION: 'recognitionId',
+  GROUP_POST: 'groupPostId',
+  DEPARTMENT_POST: 'departmentPostId',
 } as const;
 type FeedCursor = {
   createdAt: string | null;
@@ -93,6 +103,8 @@ type ReactionSource = {
   fellowshipPostId: string | null;
   memberPostId: string | null;
   recognitionId: string | null;
+  groupPostId?: string | null;
+  departmentPostId?: string | null;
 };
 
 @Injectable()
@@ -129,11 +141,13 @@ export class FeedService {
     // House fellowship posts stay on their fellowship's wall, so the main feed isn't crowded
     // with them; they still show under "My posts" and open (and take reactions) one at a time.
     const wants = (type: FeedType) =>
-      only.item
-        ? only.item.type === type
-        : onlyMine
-          ? type === FeedType.MEMBER_POST || type === FeedType.FELLOWSHIP_POST
-          : type !== FeedType.FELLOWSHIP_POST;
+      wallOnly.has(type)
+        ? false
+        : only.item
+          ? only.item.type === type
+          : onlyMine
+            ? type === FeedType.MEMBER_POST || type === FeedType.FELLOWSHIP_POST
+            : type !== FeedType.FELLOWSHIP_POST;
     const idWhere = (type: FeedType) =>
       only.item?.type === type ? { id: only.item.sourceId } : {};
     const authorWhere = onlyMine
@@ -497,6 +511,15 @@ export class FeedService {
             fellowshipPostId: sourceId,
           },
         },
+        GROUP_POST: {
+          memberId_groupPostId: { memberId: member.id, groupPostId: sourceId },
+        },
+        DEPARTMENT_POST: {
+          memberId_departmentPostId: {
+            memberId: member.id,
+            departmentPostId: sourceId,
+          },
+        },
       }[type];
       const existing = await this.prisma.feedReaction.findUnique({
         where,
@@ -607,6 +630,40 @@ export class FeedService {
             fellowshipId: true,
             author: { select: { userId: true } },
           },
+        });
+        break;
+      case FeedType.GROUP_POST:
+        // Members and the leader of the group, as on its wall.
+        visible = await this.prisma.groupPost.findFirst({
+          where: {
+            id: sourceId,
+            parentId: null,
+            author: { user: ACTIVE_USER },
+            group: {
+              archivedAt: null,
+              OR: [
+                { members: { some: { memberId: member.id } } },
+                { leaderMemberId: member.id },
+              ],
+            },
+          },
+          select: { id: true, author: { select: { userId: true } } },
+        });
+        break;
+      case FeedType.DEPARTMENT_POST:
+        visible = await this.prisma.departmentPost.findFirst({
+          where: {
+            id: sourceId,
+            parentId: null,
+            author: { user: ACTIVE_USER },
+            department: {
+              OR: [
+                { memberships: { some: { memberId: member.id } } },
+                { leaderMemberId: member.id },
+              ],
+            },
+          },
+          select: { id: true, author: { select: { userId: true } } },
         });
         break;
     }
@@ -775,7 +832,11 @@ export class FeedService {
         preview: withoutMentionMarkup(body),
       });
     }
-    if (type !== FeedType.FELLOWSHIP_POST)
+    if (
+      type === FeedType.ANNOUNCEMENT ||
+      type === FeedType.MEMBER_POST ||
+      type === FeedType.RECOGNITION
+    )
       await this.notifications.mentioned({
         memberIds: mentionedMemberIds(body),
         actorMemberId: member.id,

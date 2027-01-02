@@ -15,8 +15,10 @@ import {
   missingRoomDetails,
   statusAfterOwnerEdit,
   validOfferPhotos,
+  whatsappDigits,
 } from './help-bank-policy';
 import type {
+  HandoverDto,
   HelpRequestDto,
   InterestDto,
   ListOffersDto,
@@ -27,6 +29,11 @@ import type {
 } from './help-bank.dto';
 import { offsetResult, offsetWindow } from '../common/pagination';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  HELP_BANK_TERMS_UPDATED,
+  hasCurrentTerms,
+  takesOneRecipient,
+} from './help-bank-terms';
 
 /** What the person who shared an offer is told about the review. */
 export function reviewNotice(
@@ -64,9 +71,29 @@ const publicOfferSelect = {
   photos: true,
   createdAt: true,
   ownerUserId: true,
-  owner: { select: { member: { select: { firstName: true } } } },
-  _count: { select: { interests: true } },
+  contactMethod: true,
+  whatsappNumber: true,
+  owner: { select: { email: true, member: { select: { firstName: true } } } },
+  _count: { select: { interests: true, handovers: true } },
 } satisfies Prisma.HelpOfferSelect;
+
+/**
+ * How to reach the person sharing an offer: their WhatsApp number or their email, whichever they
+ * chose. Only for people who have shown interest (and the owner); everyone else gets null.
+ */
+export function offerContact(offer: {
+  contactMethod: 'EMAIL' | 'WHATSAPP';
+  whatsappNumber: string | null;
+  owner: { email: string };
+}) {
+  return offer.contactMethod === 'WHATSAPP' && offer.whatsappNumber
+    ? {
+        method: 'WHATSAPP' as const,
+        whatsapp: offer.whatsappNumber,
+        email: null,
+      }
+    : { method: 'EMAIL' as const, whatsapp: null, email: offer.owner.email };
+}
 
 type PublicOfferRecord = Prisma.HelpOfferGetPayload<{
   select: typeof publicOfferSelect;
@@ -111,7 +138,13 @@ export class HelpBankService {
       photos: offer.photos,
       createdAt: offer.createdAt,
       sharedBy: offer.owner.member?.firstName ?? null,
+      contact:
+        viewerId === offer.ownerUserId || interested?.has(offer.id)
+          ? offerContact(offer)
+          : null,
       interestCount: offer._count.interests,
+      // Services stay up and say how many they've helped; never who.
+      helpedCount: offer.type === 'SERVICE' ? offer._count.handovers : 0,
       isMine: viewerId === offer.ownerUserId,
       interested: interested?.has(offer.id) ?? false,
     };
@@ -195,6 +228,10 @@ export class HelpBankService {
       throw new BadRequestException(
         'Rooms need a general location and when they’re available',
       );
+    if (dto.contactMethod === 'WHATSAPP' && !whatsappDigits(dto.whatsappNumber))
+      throw new BadRequestException(
+        'Add your WhatsApp number with the country code, such as +44 7700 900123',
+      );
     if (missingPrice(dto))
       throw new BadRequestException(
         dto.type === 'ITEM'
@@ -216,6 +253,36 @@ export class HelpBankService {
       roomAvailability: room ? (dto.roomAvailability ?? null) : null,
       itemPricePence: dto.type === 'ITEM' ? (dto.itemPricePence ?? null) : null,
       photos: dto.photos ?? [],
+      contactMethod: dto.contactMethod ?? 'EMAIL',
+      whatsappNumber:
+        dto.contactMethod === 'WHATSAPP'
+          ? whatsappDigits(dto.whatsappNumber)
+          : null,
+    };
+  }
+
+  /** One live offer, for a link to it (say, in a WhatsApp message); your own at any stage. */
+  async offer(id: string, viewer?: AuthenticatedUser) {
+    const offer = await this.prisma.helpOffer.findUnique({
+      where: { id },
+      select: { ...publicOfferSelect, status: true },
+    });
+    if (
+      !offer ||
+      (offer.status !== 'APPROVED' && offer.ownerUserId !== viewer?.id)
+    )
+      throw new NotFoundException('Offer not found');
+    const interested =
+      viewer &&
+      (await this.prisma.helpInterest.findUnique({
+        where: { offerId_userId: { offerId: id, userId: viewer.id } },
+        select: { offerId: true },
+      }))
+        ? new Set([id])
+        : undefined;
+    return {
+      ...this.presentOffer(offer, viewer?.id, interested),
+      status: offer.status,
     };
   }
 
@@ -224,8 +291,40 @@ export class HelpBankService {
     return this.uploads.image(file, STORAGE_FOLDERS.helpBank);
   }
 
-  async createOffer(user: AuthenticatedUser, dto: OfferDto) {
+  /** Whether the person has agreed to the current Help Bank terms. */
+  async terms(user: AuthenticatedUser) {
+    const row = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { helpBankTermsAcceptedAt: true },
+    });
+    const acceptedAt = row?.helpBankTermsAcceptedAt ?? null;
+    return {
+      accepted: hasCurrentTerms(acceptedAt),
+      acceptedAt,
+      updatedAt: HELP_BANK_TERMS_UPDATED,
+    };
+  }
+
+  async acceptTerms(user: AuthenticatedUser) {
     this.requireMember(user);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { helpBankTermsAcceptedAt: new Date() },
+    });
+    return this.terms(user);
+  }
+
+  /** Sharing, asking and showing interest all need the terms agreed first. */
+  private async requireTerms(user: AuthenticatedUser) {
+    this.requireMember(user);
+    if (!(await this.terms(user)).accepted)
+      throw new ForbiddenException(
+        'Please read and accept the Help Bank terms first',
+      );
+  }
+
+  async createOffer(user: AuthenticatedUser, dto: OfferDto) {
+    await this.requireTerms(user);
     this.validateOffer(dto);
     const offer = await this.prisma.helpOffer.create({
       data: { ...this.offerData(dto), ownerUserId: user.id },
@@ -245,8 +344,13 @@ export class HelpBankService {
   }
 
   async updateOffer(user: AuthenticatedUser, id: string, dto: OfferDto) {
+    await this.requireTerms(user);
     this.validateOffer(dto);
     const offer = await this.ownOffer(user, id);
+    if (offer.status === 'TAKEN')
+      throw new BadRequestException(
+        'This has already gone to someone. Undo that first to change it.',
+      );
     return this.prisma.helpOffer.update({
       where: { id },
       data: {
@@ -274,10 +378,17 @@ export class HelpBankService {
     interested: boolean,
     dto?: InterestDto,
   ) {
-    this.requireMember(user);
+    if (interested) await this.requireTerms(user);
+    else this.requireMember(user);
     const offer = await this.prisma.helpOffer.findUnique({
       where: { id },
-      select: { status: true, ownerUserId: true },
+      select: {
+        status: true,
+        ownerUserId: true,
+        contactMethod: true,
+        whatsappNumber: true,
+        owner: { select: { email: true } },
+      },
     });
     if (!offer || offer.status !== 'APPROVED')
       throw new NotFoundException('Offer not found');
@@ -299,11 +410,104 @@ export class HelpBankService {
     const interestCount = await this.prisma.helpInterest.count({
       where: { offerId: id },
     });
-    return { interested, interestCount };
+    // Once interested, they can get in touch the way the person sharing chose.
+    return {
+      interested,
+      interestCount,
+      contact: interested ? offerContact(offer) : null,
+    };
+  }
+
+  /**
+   * Records who an offer went to: someone who showed interest, or someone else (null). An item or
+   * room then comes off the listings as taken; a service stays up and counts the people helped.
+   * The name stays between the owner, the recipient and the Help Bank team.
+   */
+  async addHandover(user: AuthenticatedUser, id: string, dto: HandoverDto) {
+    const offer = await this.prisma.helpOffer.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        type: true,
+        title: true,
+        status: true,
+        ownerUserId: true,
+        owner: { select: { member: { select: { firstName: true } } } },
+      },
+    });
+    if (!offer || offer.ownerUserId !== user.id)
+      throw new NotFoundException('Offer not found');
+    if (offer.status !== 'APPROVED')
+      throw new BadRequestException(
+        offer.status === 'TAKEN'
+          ? 'This has already gone to someone'
+          : 'Only live offers can be marked as taken',
+      );
+    const recipientUserId = dto.recipientUserId ?? null;
+    if (recipientUserId) {
+      const interest = await this.prisma.helpInterest.findUnique({
+        where: { offerId_userId: { offerId: id, userId: recipientUserId } },
+        select: { userId: true },
+      });
+      if (!interest)
+        throw new BadRequestException(
+          'Choose someone who showed interest, or someone else',
+        );
+      const already = await this.prisma.helpHandover.findFirst({
+        where: { offerId: id, recipientUserId },
+        select: { id: true },
+      });
+      if (already)
+        throw new BadRequestException('You have already recorded this person');
+    }
+    const one = takesOneRecipient(offer.type);
+    const handover = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.helpHandover.create({
+        data: { offerId: id, recipientUserId },
+        select: { id: true, createdAt: true },
+      });
+      if (one)
+        await tx.helpOffer.update({
+          where: { id },
+          data: { status: 'TAKEN' },
+        });
+      return created;
+    });
+    if (recipientUserId) {
+      const giver = offer.owner.member?.firstName ?? 'Someone';
+      await this.notifications.helpBank({
+        recipientUserId,
+        offerId: id,
+        title: one ? 'It’s yours' : 'Thank you for using the Help Bank',
+        body: one
+          ? `${giver} has marked “${offer.title}” as gone to you.`
+          : `${giver} has noted that “${offer.title}” helped you.`,
+      });
+    }
+    return { ...handover, status: one ? 'TAKEN' : offer.status };
+  }
+
+  /** Takes back a record made by mistake; a taken item or room goes back on the listings. */
+  async removeHandover(
+    user: AuthenticatedUser,
+    id: string,
+    handoverId: string,
+  ) {
+    const offer = await this.ownOffer(user, id);
+    const result = await this.prisma.helpHandover.deleteMany({
+      where: { id: handoverId, offerId: id },
+    });
+    if (!result.count) throw new NotFoundException('Record not found');
+    if (offer.status === 'TAKEN')
+      await this.prisma.helpOffer.update({
+        where: { id },
+        data: { status: 'APPROVED' },
+      });
+    return { status: offer.status === 'TAKEN' ? 'APPROVED' : offer.status };
   }
 
   async createRequest(user: AuthenticatedUser, dto: HelpRequestDto) {
-    this.requireMember(user);
+    await this.requireTerms(user);
     return this.prisma.helpRequest.create({
       data: { userId: user.id, title: dto.title, details: dto.details },
       select: { id: true, status: true },
@@ -326,9 +530,23 @@ export class HelpBankService {
           roomAvailability: true,
           itemPricePence: true,
           photos: true,
+          contactMethod: true,
+          whatsappNumber: true,
           status: true,
           reviewNote: true,
           createdAt: true,
+          handovers: {
+            orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              createdAt: true,
+              recipient: {
+                select: {
+                  member: { select: { firstName: true, lastName: true } },
+                },
+              },
+            },
+          },
           interests: {
             orderBy: { createdAt: 'desc' },
             select: {
@@ -336,6 +554,7 @@ export class HelpBankService {
               createdAt: true,
               user: {
                 select: {
+                  id: true,
                   email: true,
                   member: { select: { firstName: true, lastName: true } },
                 },
@@ -361,16 +580,41 @@ export class HelpBankService {
         select: {
           createdAt: true,
           offer: {
-            select: { id: true, title: true, type: true, status: true },
+            select: {
+              id: true,
+              title: true,
+              type: true,
+              status: true,
+              contactMethod: true,
+              whatsappNumber: true,
+              owner: {
+                select: {
+                  email: true,
+                  member: { select: { firstName: true } },
+                },
+              },
+              handovers: {
+                where: { recipientUserId: user.id },
+                select: { id: true },
+                take: 1,
+              },
+            },
           },
         },
       }),
     ]);
     return {
-      offers: offers.map(({ interests: list, ...offer }) => ({
+      offers: offers.map(({ interests: list, handovers, ...offer }) => ({
         ...offer,
+        // Who it went to: private to the owner (and the recipient and the Help Bank team).
+        handovers: handovers.map((handover) => ({
+          id: handover.id,
+          name: handover.recipient ? fullName(handover.recipient.member) : null,
+          createdAt: handover.createdAt,
+        })),
         // People who show interest agree to share their name and email with the person offering.
         interests: list.map((interest) => ({
+          userId: interest.user.id,
           name: fullName(interest.user.member),
           email: interest.user.email,
           message: interest.message,
@@ -378,10 +622,23 @@ export class HelpBankService {
         })),
       })),
       requests,
-      interests: interests.map((interest) => ({
-        ...interest.offer,
-        createdAt: interest.createdAt,
-      })),
+      interests: interests.map(({ offer, createdAt }) => {
+        const { handovers, contactMethod, whatsappNumber, owner, ...rest } =
+          offer;
+        const receivedByMe = handovers.length > 0;
+        return {
+          ...rest,
+          sharedBy: owner.member?.firstName ?? null,
+          // Still reachable while it's up, or once it has gone to them.
+          contact:
+            offer.status === 'APPROVED' || receivedByMe
+              ? offerContact({ contactMethod, whatsappNumber, owner })
+              : null,
+          // Whether it went to them (or, for a service, helped them).
+          receivedByMe,
+          createdAt,
+        };
+      }),
     };
   }
 
@@ -416,13 +673,29 @@ export class HelpBankService {
           },
         },
         _count: { select: { interests: true } },
+        handovers: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            createdAt: true,
+            recipient: {
+              select: {
+                member: { select: { firstName: true, lastName: true } },
+              },
+            },
+          },
+        },
       },
     });
-    return offers.map(({ owner, _count, ...offer }) => ({
+    return offers.map(({ owner, _count, handovers, ...offer }) => ({
       ...offer,
       ownerName: fullName(owner.member),
       ownerEmail: owner.email,
       interestCount: _count.interests,
+      // The Help Bank team can see who things went to.
+      handovers: handovers.map((handover) => ({
+        name: handover.recipient ? fullName(handover.recipient.member) : null,
+        createdAt: handover.createdAt,
+      })),
     }));
   }
 
@@ -442,7 +715,7 @@ export class HelpBankService {
       },
       select: { id: true, status: true, reviewNote: true },
     });
-    await this.notifications.helpBankReviewed({
+    await this.notifications.helpBank({
       recipientUserId: offer.ownerUserId,
       offerId: offer.id,
       ...reviewNotice(offer.title, dto.decision, reviewed.reviewNote),

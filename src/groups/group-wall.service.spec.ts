@@ -129,3 +129,56 @@ describe('GroupWallService access', () => {
     );
   });
 });
+
+describe('GroupWallService reactions', () => {
+  it('shows reaction counts and your own reaction on top-level posts', async () => {
+    const author = {
+      id: 'member-2',
+      userId: 'user-2',
+      firstName: 'Ruth',
+      lastName: 'Hart',
+      title: null,
+      addressByTitle: false,
+      photoUrl: null,
+    };
+    const post = {
+      id: 'post-1',
+      parentId: null,
+      content: 'See you Sunday',
+      images: [],
+      createdAt: new Date('2027-01-20'),
+      author,
+    };
+    const prisma = {
+      group: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: 'g1',
+          access: 'open',
+          members: [{ memberId: 'member-1' }],
+        }),
+      },
+      groupPost: {
+        findMany: vi
+          .fn()
+          .mockImplementation(({ where }) => (where.parentId ? [] : [post])),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      feedReaction: {
+        groupBy: vi
+          .fn()
+          .mockResolvedValue([
+            { groupPostId: 'post-1', reaction: 'LOVE', _count: { _all: 2 } },
+          ]),
+        findMany: vi
+          .fn()
+          .mockResolvedValue([{ groupPostId: 'post-1', reaction: 'LOVE' }]),
+      },
+    } as unknown as PrismaService;
+    const walls = new GroupWallService(prisma, {} as NotificationsService);
+    const { items } = await walls.posts(member, 'youth');
+    expect(items[0]).toMatchObject({
+      reactionCounts: { LOVE: 2, LIKE: 0 },
+      myReaction: 'LOVE',
+    });
+  });
+});
