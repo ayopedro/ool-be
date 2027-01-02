@@ -4,7 +4,7 @@ import type { PrismaService } from '../database/prisma.service';
 import { MemberService } from './member.service';
 import { coupleName } from './celebrations';
 import { UpdateOwnMemberDto } from './member.dto';
-import { memberName } from './member-name';
+import { greetingName, memberName } from './member-name';
 
 const david = {
   firstName: 'David',
@@ -20,6 +20,12 @@ describe('member titles', () => {
       'David Matthews',
     );
     expect(memberName({ ...david, title: null })).toBe('David Matthews');
+  });
+
+  it('greets them in emails with their title and first name when they chose it', () => {
+    expect(greetingName(david)).toBe('Deacon David');
+    expect(greetingName({ ...david, addressByTitle: false })).toBe('David');
+    expect(greetingName({ ...david, title: null })).toBe('David');
   });
 
   it('names a couple in full when either uses a title', () => {

@@ -27,29 +27,25 @@ function setup() {
       upsert: vi.fn(),
     },
     member: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            id: MEMBER,
-            userId: 'u1',
-            firstName: 'Grace',
-            user: { email: 'grace@example.com' },
-          },
-        ]),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: MEMBER,
+          userId: 'u1',
+          firstName: 'Grace',
+          user: { email: 'grace@example.com' },
+        },
+      ]),
       findUnique: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     announcement: {
-      findMany: vi
-        .fn()
-        .mockResolvedValue([
-          {
-            id: 'a1',
-            title: 'Harvest Sunday',
-            body: 'Bring a gift for the food bank.',
-          },
-        ]),
+      findMany: vi.fn().mockResolvedValue([
+        {
+          id: 'a1',
+          title: 'Harvest Sunday',
+          body: 'Bring a gift for the food bank.',
+        },
+      ]),
     },
     eventReminder: {
       findMany: vi.fn().mockResolvedValue([{ eventId: 'e1' }]),

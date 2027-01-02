@@ -21,6 +21,17 @@ export function memberName(member: NamedMember) {
     : name;
 }
 
+/** How emails greet them: "Deacon David" when they chose to be addressed by their title. */
+export function greetingName(member: {
+  firstName: string;
+  title: string | null;
+  addressByTitle: boolean;
+}) {
+  return member.addressByTitle && member.title
+    ? `${member.title} ${member.firstName}`
+    : member.firstName;
+}
+
 /** The titles members choose from. The website and app offer the same list. */
 export const MEMBER_TITLES = [
   'Mr',
