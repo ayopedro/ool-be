@@ -10,6 +10,7 @@ import type { PrismaService } from '../database/prisma.service';
 import type { Prisma } from '../generated/prisma/client';
 import { notBlockedBy } from '../safety/blocks';
 import { postBody } from './post-images';
+import { memberName } from '../members/member-name';
 
 const REPLY_PREVIEW_LIMIT = 3;
 const REPLY_PAGE_LIMIT = 20;
@@ -20,6 +21,8 @@ export const wallAuthor = {
     userId: true,
     firstName: true,
     lastName: true,
+    title: true,
+    addressByTitle: true,
     photoUrl: true,
   },
 } as const;
@@ -36,6 +39,8 @@ export type WallPost = {
     userId: string;
     firstName: string;
     lastName: string;
+    title: string | null;
+    addressByTitle: boolean;
     photoUrl: string | null;
   };
 };
@@ -123,7 +128,7 @@ export abstract class WallService<A extends WallAccess> {
       createdAt: post.createdAt,
       author: {
         id: post.author.id,
-        name: `${post.author.firstName} ${post.author.lastName}`.trim(),
+        name: memberName(post.author),
         photoUrl: post.author.photoUrl,
       },
       isOwner: post.author.userId === viewerUserId,

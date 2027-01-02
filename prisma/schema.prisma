@@ -498,6 +498,10 @@ model Member {
   userId               String                        @unique
   firstName            String
   lastName             String
+  /// Chosen by the member, such as "Mrs", "Dr" or "Deacon".
+  title                String?                       @db.VarChar(30)
+  /// Show the title with their name across Oasis Connect.
+  addressByTitle       Boolean                       @default(false)
   phone                String?
   gender               MemberGender                  @default(UNSPECIFIED)
   /// Chosen by the member; with ageBandSetOn, moved on as the years pass. No year of birth is kept.
@@ -510,8 +514,9 @@ model Member {
   birthDay             Int?                          @db.SmallInt
   weddingDate          DateTime?                     @db.Date
   celebrationsVisible  Boolean                       @default(false)
-  emailVisible         Boolean                       @default(true)
-  phoneVisible         Boolean                       @default(true)
+  /// Hidden from other members unless the member chooses to show them.
+  emailVisible         Boolean                       @default(false)
+  phoneVisible         Boolean                       @default(false)
   /// Their profile photo in the storage bucket, if they've added one. Members-only.
   photoUrl             String?
   /// When they finished or skipped the welcome step in Oasis Connect. Null shows it.

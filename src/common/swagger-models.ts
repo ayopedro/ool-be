@@ -265,6 +265,8 @@ export const adminMember = object({
 });
 export const ownMember = object({
   ...memberFields,
+  title: nullableText,
+  addressByTitle: boolean,
   birthday: {
     type: 'string',
     nullable: true,

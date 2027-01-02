@@ -36,10 +36,18 @@ import {
 import { notBlockedBy } from '../safety/blocks';
 import { postBody } from '../walls/post-images';
 import { retryOnConflict } from '../database/retry-on-conflict';
+import { memberName, type NamedMember } from '../members/member-name';
 
 const fellowshipInclude = {
   leader: {
-    select: { id: true, userId: true, firstName: true, lastName: true },
+    select: {
+      id: true,
+      userId: true,
+      firstName: true,
+      lastName: true,
+      title: true,
+      addressByTitle: true,
+    },
   },
   _count: { select: { memberships: true } },
 } satisfies Prisma.FellowshipInclude;
@@ -241,12 +249,28 @@ export class FellowshipsService {
     const fellowship = await this.prisma.fellowship.findUnique({
       where: { id: fellowshipId },
       select: {
-        leader: { select: { id: true, firstName: true, lastName: true } },
+        leader: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
+        },
         memberships: {
           select: {
             createdAt: true,
             permissions: true,
-            member: { select: { id: true, firstName: true, lastName: true } },
+            member: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                title: true,
+                addressByTitle: true,
+              },
+            },
           },
         },
       },
@@ -435,14 +459,19 @@ export class FellowshipsService {
       }),
       this.prisma.member.findUnique({
         where: { id: requesterId },
-        select: { firstName: true, lastName: true },
+        select: {
+          firstName: true,
+          lastName: true,
+          title: true,
+          addressByTitle: true,
+        },
       }),
     ]);
     if (!fellowship?.leader || !requester) return;
     await this.notifications.membership({
       recipientUserId: fellowship.leader.userId,
       title: 'New membership request',
-      body: `${requester.firstName} ${requester.lastName} asked to join ${fellowship.name}.`,
+      body: `${memberName(requester)} asked to join ${fellowship.name}.`,
       kind: 'FELLOWSHIP',
       id: fellowshipId,
     });
@@ -494,6 +523,8 @@ export class FellowshipsService {
             userId: true,
             firstName: true,
             lastName: true,
+            title: true,
+            addressByTitle: true,
           },
         },
       },
@@ -586,7 +617,14 @@ export class FellowshipsService {
       take: limit + 1,
       include: {
         author: {
-          select: { id: true, userId: true, firstName: true, lastName: true },
+          select: {
+            id: true,
+            userId: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
         },
       },
     });
@@ -661,7 +699,14 @@ export class FellowshipsService {
       take: limit + 1,
       include: {
         author: {
-          select: { id: true, userId: true, firstName: true, lastName: true },
+          select: {
+            id: true,
+            userId: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
         },
       },
     });
@@ -687,7 +732,14 @@ export class FellowshipsService {
         },
         include: {
           author: {
-            select: { id: true, userId: true, firstName: true, lastName: true },
+            select: {
+              id: true,
+              userId: true,
+              firstName: true,
+              lastName: true,
+              title: true,
+              addressByTitle: true,
+            },
           },
         },
       });
@@ -719,7 +771,14 @@ export class FellowshipsService {
         },
         include: {
           author: {
-            select: { id: true, userId: true, firstName: true, lastName: true },
+            select: {
+              id: true,
+              userId: true,
+              firstName: true,
+              lastName: true,
+              title: true,
+              addressByTitle: true,
+            },
           },
         },
       });
@@ -849,9 +908,7 @@ export class FellowshipsService {
   ) {
     const signedIn = state !== null;
     const inside = state === 'MEMBER' || state === 'LEADER' || asManager;
-    const leaderName = item.leader
-      ? `${item.leader.firstName} ${item.leader.lastName}`.trim()
-      : null;
+    const leaderName = item.leader ? memberName(item.leader) : null;
     return {
       id: item.id,
       slug: item.slug,
@@ -883,7 +940,7 @@ export class FellowshipsService {
     content: string;
     images: string[];
     createdAt: Date;
-    author: { id: string; userId: string; firstName: string; lastName: string };
+    author: NamedMember & { id: string; userId: string };
   }) {
     return {
       id: post.id,
@@ -894,7 +951,7 @@ export class FellowshipsService {
       author: {
         id: post.author.userId,
         memberId: post.author.id,
-        displayName: `${post.author.firstName} ${post.author.lastName}`.trim(),
+        displayName: memberName(post.author),
       },
     };
   }

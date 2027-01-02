@@ -1,3 +1,5 @@
+import { memberName } from './member-name';
+
 export enum CelebrationType {
   BIRTHDAY = 'BIRTHDAY',
   WEDDING_ANNIVERSARY = 'WEDDING_ANNIVERSARY',
@@ -7,6 +9,9 @@ export type CelebrationSource = {
   id: string;
   firstName: string;
   lastName: string;
+  /** Members may be addressed by a title; children aren't. */
+  title?: string | null;
+  addressByTitle?: boolean;
   dateOfBirth: Date | null;
   weddingDate: Date | null;
   /** Their confirmed spouse, whose anniversary is the same one. */
@@ -29,11 +34,27 @@ export type Celebration = {
   partner?: Partner;
 };
 
-/** "Ada & Tobi Bello", or "Ada Bello & Tobi Adeyemi" when their surnames differ. */
-export function coupleName(
-  a: { firstName: string; lastName: string },
-  b: { firstName: string; lastName: string },
-) {
+type Named = {
+  firstName: string;
+  lastName: string;
+  title?: string | null;
+  addressByTitle?: boolean;
+};
+
+const nameOf = (person: Named) =>
+  memberName({
+    ...person,
+    title: person.title ?? null,
+    addressByTitle: person.addressByTitle ?? false,
+  });
+
+/**
+ * "Ada & Tobi Bello", or "Ada Bello & Tobi Adeyemi" when their surnames differ. When either is
+ * addressed by a title, both full names: "Pastor Ada Bello & Tobi Bello".
+ */
+export function coupleName(a: Named, b: Named) {
+  if ((a.addressByTitle && a.title) || (b.addressByTitle && b.title))
+    return `${nameOf(a)} & ${nameOf(b)}`;
   return a.lastName === b.lastName
     ? `${a.firstName} & ${b.firstName} ${a.lastName}`
     : `${a.firstName} ${a.lastName} & ${b.firstName} ${b.lastName}`;
@@ -105,9 +126,7 @@ export function upcomingCelebrations(
         memberId: member.id,
         firstName: member.firstName,
         lastName: member.lastName,
-        name: shared
-          ? coupleName(member, couple)
-          : `${member.firstName} ${member.lastName}`,
+        name: shared ? coupleName(member, couple) : nameOf(member),
         ...(shared
           ? {
               partner: {

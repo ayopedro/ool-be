@@ -25,6 +25,7 @@ import {
   type RecipientType,
 } from './recognition-feedback.dto';
 import { offsetResult, offsetWindow } from '../common/pagination';
+import { memberName } from '../members/member-name';
 
 const activeUser = { isActive: true, isSuspended: false, emailVerified: true };
 
@@ -114,13 +115,19 @@ export class RecognitionFeedbackService {
             ...(user ? { userId: { not: user.id } } : {}),
             OR: [{ firstName: name }, { lastName: name }],
           },
-          select: { id: true, firstName: true, lastName: true },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+          },
           orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }, { id: 'asc' }],
           ...page,
         });
         items = members.map((member) => ({
           ...member,
-          name: `${member.firstName} ${member.lastName}`,
+          name: memberName(member),
         }));
       }
     }
@@ -297,17 +304,21 @@ export class RecognitionFeedbackService {
     if (memberIds.length) {
       const found = await tx.member.findMany({
         where: { id: { in: memberIds }, user: activeUser },
-        select: { id: true, firstName: true, lastName: true, userId: true },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          title: true,
+          addressByTitle: true,
+          userId: true,
+        },
       });
       if (found.length !== memberIds.length)
         throw new NotFoundException('Recipient not found');
       if (user && found.some((member) => member.userId === user.id))
         throw new BadRequestException('You can’t recognise yourself');
       for (const member of found)
-        names.set(
-          `MEMBER:${member.id}`,
-          `${member.firstName} ${member.lastName}`,
-        );
+        names.set(`MEMBER:${member.id}`, memberName(member));
       const eligible = await tx.user.findMany({
         where: {
           id: { in: found.map((member) => member.userId) },

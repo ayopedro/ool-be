@@ -22,6 +22,7 @@ import {
   encodeCursor,
 } from '../common/pagination';
 import { ACTIVE_USER } from '../auth/active-user';
+import { memberName, type NamedMember } from '../members/member-name';
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
   FELLOWSHIP_POST = 'FELLOWSHIP_POST',
@@ -198,6 +199,8 @@ export class FeedService {
                     userId: true,
                     firstName: true,
                     lastName: true,
+                    title: true,
+                    addressByTitle: true,
                     photoUrl: true,
                   },
                 },
@@ -226,6 +229,8 @@ export class FeedService {
                     userId: true,
                     firstName: true,
                     lastName: true,
+                    title: true,
+                    addressByTitle: true,
                     photoUrl: true,
                   },
                 },
@@ -271,8 +276,7 @@ export class FeedService {
         author: {
           id: item.author.userId,
           memberId: item.author.id,
-          displayName:
-            `${item.author.firstName} ${item.author.lastName}`.trim(),
+          displayName: memberName(item.author),
           photoUrl: item.author.photoUrl,
         },
         isOwner: item.author.userId === userId,
@@ -286,8 +290,7 @@ export class FeedService {
         author: {
           id: item.author.userId,
           memberId: item.author.id,
-          displayName:
-            `${item.author.firstName} ${item.author.lastName}`.trim(),
+          displayName: memberName(item.author),
           photoUrl: item.author.photoUrl,
         },
         fellowshipId: item.fellowship.id,
@@ -410,6 +413,8 @@ export class FeedService {
             userId: true,
             firstName: true,
             lastName: true,
+            title: true,
+            addressByTitle: true,
             photoUrl: true,
           },
         },
@@ -418,7 +423,7 @@ export class FeedService {
     await this.notifications.mentioned({
       memberIds: mentionedMemberIds(post.content),
       actorMemberId: member.id,
-      actorName: `${member.firstName} ${member.lastName}`.trim(),
+      actorName: memberName(member),
       kind: 'MEMBER_POST',
       id: post.id,
       preview: withoutMentionMarkup(post.content),
@@ -433,7 +438,7 @@ export class FeedService {
       author: {
         id: post.author.userId,
         memberId: post.author.id,
-        displayName: `${post.author.firstName} ${post.author.lastName}`.trim(),
+        displayName: memberName(post.author),
         photoUrl: post.author.photoUrl,
       },
       isOwner: true,
@@ -496,7 +501,7 @@ export class FeedService {
         await this.notifications.reacted({
           recipientUserId: visible.author.userId,
           actorMemberId: member.id,
-          actorName: `${member.firstName} ${member.lastName}`.trim(),
+          actorName: memberName(member),
           kind: type,
           id: sourceId,
           fellowshipId: visible.fellowshipId,
@@ -571,7 +576,7 @@ export class FeedService {
       body: string;
       createdAt: Date;
       memberId: string;
-      member: { firstName: string; lastName: string; photoUrl?: string | null };
+      member: NamedMember & { photoUrl?: string | null };
     },
     viewerMemberId: string,
     canModerate: boolean,
@@ -588,8 +593,7 @@ export class FeedService {
       myReaction: reactions.mine ?? null,
       author: {
         id: comment.memberId,
-        displayName:
-          `${comment.member.firstName} ${comment.member.lastName}`.trim(),
+        displayName: memberName(comment.member),
         photoUrl: comment.member.photoUrl ?? null,
       },
       isOwner: comment.memberId === viewerMemberId,
@@ -635,7 +639,15 @@ export class FeedService {
         body: true,
         createdAt: true,
         memberId: true,
-        member: { select: { firstName: true, lastName: true, photoUrl: true } },
+        member: {
+          select: {
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+            photoUrl: true,
+          },
+        },
       },
     });
     const isPostOwner = visible.author?.userId === userId;
@@ -688,7 +700,15 @@ export class FeedService {
         body: true,
         createdAt: true,
         memberId: true,
-        member: { select: { firstName: true, lastName: true, photoUrl: true } },
+        member: {
+          select: {
+            firstName: true,
+            lastName: true,
+            title: true,
+            addressByTitle: true,
+            photoUrl: true,
+          },
+        },
       },
     });
     if (
@@ -699,7 +719,7 @@ export class FeedService {
       await this.notifications.commented({
         recipientUserId: visible.author.userId,
         actorMemberId: member.id,
-        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        actorName: memberName(member),
         kind: 'MEMBER_POST',
         id: sourceId,
         preview: withoutMentionMarkup(body),
@@ -709,7 +729,7 @@ export class FeedService {
       await this.notifications.mentioned({
         memberIds: mentionedMemberIds(body),
         actorMemberId: member.id,
-        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        actorName: memberName(member),
         kind: type,
         id: sourceId,
         preview: withoutMentionMarkup(body),
@@ -778,7 +798,7 @@ export class FeedService {
     if (!existing && comment.member.userId !== userId)
       await this.notifications.commentReacted({
         recipientUserId: comment.member.userId,
-        actorName: `${member.firstName} ${member.lastName}`.trim(),
+        actorName: memberName(member),
         kind: source.type,
         id: source.id,
       });
@@ -804,7 +824,13 @@ export class FeedService {
   private async requireMember(userId: string) {
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true, firstName: true, lastName: true },
+      select: {
+        id: true,
+        firstName: true,
+        lastName: true,
+        title: true,
+        addressByTitle: true,
+      },
     });
     if (!member) throw new ForbiddenException('A member profile is required');
     return member;
