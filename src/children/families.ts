@@ -6,13 +6,24 @@ import {
   type PresentedChild,
 } from './child-present';
 import { byAge } from './children.service';
+import { chosenFamilyName, familySurnames } from './family-name';
+
+export {
+  chosenFamilyName,
+  familyNameOptions,
+  familySurnames,
+} from './family-name';
 
 type Prisma = Pick<PrismaService, 'member' | 'child'>;
 
 export type Family = {
   /** Stable while the family is: its first parent's member id, or the child's id. */
   id: string;
-  /** "Carter family", or "Carter & Hughes family" (A to Z) when the parents' surnames differ. */
+  /**
+   * "Carter family", or "Carter & Hughes family" (A to Z) when the parents' surnames differ. A
+   * surname already part of a double-barrelled one is left out: Carter and Shaw-Carter make the
+   * "Shaw-Carter family".
+   */
   name: string;
   /** memberId is null for a spouse without an account, named by the member who added them. */
   parents: {
@@ -50,6 +61,7 @@ export async function families(
         spouseId: true,
         spouseFirstName: true,
         spouseLastName: true,
+        familyName: true,
       },
     }),
     prisma.child.findMany({ select: childSelect }),
@@ -116,14 +128,17 @@ export async function families(
         ...members.map((member) => ({ ...member, account: true })),
         ...unlisted.map((spouse) => ({ ...spouse, account: false })),
       ].sort((a, b) => a.firstName.localeCompare(b.firstName));
-      const surnames = [
-        ...new Set(
-          (parents.length ? parents : found.children).map((p) => p.lastName),
-        ),
-      ].sort((a, b) => a.localeCompare(b));
+      const lastNames = (parents.length ? parents : found.children).map(
+        (p) => p.lastName,
+      );
+      // The couple's own choice, else worked out from their surnames.
+      const chosen = chosenFamilyName(
+        members.map((member) => member.familyName),
+        lastNames,
+      );
       return {
         id: members[0]?.id ?? key,
-        name: `${surnames.join(' & ')} family`,
+        name: `${chosen ?? familySurnames(lastNames).join(' & ')} family`,
         parents: parents.map((parent) =>
           parent.account && 'photoUrl' in parent
             ? {

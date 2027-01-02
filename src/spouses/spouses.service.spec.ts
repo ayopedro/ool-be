@@ -13,8 +13,8 @@ const day = (value: string) => new Date(`${value}T00:00:00Z`);
 const person = (id: string, extra: Record<string, unknown> = {}) => ({
   id,
   userId: `user-${id}`,
-  firstName: id === 'ada' ? 'Ada' : 'Tobi',
-  lastName: 'Bello',
+  firstName: id === 'ruth' ? 'Ruth' : 'Boaz',
+  lastName: 'Brown',
   photoUrl: null,
   spouseId: null,
   weddingDate: null,
@@ -22,8 +22,8 @@ const person = (id: string, extra: Record<string, unknown> = {}) => ({
 });
 
 function setup(
-  me = person('ada'),
-  other: ReturnType<typeof person> | null = person('tobi'),
+  me = person('ruth'),
+  other: ReturnType<typeof person> | null = person('boaz'),
   request: unknown = null,
 ) {
   const updateMany = vi.fn().mockResolvedValue({ count: 2 });
@@ -79,52 +79,52 @@ function setup(
 describe('SpousesService', () => {
   it('asks the other member and tells them', async () => {
     const { service, upsert, spouse } = setup();
-    await service.request('user-ada', 'tobi');
+    await service.request('user-ruth', 'boaz');
     expect(upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { fromMemberId: 'ada' },
-        create: { fromMemberId: 'ada', toMemberId: 'tobi' },
+        where: { fromMemberId: 'ruth' },
+        create: { fromMemberId: 'ruth', toMemberId: 'boaz' },
       }),
     );
     expect(spouse).toHaveBeenCalledWith(
       expect.objectContaining({
-        recipientUserId: 'user-tobi',
-        title: 'Ada Bello added you as their spouse',
+        recipientUserId: 'user-boaz',
+        title: 'Ruth Brown added you as their spouse',
       }),
     );
   });
 
   it('refuses yourself, someone already married, and wedding dates that differ', async () => {
     await expect(
-      setup().service.request('user-ada', 'ada'),
+      setup().service.request('user-ruth', 'ruth'),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
       setup(
-        person('ada'),
-        person('tobi', { spouseId: 'kemi' }),
-      ).service.request('user-ada', 'tobi'),
+        person('ruth'),
+        person('boaz', { spouseId: 'kemi' }),
+      ).service.request('user-ruth', 'boaz'),
     ).rejects.toBeInstanceOf(ConflictException);
     await expect(
       setup(
-        person('ada', { weddingDate: day('2015-06-01') }),
-        person('tobi', { weddingDate: day('2015-06-02') }),
-      ).service.request('user-ada', 'tobi'),
+        person('ruth', { weddingDate: day('2015-06-01') }),
+        person('boaz', { weddingDate: day('2015-06-02') }),
+      ).service.request('user-ruth', 'boaz'),
     ).rejects.toBeInstanceOf(BadRequestException);
     await expect(
-      setup(person('ada'), null).service.request('user-ada', 'x'),
+      setup(person('ruth'), null).service.request('user-ruth', 'x'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('links both ways on confirming, sharing the wedding date and clearing requests', async () => {
-    const from = person('tobi', { weddingDate: day('2015-06-01') });
+    const from = person('boaz', { weddingDate: day('2015-06-01') });
     const { service, updateMany, update, requestDelete, spouse } = setup(
-      person('ada'),
+      person('ruth'),
       null,
       { from },
     );
-    await service.accept('user-ada', 'tobi');
+    await service.accept('user-ruth', 'boaz');
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['ada', 'tobi'] }, spouseId: null },
+      where: { id: { in: ['ruth', 'boaz'] }, spouseId: null },
       data: {
         weddingDate: day('2015-06-01'),
         spouseFirstName: null,
@@ -133,50 +133,50 @@ describe('SpousesService', () => {
       },
     });
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'ada' },
-      data: { spouseId: 'tobi' },
+      where: { id: 'ruth' },
+      data: { spouseId: 'boaz' },
     });
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'tobi' },
-      data: { spouseId: 'ada' },
+      where: { id: 'boaz' },
+      data: { spouseId: 'ruth' },
     });
     expect(requestDelete).toHaveBeenCalled();
     expect(spouse).toHaveBeenCalledWith(
-      expect.objectContaining({ recipientUserId: 'user-tobi' }),
+      expect.objectContaining({ recipientUserId: 'user-boaz' }),
     );
   });
 
   it('confirms straight away when the other member already asked', async () => {
-    const { service, upsert, update } = setup(person('ada'), person('tobi'), {
-      fromMemberId: 'tobi',
-      from: person('tobi'),
+    const { service, upsert, update } = setup(person('ruth'), person('boaz'), {
+      fromMemberId: 'boaz',
+      from: person('boaz'),
     });
-    await service.request('user-ada', 'tobi');
+    await service.request('user-ruth', 'boaz');
     expect(upsert).not.toHaveBeenCalled();
     expect(update).toHaveBeenCalledWith({
-      where: { id: 'ada' },
-      data: { spouseId: 'tobi' },
+      where: { id: 'ruth' },
+      data: { spouseId: 'boaz' },
     });
   });
 
   it('won’t link if one of them was linked in the meantime', async () => {
-    const { service, updateMany } = setup(person('ada'), null, {
-      from: person('tobi'),
+    const { service, updateMany } = setup(person('ruth'), null, {
+      from: person('boaz'),
     });
     updateMany.mockResolvedValue({ count: 1 });
-    await expect(service.accept('user-ada', 'tobi')).rejects.toBeInstanceOf(
+    await expect(service.accept('user-ruth', 'boaz')).rejects.toBeInstanceOf(
       ConflictException,
     );
   });
 
   it('unlinks both of them', async () => {
-    const { service, updateMany } = setup(person('ada', { spouseId: 'tobi' }));
-    await service.unlink('user-ada');
+    const { service, updateMany } = setup(person('ruth', { spouseId: 'boaz' }));
+    await service.unlink('user-ruth');
     expect(updateMany).toHaveBeenCalledWith({
-      where: { id: { in: ['ada', 'tobi'] } },
+      where: { id: { in: ['ruth', 'boaz'] } },
       data: { spouseId: null },
     });
-    await expect(setup().service.unlink('user-ada')).rejects.toBeInstanceOf(
+    await expect(setup().service.unlink('user-ruth')).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
@@ -185,19 +185,19 @@ describe('SpousesService', () => {
     it('keeps their name and email, and shows them only to this member', async () => {
       const { service, update, prisma } = setup();
       prisma.member.findUnique.mockResolvedValue(
-        person('ada', {
+        person('ruth', {
           spouseFirstName: 'John',
           spouseLastName: 'Carter',
           spouseEmail: 'john@example.test',
         }),
       );
-      const result = await service.addWithoutAccount('user-ada', {
+      const result = await service.addWithoutAccount('user-ruth', {
         firstName: ' John ',
         lastName: 'Carter',
         email: 'John@Example.test',
       });
       expect(update).toHaveBeenCalledWith({
-        where: { id: 'ada' },
+        where: { id: 'ruth' },
         data: {
           spouseFirstName: 'John',
           spouseLastName: 'Carter',
@@ -213,25 +213,25 @@ describe('SpousesService', () => {
     it('sends the usual request when the email already has an account', async () => {
       const { service, prisma, upsert } = setup();
       prisma.user.findFirst.mockImplementation(({ select }) =>
-        Promise.resolve(select.member ? { member: { id: 'tobi' } } : null),
+        Promise.resolve(select.member ? { member: { id: 'boaz' } } : null),
       );
-      const result = await service.addWithoutAccount('user-ada', {
-        firstName: 'Tobi',
-        lastName: 'Bello',
-        email: 'tobi@example.test',
+      const result = await service.addWithoutAccount('user-ruth', {
+        firstName: 'Boaz',
+        lastName: 'Brown',
+        email: 'boaz@example.test',
       });
       expect(upsert).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: { fromMemberId: 'ada', toMemberId: 'tobi' },
+          create: { fromMemberId: 'ruth', toMemberId: 'boaz' },
         }),
       );
       expect(result).toMatchObject({ alreadyHasAccount: true });
     });
 
     it('refuses while they have a linked spouse', async () => {
-      const { service } = setup(person('ada', { spouseId: 'tobi' }));
+      const { service } = setup(person('ruth', { spouseId: 'boaz' }));
       await expect(
-        service.addWithoutAccount('user-ada', {
+        service.addWithoutAccount('user-ruth', {
           firstName: 'John',
           lastName: 'Carter',
         }),
@@ -240,7 +240,7 @@ describe('SpousesService', () => {
 
     it('invites them with the request already waiting', async () => {
       const { service, prisma, invites } = setup(
-        person('ada', {
+        person('ruth', {
           spouseFirstName: 'John',
           spouseLastName: 'Carter',
           spouseEmail: 'john@example.test',
@@ -250,21 +250,21 @@ describe('SpousesService', () => {
         Promise.resolve(
           where.userId === 'user-new'
             ? { id: 'new' }
-            : person('ada', {
+            : person('ruth', {
                 spouseFirstName: 'John',
                 spouseLastName: 'Carter',
                 spouseEmail: 'john@example.test',
               }),
         ),
       );
-      const result = await service.inviteWithoutAccount('user-ada');
+      const result = await service.inviteWithoutAccount('user-ruth');
       expect(invites.inviteOrLink).toHaveBeenCalledWith({
         email: 'john@example.test',
         firstName: 'John',
         lastName: 'Carter',
       });
       expect(prisma.spouseRequest.create).toHaveBeenCalledWith({
-        data: { fromMemberId: 'ada', toMemberId: 'new' },
+        data: { fromMemberId: 'ruth', toMemberId: 'new' },
       });
       expect(result).toMatchObject({ invited: 'invited' });
     });
@@ -272,24 +272,73 @@ describe('SpousesService', () => {
     it('asks them once they sign up with that email, and clears it', async () => {
       const { service, prisma, spouse, update } = setup();
       prisma.member.findMany.mockResolvedValue([
-        person('ada', { spouseEmail: 'tobi@example.test' }),
+        person('ruth', { spouseEmail: 'boaz@example.test' }),
       ]);
-      prisma.user.findMany.mockResolvedValue([{ id: 'user-tobi' }]);
+      prisma.user.findMany.mockResolvedValue([{ id: 'user-boaz' }]);
       prisma.user.findFirst.mockResolvedValue({
-        email: 'tobi@example.test',
-        member: { id: 'tobi', spouseId: null },
+        email: 'boaz@example.test',
+        member: { id: 'boaz', spouseId: null },
       });
       await expect(service.askNewAccounts()).resolves.toBe(1);
       expect(prisma.spouseRequest.create).toHaveBeenCalledWith({
-        data: { fromMemberId: 'ada', toMemberId: 'tobi' },
+        data: { fromMemberId: 'ruth', toMemberId: 'boaz' },
       });
       expect(update).toHaveBeenCalledWith({
-        where: { id: 'ada' },
+        where: { id: 'ruth' },
         data: { spouseEmail: null },
       });
       expect(spouse).toHaveBeenCalledWith(
-        expect.objectContaining({ recipientUserId: 'user-tobi' }),
+        expect.objectContaining({ recipientUserId: 'user-boaz' }),
       );
+    });
+  });
+
+  describe('the family name', () => {
+    it('offers each surname and both together, and saves the choice for the couple', async () => {
+      const { service, prisma, updateMany } = setup();
+      const ruth = person('ruth', {
+        lastName: 'Shaw-Carter',
+        spouseId: 'boaz',
+        familyName: null,
+      });
+      const boaz = person('boaz', {
+        lastName: 'Carter',
+        spouseId: 'ruth',
+        familyName: null,
+      });
+      prisma.member.findUnique.mockImplementation(({ where }) =>
+        Promise.resolve(where.id === 'boaz' ? boaz : ruth),
+      );
+      const state = await service.mine('user-ruth');
+      expect(state).toMatchObject({
+        familyName: null,
+        familyNameOptions: ['Carter', 'Shaw-Carter', 'Carter & Shaw-Carter'],
+        familyNameShown: 'Shaw-Carter family',
+      });
+      await service.setFamilyName('user-ruth', 'Shaw-Carter');
+      expect(updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['ruth', 'boaz'] } },
+        data: { familyName: 'Shaw-Carter' },
+      });
+    });
+
+    it('refuses a name not made from their surnames', async () => {
+      const { service, prisma } = setup();
+      prisma.member.findUnique.mockResolvedValue(
+        person('ruth', { spouseLastName: 'Shaw', spouseFirstName: 'Boaz' }),
+      );
+      await expect(
+        service.setFamilyName('user-ruth', 'Smith'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('goes back to automatic with null', async () => {
+      const { service, updateMany } = setup();
+      await service.setFamilyName('user-ruth', null);
+      expect(updateMany).toHaveBeenCalledWith({
+        where: { id: { in: ['ruth'] } },
+        data: { familyName: null },
+      });
     });
   });
 });

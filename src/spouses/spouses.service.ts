@@ -8,6 +8,11 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { AccountInvitesService } from '../newcomers/account-invites.service';
 import type { SpouseWithoutAccountDto } from './spouses.dto';
+import {
+  chosenFamilyName,
+  familyNameOptions,
+  familySurnames,
+} from '../children/family-name';
 import { ACTIVE_USER } from '../auth/active-user';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
@@ -26,6 +31,7 @@ const person = {
   spouseFirstName: true,
   spouseLastName: true,
   spouseEmail: true,
+  familyName: true,
 } as const;
 
 /** Clears a spouse without an account, once they're linked or removed. */
@@ -114,7 +120,59 @@ export class SpousesService {
               email: me.spouseEmail,
             }
           : null,
+      ...this.familyNames(me, spouse),
     };
+  }
+
+  /** The family names the couple can choose from, and the one they chose (null: automatic). */
+  private familyNames(
+    me: Person,
+    spouse: Pick<Person, 'lastName' | 'familyName'> | null,
+  ) {
+    const lastNames = [
+      me.lastName,
+      spouse?.lastName ?? (!me.spouseId ? me.spouseLastName : null) ?? '',
+    ];
+    const familyName = chosenFamilyName(
+      [me.familyName, spouse?.familyName],
+      lastNames,
+    );
+    const couple = Boolean(spouse || me.spouseLastName);
+    return {
+      familyName,
+      familyNameOptions: familyNameOptions(lastNames),
+      /** "Shaw-Carter family", as admins see it; null without a spouse. */
+      familyNameShown: couple
+        ? `${familyName ?? familySurnames(lastNames).join(' & ')} family`
+        : null,
+    };
+  }
+
+  /**
+   * Chooses the family name from the names their surnames allow, or null to work it out. It's the
+   * couple's: a linked spouse gets the same choice.
+   */
+  async setFamilyName(userId: string, name: string | null) {
+    const me = await this.me(userId);
+    const spouse = me.spouseId
+      ? await this.prisma.member.findUnique({
+          where: { id: me.spouseId },
+          select: person,
+        })
+      : null;
+    const chosen = name?.trim() || null;
+    if (
+      chosen &&
+      !this.familyNames(me, spouse).familyNameOptions.includes(chosen)
+    )
+      throw new BadRequestException(
+        'Choose a family name made from your surnames.',
+      );
+    await this.prisma.member.updateMany({
+      where: { id: { in: [me.id, ...(spouse ? [spouse.id] : [])] } },
+      data: { familyName: chosen },
+    });
+    return this.mine(userId);
   }
 
   /**

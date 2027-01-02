@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
-import { families, matchFamilies } from './families';
+import {
+  chosenFamilyName,
+  families,
+  familyNameOptions,
+  familySurnames,
+  matchFamilies,
+} from './families';
 
 const member = (
   id: string,
@@ -136,5 +142,53 @@ describe('families', () => {
         { memberId: 'ruth', name: 'Ruth Hughes', hasAccount: true },
       ],
     });
+  });
+});
+
+describe('familySurnames', () => {
+  it('names a family once by a surname shared in a double-barrelled one', () => {
+    expect(familySurnames(['Carter', 'Shaw-Carter'])).toEqual(['Shaw-Carter']);
+    expect(familySurnames(['Shaw-Carter', 'Carter', 'Shaw-Carter'])).toEqual([
+      'Shaw-Carter',
+    ]);
+    expect(familySurnames(['carter', 'Shaw - Carter'])).toEqual([
+      'Shaw - Carter',
+    ]);
+  });
+
+  it('keeps different surnames, A to Z, each once', () => {
+    expect(familySurnames(['Hughes', 'Carter', 'Carter'])).toEqual([
+      'Carter',
+      'Hughes',
+    ]);
+    expect(familySurnames(['Carter', 'Carterton'])).toEqual([
+      'Carter',
+      'Carterton',
+    ]);
+    expect(familySurnames(['Carter-Shaw', 'Shaw-Carter'])).toEqual([
+      'Carter-Shaw',
+      'Shaw-Carter',
+    ]);
+  });
+});
+
+describe('chosen family names', () => {
+  it('offers each surname and both together', () => {
+    expect(familyNameOptions(['Shaw-Carter', 'Carter'])).toEqual([
+      'Carter',
+      'Shaw-Carter',
+      'Carter & Shaw-Carter',
+    ]);
+    expect(familyNameOptions(['Carter', 'carter'])).toEqual(['Carter']);
+  });
+
+  it('uses a choice only while their surnames still allow it', () => {
+    expect(chosenFamilyName(['Carter'], ['Carter', 'Shaw-Carter'])).toBe(
+      'Carter',
+    );
+    expect(chosenFamilyName(['Hughes'], ['Carter', 'Shaw-Carter'])).toBeNull();
+    expect(
+      chosenFamilyName([null, 'Shaw-Carter'], ['Carter', 'Shaw-Carter']),
+    ).toBe('Shaw-Carter');
   });
 });

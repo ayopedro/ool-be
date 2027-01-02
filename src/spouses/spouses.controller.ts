@@ -17,7 +17,11 @@ import { Audit } from '../audit/audit-action.decorator';
 import type { RequestWithUser } from '../auth/authenticated-request';
 import { array, object } from '../common/swagger-models';
 import { ApiEnvelope, ApiErrors } from '../common/swagger-responses';
-import { RequestSpouseDto, SpouseWithoutAccountDto } from './spouses.dto';
+import {
+  FamilyNameDto,
+  RequestSpouseDto,
+  SpouseWithoutAccountDto,
+} from './spouses.dto';
 import { SpousesService } from './spouses.service';
 
 const text = { type: 'string' as const };
@@ -45,6 +49,12 @@ const spouseState = object({
     }),
     nullable: true,
   },
+  /** The family name the couple chose, without "family"; null works it out from their surnames. */
+  familyName: { type: 'string', nullable: true },
+  /** What they can choose from: each surname, and both together. One surname: nothing to choose. */
+  familyNameOptions: array(text),
+  /** "Shaw-Carter family", as admins see it; null without a spouse. */
+  familyNameShown: { type: 'string', nullable: true },
 });
 
 /** Linking two members as a married couple: one asks, the other confirms. */
@@ -129,6 +139,20 @@ export class SpousesController {
     @Param('memberId', ParseUUIDPipe) memberId: string,
   ) {
     return this.spouses.decline(request.user.id, memberId);
+  }
+
+  @Put('family-name')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @Audit('family_name')
+  @ApiOperation({
+    summary: 'Choose your family name',
+    description:
+      'One of familyNameOptions (each of your surnames, or both together), or null to work it out from your surnames. Your linked spouse gets the same choice.',
+  })
+  @ApiEnvelope(200, spouseState)
+  @ApiErrors(400, 401, 404)
+  setFamilyName(@Req() request: RequestWithUser, @Body() dto: FamilyNameDto) {
+    return this.spouses.setFamilyName(request.user.id, dto.name ?? null);
   }
 
   @Put('without-account')
