@@ -429,8 +429,11 @@ export class MemberService {
     if (data.gender === MemberGender.UNSPECIFIED) delete data.gender;
     const member = await this.prisma.member.findUnique({
       where: { userId },
-      select: { id: true },
+      select: { id: true, title: true },
     });
+    // Being addressed by a title needs one, saved already or sent now.
+    if (data.addressByTitle && !(data.title ?? member?.title))
+      throw new BadRequestException('Choose a title to be addressed by it');
     if (!member) {
       const firstName = dto.firstName?.trim();
       const lastName = dto.lastName?.trim();
@@ -543,6 +546,8 @@ export class MemberService {
       ...(ageBand !== undefined
         ? { ageBand, ageBandSetOn: ageBand ? utcDay(now) : null }
         : {}),
+      // Being addressed by a title needs one: removing the title turns it off.
+      ...(fields.title === null ? { addressByTitle: false } : {}),
       // Any change to these leaves nothing to convert from an encrypted date of birth.
       ...(dateOfBirth !== undefined ||
       birthday !== undefined ||

@@ -21,5 +21,19 @@ export function memberName(member: NamedMember) {
     : name;
 }
 
-/** Letters, spaces, dots, apostrophes and hyphens, up to 30 characters. */
-export const TITLE_PATTERN = /^[\p{L}][\p{L} .'’-]{0,29}$/u;
+/** The titles members choose from. The website and app offer the same list. */
+export const MEMBER_TITLES = [
+  'Mr',
+  'Mrs',
+  'Miss',
+  'Ms',
+  'Dr',
+  'Prof',
+  'Rev',
+  'Pastor',
+  'Deacon',
+  'Deaconess',
+  'Elder',
+  'Evangelist',
+  'Minister',
+] as const;
