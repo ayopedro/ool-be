@@ -11,6 +11,14 @@ import {
 } from 'class-validator';
 
 export class MemberEmailPreferencesDto {
+  @ApiPropertyOptional({
+    description:
+      'Emails at all. Off sends none, keeping the choices below for when they are turned back on.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  emailsOn?: boolean;
+
   @ApiPropertyOptional({ description: 'Get the weekly summary email.' })
   @IsOptional()
   @IsBoolean()

@@ -293,7 +293,11 @@ export class RecognitionFeedbackService {
     const fellowshipIds = ids('FELLOWSHIP');
     const type = NotificationType.RECOGNITION;
     const notify = {
-      user: { ...activeUser, notificationTypeMutes: { none: { type } } },
+      user: {
+        ...activeUser,
+        notificationsPaused: false,
+        notificationTypeMutes: { none: { type } },
+      },
     };
     const names = new Map<string, string>();
     const tell = new Map<string, string | null>();
@@ -323,6 +327,7 @@ export class RecognitionFeedbackService {
         where: {
           id: { in: found.map((member) => member.userId) },
           ...activeUser,
+          notificationsPaused: false,
           notificationTypeMutes: { none: { type } },
         },
         select: { id: true },

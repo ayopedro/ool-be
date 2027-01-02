@@ -3,9 +3,10 @@ import { ACTIVE_USER, adminsWithScope, notifiable } from './active-user';
 import { scopesGranting } from './scope-catalog';
 
 describe('active user filters', () => {
-  it('mutes a notification type on top of the active-user filter', () => {
+  it('leaves out people who turned notifications off, or this type', () => {
     expect(notifiable('GROUP_POST')).toEqual({
       ...ACTIVE_USER,
+      notificationsPaused: false,
       notificationTypeMutes: { none: { type: 'GROUP_POST' } },
     });
   });

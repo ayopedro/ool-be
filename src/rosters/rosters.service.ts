@@ -411,6 +411,7 @@ export class RostersService {
           OR: [
             { isActive: false },
             { isSuspended: true },
+            { notificationsPaused: true },
             { notificationTypeMutes: { some: { type } } },
           ],
         },

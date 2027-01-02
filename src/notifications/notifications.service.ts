@@ -189,7 +189,11 @@ export class NotificationsService {
   }
 
   async preferences(userId: string) {
-    const [types, fellowships] = await Promise.all([
+    const [user, types, fellowships] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { notificationsPaused: true },
+      }),
       this.prisma.notificationTypeMute.findMany({
         where: { userId },
         orderBy: { type: 'asc' },
@@ -203,9 +207,19 @@ export class NotificationsService {
       }),
     ]);
     return {
+      notificationsOn: !user?.notificationsPaused,
       mutedTypes: types.map((item) => item.type),
       mutedFellowshipIds: fellowships.map((item) => item.fellowshipId),
     };
+  }
+
+  /** Turns every notification off or on, keeping the choices by type and fellowship. */
+  async setNotificationsOn(userId: string, on: boolean) {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { notificationsPaused: !on },
+    });
+    return this.preferences(userId);
   }
 
   async setTypeMute(userId: string, type: NotificationType, muted: boolean) {

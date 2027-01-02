@@ -350,6 +350,7 @@ export class NewcomersService {
       const team = await this.prisma.user.findMany({
         where: {
           ...followUpTeam(),
+          notificationsPaused: false,
           notificationTypeMutes: { none: { type } },
         },
         select: { id: true },

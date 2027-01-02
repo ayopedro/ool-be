@@ -150,12 +150,17 @@ export class MemberEmailsService {
     const [member, settings] = await Promise.all([
       this.prisma.member.findUnique({
         where: { userId },
-        select: { emailWeeklySummary: true, emailEventReminders: true },
+        select: {
+          emailsPaused: true,
+          emailWeeklySummary: true,
+          emailEventReminders: true,
+        },
       }),
       this.settings(),
     ]);
     if (!member) throw new NotFoundException('Member profile not found');
     return {
+      emailsOn: !member.emailsPaused,
       weeklySummary: member.emailWeeklySummary,
       eventReminders: member.emailEventReminders,
       summaryEnabled: settings.summaryEnabled,
@@ -169,6 +174,7 @@ export class MemberEmailsService {
     const updated = await this.prisma.member.updateMany({
       where: { userId },
       data: {
+        ...(dto.emailsOn === undefined ? {} : { emailsPaused: !dto.emailsOn }),
         ...(dto.weeklySummary === undefined
           ? {}
           : { emailWeeklySummary: dto.weeklySummary }),
@@ -357,6 +363,8 @@ export class MemberEmailsService {
   private recipients(where: object) {
     return {
       ...where,
+      // Turning emails off keeps their choices for each, for when they turn them back on.
+      emailsPaused: false,
       user: { ...ACTIVE_USER, deletedAt: null },
     };
   }

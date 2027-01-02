@@ -175,7 +175,10 @@ export class QuestionBankService {
         const muted = await this.prisma.user.findMany({
           where: {
             id: { in: recipients },
-            notificationTypeMutes: { some: { type } },
+            OR: [
+              { notificationsPaused: true },
+              { notificationTypeMutes: { some: { type } } },
+            ],
           },
           select: { id: true },
         });

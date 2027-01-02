@@ -204,6 +204,7 @@ export class SafetyService {
       const reviewers = await this.prisma.user.findMany({
         where: {
           ...adminsWithScope(REPORTS_SCOPE),
+          notificationsPaused: false,
           notificationTypeMutes: { none: { type } },
         },
         select: { id: true },
