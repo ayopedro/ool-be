@@ -134,6 +134,32 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
 
   @ApiPropertyOptional({
     nullable: true,
+    maxLength: 300,
+    example: 'Mum of two, choir alto and lover of a good cup of tea.',
+    description:
+      'A few words about themselves, shown on their profile. Empty or null removes it.',
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(300, { message: 'Keep your bio to 300 characters' })
+  bio?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    maxLength: 80,
+    example: 'Nurse',
+    description:
+      'What they do for a living. Other members see it only with occupationVisible. Empty or null removes it.',
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(80, { message: 'Keep your occupation to 80 characters' })
+  occupation?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
     example: '03-14',
     description:
       'Day and month as MM-DD, for birthday celebrations. No year is stored.',
@@ -203,6 +229,13 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsBoolean()
   phoneVisible?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'Show this member’s occupation to other members.',
+  })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  occupationVisible?: boolean;
 }
 
 export class CelebrationQueryDto {

@@ -56,6 +56,9 @@ const memberSelect = {
   lastName: true,
   title: true,
   addressByTitle: true,
+  bio: true,
+  occupation: true,
+  occupationVisible: true,
   phone: true,
   gender: true,
   ageBand: true,
@@ -71,6 +74,7 @@ const memberSelect = {
     select: {
       email: true,
       isActive: true,
+      createdAt: true,
       emailVerified: true,
       isSuspended: true,
       lastLogin: true,
@@ -97,6 +101,8 @@ function presentMember(member: MemberRecord, admin: boolean, now = new Date()) {
     // Members choose whether other members see their email and phone; admins always do.
     email: admin || member.emailVisible ? member.user.email : null,
     phone: admin || member.phoneVisible ? member.phone : null,
+    // The same for their occupation.
+    occupation: admin || member.occupationVisible ? member.occupation : null,
     gender: member.gender,
     // Age bands are for the church's anonymous statistics: only admins see them per person.
     ageBand: admin
@@ -245,6 +251,9 @@ export class MemberService {
       birthday: formatBirthday(member),
       title: member.title,
       addressByTitle: member.addressByTitle,
+      bio: member.bio,
+      occupation: member.occupation,
+      occupationVisible: member.occupationVisible,
       weddingDate: member.weddingDate?.toISOString().slice(0, 10) ?? null,
       celebrationsVisible: member.celebrationsVisible,
       // Your own details are always shown to you, with your sharing choices.
@@ -346,6 +355,9 @@ export class MemberService {
     return {
       ...presentMember(member, isSelf, now),
       isSelf,
+      bio: member.bio,
+      /** When their account was made, as YYYY-MM-DD. */
+      memberSince: member.user.createdAt.toISOString().slice(0, 10),
       birthday: dayMonth(birthdayOf(member)),
       weddingAnniversary: dayMonth(member.weddingDate),
       groups: member.groups.map((entry) => entry.group),
@@ -521,6 +533,11 @@ export class MemberService {
       ...(birthday !== undefined ? parseBirthday(birthday) : {}),
       ...(ageBand !== undefined
         ? { ageBand, ageBandSetOn: ageBand ? utcDay(now) : null }
+        : {}),
+      // An empty bio is no bio.
+      ...(fields.bio !== undefined ? { bio: fields.bio?.trim() || null } : {}),
+      ...(fields.occupation !== undefined
+        ? { occupation: fields.occupation?.trim() || null }
         : {}),
       // Being addressed by a title needs one: removing the title turns it off.
       ...(fields.title === null ? { addressByTitle: false } : {}),
