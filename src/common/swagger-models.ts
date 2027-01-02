@@ -267,6 +267,7 @@ export const ownMember = object({
   ...memberFields,
   title: nullableText,
   addressByTitle: boolean,
+  bio: nullableText,
   birthday: {
     type: 'string',
     nullable: true,

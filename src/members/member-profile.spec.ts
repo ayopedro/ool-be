@@ -10,9 +10,10 @@ function record(overrides: Record<string, unknown> = {}) {
     id: memberId,
     userId: 'user-1',
     firstName: 'Grace',
-    lastName: 'Eze',
+    lastName: 'Evans',
     title: 'Dr',
     addressByTitle: false,
+    bio: 'Choir alto and lover of a good cup of tea.',
     phone: null,
     gender: 'FEMALE',
     birthMonth: 12,
@@ -26,6 +27,7 @@ function record(overrides: Record<string, unknown> = {}) {
     user: {
       email: 'grace@example.com',
       isActive: true,
+      createdAt: new Date('2026-09-14T10:00:00Z'),
       emailVerified: true,
       isSuspended: false,
       lastLogin: null,
@@ -54,8 +56,10 @@ describe('member profiles', () => {
       }),
     );
     expect(profile).toMatchObject({
-      name: 'Grace Eze',
+      name: 'Grace Evans',
       isSelf: false,
+      bio: 'Choir alto and lover of a good cup of tea.',
+      memberSince: '2026-09-14',
       birthday: { month: 12, day: 8 },
       weddingAnniversary: { month: 6, day: 20 },
       groups: [{ name: 'Youth' }],
@@ -133,11 +137,11 @@ describe('member profiles', () => {
   it('shows a title with the name only when the member chose it', async () => {
     const plain = service(record());
     expect(await plain.members.profile('viewer', memberId)).toMatchObject({
-      name: 'Grace Eze',
+      name: 'Grace Evans',
     });
     const titled = service(record({ addressByTitle: true }));
     expect(await titled.members.profile('viewer', memberId)).toMatchObject({
-      name: 'Dr Grace Eze',
+      name: 'Dr Grace Evans',
     });
   });
 });

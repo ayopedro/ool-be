@@ -134,6 +134,19 @@ export class UpdateOwnMemberDto extends UpdateMemberDto {
 
   @ApiPropertyOptional({
     nullable: true,
+    maxLength: 300,
+    example: 'Mum of two, choir alto and lover of a good cup of tea.',
+    description:
+      'A few words about themselves, shown on their profile. Empty or null removes it.',
+  })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(300, { message: 'Keep your bio to 300 characters' })
+  bio?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
     example: '03-14',
     description:
       'Day and month as MM-DD, for birthday celebrations. No year is stored.',
