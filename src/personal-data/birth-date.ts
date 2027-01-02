@@ -19,17 +19,14 @@ export type SealedBirthDate = {
   encryptedDateOfBirth: string | null;
   birthMonth: number | null;
   birthDay: number | null;
-  dateOfBirth: null;
 };
 
-/** Also empties the legacy plaintext column. */
 export function sealBirthDate(date: Date | null): SealedBirthDate {
   if (!date)
     return {
       encryptedDateOfBirth: null,
       birthMonth: null,
       birthDay: null,
-      dateOfBirth: null,
     };
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', currentKey(), iv);
@@ -44,7 +41,6 @@ export function sealBirthDate(date: Date | null): SealedBirthDate {
       .join('.'),
     birthMonth: date.getUTCMonth() + 1,
     birthDay: date.getUTCDate(),
-    dateOfBirth: null,
   };
 }
 

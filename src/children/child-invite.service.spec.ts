@@ -59,7 +59,6 @@ describe('ChildInviteService', () => {
       data: expect.objectContaining({
         birthMonth: 12,
         birthDay: 12,
-        dateOfBirth: null,
       }),
     });
     const sealed = vi.mocked(prisma.member.updateMany).mock.calls[0][0].data;
