@@ -26,7 +26,6 @@ function withoutBirthDate<T extends object>(data: T) {
     encryptedDateOfBirth: _encrypted,
     birthMonth: _month,
     birthDay: _day,
-    dateOfBirth: _legacy,
     ...rest
   } = data as T & Record<string, unknown>;
   return rest as T;
@@ -484,8 +483,8 @@ export class MemberService {
           throw new ConflictException(DATES_LOCKED);
         data = withoutBirthDate(data);
       } else {
-        // A plaintext date not yet encrypted counts as set.
-        checks.push({ encryptedDateOfBirth: null, dateOfBirth: null });
+        // Only while still unset, so two saves at once can't both set it.
+        checks.push({ encryptedDateOfBirth: null });
       }
     }
     if (data.weddingDate !== undefined)

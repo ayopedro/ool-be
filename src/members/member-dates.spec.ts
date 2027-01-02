@@ -111,12 +111,11 @@ describe('member special dates', () => {
     };
     expect(where).toEqual({
       id: 'member',
-      AND: [{ encryptedDateOfBirth: null, dateOfBirth: null }],
+      AND: [{ encryptedDateOfBirth: null }],
     });
     expect(data).toMatchObject({
       birthMonth: 1,
       birthDay: 2,
-      dateOfBirth: null,
     });
     expect(String(data.encryptedDateOfBirth)).not.toContain('1990');
     expect(openBirthDate(data.encryptedDateOfBirth as string)).toEqual(birth);
@@ -195,7 +194,6 @@ describe('member special dates', () => {
       data: expect.objectContaining({
         birthMonth: 1,
         birthDay: 2,
-        dateOfBirth: null,
         weddingDate: null,
       }),
     });

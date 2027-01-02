@@ -501,8 +501,6 @@ model Member {
   phone                String?
   gender               MemberGender                  @default(UNSPECIFIED)
   ageBand              AgeBand?
-  /// Legacy plaintext, moved to encryptedDateOfBirth at startup. To be dropped.
-  dateOfBirth          DateTime?                     @db.Date
   encryptedDateOfBirth String?
   /// Readable for birthday lists; the year is only in encryptedDateOfBirth.
   birthMonth           Int?                          @db.SmallInt
@@ -578,8 +576,6 @@ model Child {
   id                   String          @id @default(uuid())
   firstName            String
   lastName             String
-  /// Legacy plaintext, moved to encryptedDateOfBirth at startup. To be dropped.
-  dateOfBirth          DateTime?       @db.Date
   encryptedDateOfBirth String?
   /// Readable for birthday lists; the year is only in encryptedDateOfBirth.
   birthMonth           Int?            @db.SmallInt
