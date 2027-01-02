@@ -1,4 +1,4 @@
-import type { ChildAgeBand } from '../generated/prisma/enums';
+import type { ChildAgeBand, MemberGender } from '../generated/prisma/enums';
 import { nextOccurrence } from '../members/celebrations';
 import { formatBirthday, utcDay } from '../members/member-birthday';
 import { currentChildBand } from './child-age';
@@ -12,6 +12,7 @@ export const childSelect = {
   birthDay: true,
   ageBand: true,
   ageBandSetOn: true,
+  gender: true,
   birthdayShared: true,
   member: {
     select: {
@@ -37,6 +38,7 @@ export type ChildRecord = {
   birthDay: number | null;
   ageBand: ChildAgeBand | null;
   ageBandSetOn: Date | null;
+  gender: MemberGender;
   birthdayShared: boolean;
   member?: {
     id: string;
@@ -69,6 +71,8 @@ export function presentChild(record: ChildRecord, now = new Date()) {
     birthday: formatBirthday(record),
     /** Their age range now; null once they're past 15–17. */
     ageBand,
+    /** MALE (boy), FEMALE (girl), or UNSPECIFIED for children added before it was asked. */
+    gender: record.gender,
     /** Old enough for their own account (15–17) and not invited yet: a guardian can invite them. */
     canHaveAccount: !account && ageBand === 'AGE_15_17',
     /** Their own account: `invited` until they finish signing up, then `joined`. */

@@ -17,6 +17,7 @@ export const childSchema = object({
     enum: ['UNDER_5', 'AGE_5_10', 'AGE_11_14', 'AGE_15_17'],
     nullable: true,
   },
+  gender: { type: 'string', enum: ['MALE', 'FEMALE', 'UNSPECIFIED'] },
   canHaveAccount: { type: 'boolean' },
   account: {
     ...object({

@@ -595,6 +595,8 @@ model Child {
   /// The age range a guardian chose, moved on as the years pass from ageBandSetOn.
   ageBand              ChildAgeBand?
   ageBandSetOn         DateTime?       @db.Date
+  /// Boy or girl, as a guardian chose. UNSPECIFIED for children added before it was asked.
+  gender               MemberGender    @default(UNSPECIFIED)
   /// A guardian chose to show their birthday (day and month only) to the church.
   birthdayShared       Boolean         @default(false)
   /// Their own account, once a guardian invited them (from 15). They then manage their own name

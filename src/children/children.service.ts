@@ -145,6 +145,7 @@ export class ChildrenService {
         firstName: cleanName(dto.firstName, 'First name') as string,
         lastName: cleanName(dto.lastName, 'Last name') as string,
         ...birthDetails(dto, now),
+        gender: dto.gender,
         birthdayShared: dto.birthdayShared ?? false,
         guardians: {
           create: [{ memberId }, ...(spouse ? [{ memberId: spouse.id }] : [])],
@@ -177,6 +178,7 @@ export class ChildrenService {
         firstName: cleanName(dto.firstName, 'First name'),
         lastName: cleanName(dto.lastName, 'Last name'),
         ...birthDetails(dto, now),
+        gender: dto.gender,
         birthdayShared: dto.birthdayShared,
       },
       select: childSelect,

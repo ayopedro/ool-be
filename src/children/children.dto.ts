@@ -1,10 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ChildAgeBand } from '../generated/prisma/enums';
+import { ChildAgeBand, MemberGender } from '../generated/prisma/enums';
 import {
   IsBoolean,
   IsEnum,
   IsEmail,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -49,6 +50,14 @@ export class CreateChildDto {
   @ValidateIf((dto: CreateChildDto) => dto.dateOfBirth === undefined)
   @IsEnum(ChildAgeBand)
   ageBand?: ChildAgeBand;
+
+  @ApiPropertyOptional({
+    enum: [MemberGender.MALE, MemberGender.FEMALE],
+    description: 'Boy (MALE) or girl (FEMALE).',
+  })
+  @IsOptional()
+  @IsIn([MemberGender.MALE, MemberGender.FEMALE])
+  gender?: MemberGender;
 
   @ApiPropertyOptional({
     format: 'date',
@@ -99,6 +108,14 @@ export class UpdateChildDto {
   @ValidateIf((_, value) => value !== undefined)
   @IsEnum(ChildAgeBand)
   ageBand?: ChildAgeBand;
+
+  @ApiPropertyOptional({
+    enum: [MemberGender.MALE, MemberGender.FEMALE],
+    description: 'Boy (MALE) or girl (FEMALE).',
+  })
+  @IsOptional()
+  @IsIn([MemberGender.MALE, MemberGender.FEMALE])
+  gender?: MemberGender;
 
   @ApiPropertyOptional({
     format: 'date',
