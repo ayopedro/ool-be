@@ -14,6 +14,7 @@ import {
   type WallPost,
   type WallTable,
 } from '../walls/wall.service';
+import { departmentLeaderSelect, leadsDepartment } from './department-leader';
 
 type DepartmentWallAccess = WallAccess & { departmentId: string };
 
@@ -36,8 +37,7 @@ export class DepartmentWallService extends WallService<DepartmentWallAccess> {
       where: { archived: false, OR: [{ id: idOrSlug }, { slug: idOrSlug }] },
       select: {
         id: true,
-        leaderUserId: true,
-        leader: { select: { member: { select: { userId: true } } } },
+        ...departmentLeaderSelect,
         memberships: {
           where: { member: { userId: user.id } },
           select: { memberId: true, permissions: true },
@@ -48,9 +48,7 @@ export class DepartmentWallService extends WallService<DepartmentWallAccess> {
     if (!department) throw new NotFoundException('Department not found');
     const access = departmentWallAccess({
       isMember: department.memberships.length > 0,
-      isLeader:
-        department.leaderUserId === user.id ||
-        department.leader?.member.userId === user.id,
+      isLeader: leadsDepartment(department, user.id),
       canViewAll: hasScope(user, 'departments:view'),
       canEdit: hasRole(user, 'admin') && hasScope(user, 'departments:edit'),
       permissions: department.memberships[0]?.permissions,

@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -23,6 +22,8 @@ import {
 } from '../common/pagination';
 import { ACTIVE_USER } from '../auth/active-user';
 import { memberName, type NamedMember } from '../members/member-name';
+import { requireNamedMember } from '../members/require-member';
+import { emptyReactionCounts } from './reactions';
 export enum FeedType {
   ANNOUNCEMENT = 'ANNOUNCEMENT',
   FELLOWSHIP_POST = 'FELLOWSHIP_POST',
@@ -85,10 +86,6 @@ type ReactionSource = {
   recognitionId: string | null;
 };
 
-function emptyReactionCounts(): Record<FeedReactionType, number> {
-  return { LIKE: 0, LOVE: 0, PRAY: 0, CELEBRATE: 0, LAUGH: 0 };
-}
-
 @Injectable()
 export class FeedService {
   constructor(
@@ -113,7 +110,7 @@ export class FeedService {
     query: FeedQueryDto,
     only: { item?: { type: FeedType; sourceId: string } } = {},
   ) {
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const cursor = query.cursor
       ? decodeCursor(query.cursor, readFeedCursor)
       : undefined;
@@ -400,7 +397,7 @@ export class FeedService {
   }
 
   async createPost(userId: string, dto: CreateMemberPostDto) {
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const post = await this.prisma.memberPost.create({
       data: { authorId: member.id, content: dto.content },
       select: {
@@ -453,7 +450,7 @@ export class FeedService {
     sourceId: string,
     reaction: FeedReactionType | null,
   ) {
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const visible = await this.visibleItem(member, type, sourceId);
     const source = { [reactionSource[type]]: sourceId };
     if (reaction !== null) {
@@ -610,7 +607,7 @@ export class FeedService {
     asModerator = false,
   ) {
     const source = this.commentableSource(type, sourceId);
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const visible = await this.visibleItem(member, type, sourceId);
     const pageSize = query.limit ?? COMMENT_PAGE_SIZE;
     const anchor = query.before
@@ -691,7 +688,7 @@ export class FeedService {
     body: string,
   ) {
     const source = this.commentableSource(type, sourceId);
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const visible = await this.visibleItem(member, type, sourceId);
     const comment = await this.prisma.feedComment.create({
       data: { memberId: member.id, body, ...source },
@@ -762,7 +759,7 @@ export class FeedService {
     commentId: string,
     reaction: FeedReactionType | null,
   ) {
-    const member = await this.requireMember(userId);
+    const member = await requireNamedMember(this.prisma, userId);
     const comment = await this.prisma.feedComment.findFirst({
       where: { id: commentId, member: { user: ACTIVE_USER } },
       select: {
@@ -819,21 +816,6 @@ export class FeedService {
         : { id: sourceId, author: { userId } },
     });
     if (!result.count) throw new NotFoundException('Post not found');
-  }
-
-  private async requireMember(userId: string) {
-    const member = await this.prisma.member.findUnique({
-      where: { userId },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        title: true,
-        addressByTitle: true,
-      },
-    });
-    if (!member) throw new ForbiddenException('A member profile is required');
-    return member;
   }
 
   private async memberFellowshipIds(memberId: string) {
