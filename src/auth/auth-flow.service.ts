@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
+  NotFoundException,
   Logger,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -223,6 +225,50 @@ export class AuthFlowService {
       });
   }
 
+  /**
+   * An admin sends a member the same reset code they'd get from "Forgot password". The admin
+   * never sets or sees the password. Unlike the public route, this says why nothing was sent.
+   */
+  async sendPasswordResetFor(memberId: string): Promise<void> {
+    const user = await this.prisma.user.findFirst({
+      where: { member: { id: memberId } },
+      select: {
+        id: true,
+        isActive: true,
+        isSuspended: true,
+        emailVerified: true,
+        passwordHash: true,
+        googleSubject: true,
+        tokenVersion: true,
+      },
+    });
+    if (!user || !user.isActive)
+      throw new NotFoundException('Member not found');
+    if (user.isSuspended)
+      throw new ConflictException(
+        'Reinstate this member before resetting their password',
+      );
+    if (!user.emailVerified)
+      throw new ConflictException(
+        "This member hasn't verified their email yet, so a reset code can't reach them",
+      );
+    if (!user.passwordHash)
+      throw new ConflictException(
+        user.googleSubject
+          ? 'This member signs in with Google, so there is no password to reset'
+          : 'This member has no password yet',
+      );
+    const result = await this.queueChallenge(user, AUTH_PURPOSE.PASSWORD_RESET);
+    if (result === 'recent')
+      throw new ConflictException(
+        'A code was sent less than a minute ago. Try again shortly',
+      );
+    if (result === 'hourly-limit')
+      throw new ConflictException(
+        `${CODES_PER_HOUR} codes were sent in the last hour. Try again later`,
+      );
+  }
+
   async verifyCode(dto: VerifyCodeDto, purpose: AuthPurpose) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email.trim().toLowerCase() },
@@ -365,9 +411,10 @@ export class AuthFlowService {
   private async queueChallenge(
     user: { id: string; tokenVersion: number } | undefined,
     purpose: AuthPurpose,
-  ): Promise<void> {
+  ): Promise<'sent' | 'recent' | 'hourly-limit' | 'none'> {
     let challengeId: string = randomUUID();
     let created = false;
+    let outcome: 'sent' | 'recent' | 'hourly-limit' | 'none' = 'none';
     if (user) {
       const result = await this.tokens.createChallenge(
         user.id,
@@ -376,6 +423,11 @@ export class AuthFlowService {
         user.tokenVersion,
       );
       created = result === 'created';
+      outcome = created
+        ? 'sent'
+        : result === 'hourly-limit'
+          ? 'hourly-limit'
+          : 'recent';
       // Either way, a placeholder job is queued below, so the reply looks the same.
       if (!created) {
         challengeId = randomUUID();
@@ -398,5 +450,6 @@ export class AuthFlowService {
       }
       throw error;
     }
+    return outcome;
   }
 }
