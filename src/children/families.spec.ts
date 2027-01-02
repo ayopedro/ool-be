@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../database/prisma.service';
-import { families, matchFamilies } from './families';
+import { families, familySurnames, matchFamilies } from './families';
 
 const member = (
   id: string,
@@ -136,5 +136,32 @@ describe('families', () => {
         { memberId: 'ruth', name: 'Ruth Hughes', hasAccount: true },
       ],
     });
+  });
+});
+
+describe('familySurnames', () => {
+  it('names a family once by a surname shared in a double-barrelled one', () => {
+    expect(familySurnames(['Carter', 'Shaw-Carter'])).toEqual(['Shaw-Carter']);
+    expect(familySurnames(['Shaw-Carter', 'Carter', 'Shaw-Carter'])).toEqual([
+      'Shaw-Carter',
+    ]);
+    expect(familySurnames(['carter', 'Shaw - Carter'])).toEqual([
+      'Shaw - Carter',
+    ]);
+  });
+
+  it('keeps different surnames, A to Z, each once', () => {
+    expect(familySurnames(['Hughes', 'Carter', 'Carter'])).toEqual([
+      'Carter',
+      'Hughes',
+    ]);
+    expect(familySurnames(['Carter', 'Carterton'])).toEqual([
+      'Carter',
+      'Carterton',
+    ]);
+    expect(familySurnames(['Carter-Shaw', 'Shaw-Carter'])).toEqual([
+      'Carter-Shaw',
+      'Shaw-Carter',
+    ]);
   });
 });
