@@ -75,6 +75,14 @@ const BOOKS: [code: string, chapters: number, ...names: string[]][] = [
   ['REV', 22, 'Revelation', 'Revelations', 'Rev'],
 ];
 
+/** The 66 books in order: USFM code, name and number of chapters. */
+export const BIBLE_BOOKS = BOOKS.map(([code, chapters, name], index) => ({
+  code,
+  name,
+  chapters,
+  canon: index < 39 ? ('old_testament' as const) : ('new_testament' as const),
+}));
+
 const byName = new Map(
   BOOKS.flatMap(([code, chapters, ...names]) =>
     names.map((name) => [name.toLowerCase(), { code, chapters }] as const),

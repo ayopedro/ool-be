@@ -5,8 +5,7 @@ import {
   ApiPropertyOptional,
   ApiTags,
 } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { IsOptional, IsString, Matches } from 'class-validator';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { IsPublic } from '../common/decorators/is-public.decorator';
 import { array, object } from '../common/swagger-models';
@@ -15,7 +14,10 @@ import { BibleService } from './bible.service';
 
 const text = { type: 'string' } as const;
 const version = object({
-  id: { type: 'integer' },
+  id: {
+    ...text,
+    description: 'Digits for YouVersion, `esv`, or `ab-…` for API.Bible.',
+  },
   abbreviation: text,
   title: text,
   copyright: {
@@ -42,15 +44,14 @@ const passage = object({
 
 export class BibleVersionQueryDto {
   @ApiPropertyOptional({
-    type: 'integer',
     description:
-      'A version id from /bible/versions. Defaults to the church’s version.',
+      'A version id from /bible/versions, or its abbreviation. Defaults to the church’s version.',
+    example: 'esv',
   })
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  version?: number;
+  @IsString()
+  @Matches(/^[A-Za-z0-9-]{1,40}$/)
+  version?: string;
 }
 
 @ApiTags('Bible')

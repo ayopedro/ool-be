@@ -28,7 +28,8 @@ const PARAGRAPH_STYLES = new Set([
   'li1',
   'li2',
 ]);
-const SKIP = /^(yv-n|f|fe|x|note|yv-vlbl)$/;
+// `v` is API.Bible's verse number label; the number comes from its data-number.
+const SKIP = /^(yv-n|f|fe|x|note|yv-vlbl|v)$/;
 const ITALIC = /^(it|tl|add|nd|sc|qs)$/;
 
 function decode(text: string) {
@@ -95,12 +96,16 @@ export function parsePassageHtml(html: string): PassageBlock[] {
       if (token.endsWith('/>') || tag === 'br') continue;
       const verse = classes.includes('yv-v')
         ? /\sv\s*=\s*"([^"]+)"/i.exec(token)?.[1]
-        : undefined;
+        : classes.includes('v')
+          ? /\sdata-number\s*=\s*"([^"]+)"/i.exec(token)?.[1]
+          : undefined;
       if (verse) pendingVerse = verse;
-      const isBlock = tag === 'div' || tag === 'p';
-      const style = classes.find(
-        (name) => HEADING.test(name) || PARAGRAPH_STYLES.has(name),
-      );
+      const isHeadingTag = /^h[1-6]$/.test(tag);
+      const isBlock = tag === 'div' || tag === 'p' || isHeadingTag;
+      const style =
+        classes.find(
+          (name) => HEADING.test(name) || PARAGRAPH_STYLES.has(name),
+        ) ?? (isHeadingTag ? 's' : undefined);
       if (isBlock && style) {
         closeParagraph();
         if (HEADING.test(style)) heading = { text: '' };
@@ -127,11 +132,12 @@ export function parsePassageHtml(html: string): PassageBlock[] {
     if (has(/^wj$/)) segment.wj = true;
     if (has(ITALIC)) segment.em = true;
     const last = current.segments.at(-1);
+    // A space between two differently styled runs belongs to the one before, not to nothing.
+    const spaceOnly = !segment.verse && !segment.text.trim();
     if (
       last &&
       !segment.verse &&
-      last.wj === segment.wj &&
-      last.em === segment.em
+      (spaceOnly || (last.wj === segment.wj && last.em === segment.em))
     )
       last.text += segment.text;
     else current.segments.push(segment);
@@ -156,4 +162,33 @@ export function passagePlainText(blocks: PassageBlock[]) {
     )
     .filter(Boolean)
     .join('\n');
+}
+
+/**
+ * Turns the ESV API's passage HTML into the markup parsePassageHtml reads: verse numbers become
+ * verse markers, words of Christ become `wj`, and footnotes, audio links and the passage title go.
+ */
+export function esvToPassageHtml(html: string): string {
+  return (
+    html
+      // The footnote list at the end, and the passage title with its audio link.
+      .replace(/<div class="footnotes[\s\S]*$/i, '')
+      .replace(/<h2[^>]*>[\s\S]*?<\/h2>/gi, '')
+      .replace(/<sup class="footnote[\s\S]*?<\/sup>/gi, '')
+      .replace(/<small class="audio[\s\S]*?<\/small>/gi, '')
+      // "(ESV)" at the end: the version's copyright is shown separately.
+      .replace(/<p>\s*\(<a[^>]*class="copyright"[\s\S]*?<\/p>/gi, '')
+      .replace(
+        /<b class="(?:verse|chapter)-num[^"]*"[^>]*>\s*(?:\d+:)?(\d+)(?:&nbsp;|\s)*<\/b>/gi,
+        '<span class="v" data-number="$1"></span>',
+      )
+      .replace(/<span class="woc">/gi, '<span class="wj">')
+      .replace(/<h([3-6])[^>]*>/gi, '<h$1 class="s1">')
+      // Poetry keeps its indent; every other paragraph is plain.
+      .replace(/<p(?:\s[^>]*)?>/gi, (tag) =>
+        /class="[^"]*(?:block-indent|line)/i.test(tag)
+          ? '<p class="q1">'
+          : '<p class="p">',
+      )
+  );
 }

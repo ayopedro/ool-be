@@ -113,7 +113,7 @@ describe('BibleService', () => {
         },
       ],
       version: {
-        id: 111,
+        id: '111',
         abbreviation: 'BSB',
         title: 'Berean Standard Bible',
         copyright: 'The Holy Bible, Berean Standard Bible',
@@ -129,10 +129,28 @@ describe('BibleService', () => {
     ).toEqual(['en']);
   });
 
-  it('uses the configured Bible without looking one up', async () => {
-    const { service: bible, calls } = service(routes, { bibleId: 111 });
+  it('uses the configured Bible', async () => {
+    const { service: bible, calls } = service(
+      {
+        ...routes,
+        '/bibles': () =>
+          json({
+            data: [
+              {
+                id: 114,
+                abbreviation: 'NKJV',
+                title: 'New King James Version',
+              },
+              { id: 111, abbreviation: 'BSB', title: 'Berean Standard Bible' },
+            ],
+          }),
+      },
+      { bibleId: 111 },
+    );
     await bible.passage('JHN.3.16');
-    expect(calls.map((url) => url.pathname)).not.toContain('/v1/bibles');
+    expect(calls.map((url) => url.pathname)).toContain(
+      '/v1/bibles/111/passages/JHN.3.16',
+    );
     expect(
       calls
         .find((url) => url.pathname.includes('passages'))
@@ -151,17 +169,17 @@ describe('BibleService', () => {
           ],
         }),
     });
-    expect(await bible.defaultVersionId()).toBe(114);
+    expect(await bible.defaultVersionId()).toBe('114');
   });
 
   it('falls back to the first licensed version when no preferred one is', async () => {
     const { service: bible } = service(routes);
-    expect(await bible.defaultVersionId()).toBe(111);
+    expect(await bible.defaultVersionId()).toBe('111');
   });
 
   it('only reads versions the app is licensed for', async () => {
     const { service: bible, calls } = service(routes);
-    await expect(bible.passage('JHN.3.16', 999)).rejects.toBeInstanceOf(
+    await expect(bible.passage('JHN.3.16', '999')).rejects.toBeInstanceOf(
       BadRequestException,
     );
     expect(calls.some((url) => url.pathname.includes('passages'))).toBe(false);
