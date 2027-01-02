@@ -26,6 +26,8 @@ export type AuditAction =
   | 'child_invite'
   | 'child_link_accept'
   | 'child_link_decline'
+  | 'spouse_without_account'
+  | 'spouse_invite'
   | 'report_resolve'
   | 'group_create'
   | 'group_update'

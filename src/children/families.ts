@@ -14,7 +14,13 @@ export type Family = {
   id: string;
   /** "Carter family", or "Carter & Hughes family" (A to Z) when the parents' surnames differ. */
   name: string;
-  parents: { memberId: string; name: string; photoUrl: string | null }[];
+  /** memberId is null for a spouse without an account, named by the member who added them. */
+  parents: {
+    memberId: string | null;
+    name: string;
+    photoUrl: string | null;
+    hasAccount: boolean;
+  }[];
   children: PresentedChild[];
 };
 
@@ -31,13 +37,19 @@ export async function families(
     prisma.member.findMany({
       where: {
         user: { deletedAt: null },
-        OR: [{ spouseId: { not: null } }, { children: { some: {} } }],
+        OR: [
+          { spouseId: { not: null } },
+          { spouseFirstName: { not: null } },
+          { children: { some: {} } },
+        ],
       },
       select: {
         id: true,
         ...memberNameSelect,
         photoUrl: true,
         spouseId: true,
+        spouseFirstName: true,
+        spouseLastName: true,
       },
     }),
     prisma.child.findMany({ select: childSelect }),
@@ -85,22 +97,48 @@ export async function families(
 
   return [...groups.entries()]
     .map(([key, found]) => {
-      const parents = [...found.parents].sort((a, b) =>
+      const members = [...found.parents].sort((a, b) =>
         a.firstName.localeCompare(b.firstName),
       );
+      // Spouses without an account, named by whoever added them.
+      const unlisted = members.flatMap((member) =>
+        !member.spouseId && member.spouseFirstName && member.spouseLastName
+          ? [
+              {
+                id: null,
+                firstName: member.spouseFirstName,
+                lastName: member.spouseLastName,
+              },
+            ]
+          : [],
+      );
+      const parents = [
+        ...members.map((member) => ({ ...member, account: true })),
+        ...unlisted.map((spouse) => ({ ...spouse, account: false })),
+      ].sort((a, b) => a.firstName.localeCompare(b.firstName));
       const surnames = [
         ...new Set(
           (parents.length ? parents : found.children).map((p) => p.lastName),
         ),
       ].sort((a, b) => a.localeCompare(b));
       return {
-        id: parents[0]?.id ?? key,
+        id: members[0]?.id ?? key,
         name: `${surnames.join(' & ')} family`,
-        parents: parents.map((member) => ({
-          memberId: member.id,
-          name: memberName(member),
-          photoUrl: member.photoUrl,
-        })),
+        parents: parents.map((parent) =>
+          parent.account && 'photoUrl' in parent
+            ? {
+                memberId: parent.id,
+                name: memberName(parent),
+                photoUrl: parent.photoUrl,
+                hasAccount: true,
+              }
+            : {
+                memberId: null,
+                name: `${parent.firstName} ${parent.lastName}`,
+                photoUrl: null,
+                hasAccount: false,
+              },
+        ),
         children: found.children
           .map((child) => presentChild(child, now))
           .sort(byAge),

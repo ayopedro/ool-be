@@ -43,9 +43,10 @@ export const familyPage = memberPage(
     name: text,
     parents: array(
       object({
-        memberId: id,
+        memberId: { ...id, nullable: true },
         name: text,
         photoUrl: { type: 'string', nullable: true },
+        hasAccount: { type: 'boolean' },
       }),
     ),
     children: childList,

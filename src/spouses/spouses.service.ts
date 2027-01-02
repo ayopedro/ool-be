@@ -2,8 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { AccountInvitesService } from '../newcomers/account-invites.service';
+import type { SpouseWithoutAccountDto } from './spouses.dto';
 import { ACTIVE_USER } from '../auth/active-user';
 import { PrismaService } from '../database/prisma.service';
 import { Prisma } from '../generated/prisma/client';
@@ -19,6 +23,16 @@ const person = {
   photoUrl: true,
   spouseId: true,
   weddingDate: true,
+  spouseFirstName: true,
+  spouseLastName: true,
+  spouseEmail: true,
+} as const;
+
+/** Clears a spouse without an account, once they're linked or removed. */
+const noUnlistedSpouse = {
+  spouseFirstName: null,
+  spouseLastName: null,
+  spouseEmail: null,
 } as const;
 type Person = Prisma.MemberGetPayload<{ select: typeof person }>;
 
@@ -42,9 +56,12 @@ const serializable = {
  */
 @Injectable()
 export class SpousesService {
+  private readonly logger = new Logger(SpousesService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly invites: AccountInvitesService,
   ) {}
 
   private async me(userId: string) {
@@ -58,6 +75,10 @@ export class SpousesService {
 
   /** Their spouse, the request they're waiting on, and requests waiting for them. */
   async mine(userId: string) {
+    // Someone who added this member by email, before they had an account, asks them now.
+    await this.askFromEmail(userId).catch((error: unknown) =>
+      this.logger.warn(`Could not check for spouse requests: ${String(error)}`),
+    );
     const me = await this.me(userId);
     const [spouse, sent, received] = await Promise.all([
       me.spouseId
@@ -83,7 +104,164 @@ export class SpousesService {
         ...present(item.from),
         createdAt: item.createdAt,
       })),
+      /** A spouse without an account, only as this member gave them. */
+      withoutAccount:
+        !me.spouseId && me.spouseFirstName && me.spouseLastName
+          ? {
+              firstName: me.spouseFirstName,
+              lastName: me.spouseLastName,
+              name: `${me.spouseFirstName} ${me.spouseLastName}`,
+              email: me.spouseEmail,
+            }
+          : null,
     };
+  }
+
+  /**
+   * Adds a spouse who has no account: their name, and optionally their email. If the email
+   * already has an account, they're sent the usual request instead.
+   */
+  async addWithoutAccount(userId: string, dto: SpouseWithoutAccountDto) {
+    const me = await this.me(userId);
+    if (me.spouseId)
+      throw new ConflictException(
+        'You already have a spouse. Remove them first.',
+      );
+    const email = dto.email?.trim().toLowerCase() || null;
+    const existing = email ? await this.memberWithEmail(email) : null;
+    if (existing?.id === me.id)
+      throw new BadRequestException('You can’t add yourself as your spouse');
+    await this.prisma.member.update({
+      where: { id: me.id },
+      data: {
+        spouseFirstName: dto.firstName.trim(),
+        spouseLastName: dto.lastName.trim(),
+        // Kept only until the request goes.
+        spouseEmail: existing ? null : email,
+      },
+    });
+    if (existing) {
+      await this.request(userId, existing.id);
+      return { ...(await this.mine(userId)), alreadyHasAccount: true };
+    }
+    return { ...(await this.mine(userId)), alreadyHasAccount: false };
+  }
+
+  async removeWithoutAccount(userId: string) {
+    const me = await this.me(userId);
+    await this.prisma.member.update({
+      where: { id: me.id },
+      data: noUnlistedSpouse,
+    });
+    return this.mine(userId);
+  }
+
+  /**
+   * Emails a spouse without an account a link to join. Their spouse request is waiting when they
+   * finish signing up. If the email already has an account, the usual request goes instead.
+   */
+  async inviteWithoutAccount(userId: string) {
+    const me = await this.me(userId);
+    if (!me.spouseFirstName || !me.spouseLastName || !me.spouseEmail)
+      throw new BadRequestException(
+        'Add your spouse’s email address to invite them',
+      );
+    const result = await this.invites.inviteOrLink({
+      email: me.spouseEmail,
+      firstName: me.spouseFirstName,
+      lastName: me.spouseLastName,
+    });
+    const spouse = await this.prisma.member.findUnique({
+      where: { userId: result.userId },
+      select: { id: true },
+    });
+    if (!spouse) throw new ConflictException('That email can’t be invited');
+    if (result.status === 'existing') {
+      await this.prisma.member.update({
+        where: { id: me.id },
+        data: { spouseEmail: null },
+      });
+      await this.request(userId, spouse.id);
+    } else {
+      await this.waitFor(me.id, spouse.id);
+    }
+    return { ...(await this.mine(userId)), invited: result.status };
+  }
+
+  /** Every 10 minutes: spouses added by email who have since signed up get the request. */
+  @Cron(CronExpression.EVERY_10_MINUTES)
+  async askNewAccounts() {
+    const waiting = await this.prisma.member.findMany({
+      where: { spouseEmail: { not: null }, spouseId: null },
+      select: { spouseEmail: true },
+      take: 500,
+    });
+    const emails = [...new Set(waiting.map((row) => row.spouseEmail!))];
+    if (!emails.length) return 0;
+    const users = await this.prisma.user.findMany({
+      where: { email: { in: emails }, deletedAt: null, ...ACTIVE_USER },
+      select: { id: true },
+    });
+    let asked = 0;
+    for (const user of users) asked += await this.askFromEmail(user.id);
+    return asked;
+  }
+
+  /** Members who gave this account's email for their spouse send them the request. */
+  private async askFromEmail(userId: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id: userId, deletedAt: null, ...ACTIVE_USER },
+      select: { email: true, member: { select: { id: true, spouseId: true } } },
+    });
+    if (!user?.member || user.member.spouseId) return 0;
+    const spouse = user.member;
+    const askers = await this.prisma.member.findMany({
+      where: {
+        spouseEmail: user.email,
+        spouseId: null,
+        id: { not: spouse.id },
+      },
+      select: person,
+    });
+    let asked = 0;
+    for (const asker of askers) {
+      // Kept while they're waiting on someone else, so it's tried again later.
+      if (await this.waitFor(asker.id, spouse.id)) {
+        await this.prisma.member.update({
+          where: { id: asker.id },
+          data: { spouseEmail: null },
+        });
+        asked += 1;
+        await this.notifications.spouse({
+          recipientUserId: userId,
+          otherMemberId: asker.id,
+          title: `${asker.firstName} ${asker.lastName} added you as their spouse`,
+          body: 'Confirm it on your profile so your anniversary shows with both names.',
+        });
+      }
+    }
+    return asked;
+  }
+
+  /** A request from one to the other, unless one is already waiting. */
+  private async waitFor(fromMemberId: string, toMemberId: string) {
+    const existing = await this.prisma.spouseRequest.findUnique({
+      where: { fromMemberId },
+      select: { toMemberId: true },
+    });
+    if (existing) return false;
+    await this.prisma.spouseRequest.create({
+      data: { fromMemberId, toMemberId },
+    });
+    return true;
+  }
+
+  private async memberWithEmail(email: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { email, deletedAt: null, ...ACTIVE_USER },
+      select: { member: { select: { id: true } } },
+    });
+    return user?.member ?? null;
   }
 
   /**
@@ -151,7 +329,8 @@ export class SpousesService {
         // Only link people who are still free: the unique spouseId catches the rest.
         const linked = await tx.member.updateMany({
           where: { id: { in: [me.id, from.id] }, spouseId: null },
-          data: { weddingDate },
+          // A spouse either of them added without an account is now this one.
+          data: { weddingDate, ...noUnlistedSpouse },
         });
         if (linked.count !== 2)
           throw new ConflictException(

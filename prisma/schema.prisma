@@ -539,6 +539,11 @@ model Member {
   spouseOf             Member?                       @relation("Spouse")
   spouseRequestSent    SpouseRequest?                @relation("SpouseRequestFrom")
   spouseRequestsIn     SpouseRequest[]               @relation("SpouseRequestTo")
+  /// A spouse without an account, as this member gave them. Cleared once they're linked.
+  spouseFirstName      String?                       @db.VarChar(30)
+  spouseLastName       String?                       @db.VarChar(30)
+  /// Optional, lower case, seen only by this member: when it signs up, the spouse request is sent.
+  spouseEmail          String?                       @db.VarChar(320)
   childLinksIn         ChildLinkRequest[]            @relation("ChildLinkTo")
   childLinksSent       ChildLinkRequest[]            @relation("ChildLinkFrom")
   user                 User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -567,6 +572,7 @@ model Member {
   /// The child record a parent kept for this member before they had their own account.
   childRecord          Child?                        @relation("ChildAccount")
 
+  @@index([spouseEmail])
   @@map("members")
 }
 

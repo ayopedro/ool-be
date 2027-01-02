@@ -15,6 +15,8 @@ const member = (
   addressByTitle: false,
   photoUrl: null,
   spouseId,
+  spouseFirstName: null as string | null,
+  spouseLastName: null as string | null,
 });
 
 const child = (id: string, firstName: string, guardianIds: string[]) => ({
@@ -111,5 +113,28 @@ describe('families', () => {
     expect(matchFamilies(list, 'RUTH').map((f) => f.name)).toEqual([
       'Hughes family',
     ]);
+  });
+
+  it('shows a spouse without an account, as the member named them', async () => {
+    const list = await families(
+      prisma(
+        [
+          {
+            ...member('ruth', 'Ruth', 'Hughes'),
+            spouseFirstName: 'Boaz',
+            spouseLastName: 'Hughes',
+          },
+        ],
+        [],
+      ),
+      now,
+    );
+    expect(list[0]).toMatchObject({
+      name: 'Hughes family',
+      parents: [
+        { memberId: null, name: 'Boaz Hughes', hasAccount: false },
+        { memberId: 'ruth', name: 'Ruth Hughes', hasAccount: true },
+      ],
+    });
   });
 });
