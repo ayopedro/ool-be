@@ -1,14 +1,15 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../database/prisma.service';
+import { childWithoutYear } from '../children/child-age';
 import { withoutYear } from '../members/member-birthday';
 import { openBirthDate } from './birth-date';
 
 const BATCH = 200;
 
 /**
- * Members keep no year of birth. Turns each member's encrypted date of birth into their birthday
- * and age range, then deletes it. Children keep theirs: it places them in a class.
+ * Nobody keeps a year of birth. Turns each member's and child's encrypted date of birth into their
+ * birthday and age range, then deletes it.
  */
 @Injectable()
 export class BirthYearRemovalService implements OnApplicationBootstrap {
@@ -58,6 +59,36 @@ export class BirthYearRemovalService implements OnApplicationBootstrap {
       this.logger.log(
         `Removed the year of birth from ${done} members' profiles`,
       );
+    return done + (await this.children(now));
+  }
+
+  private async children(now: Date) {
+    let done = 0;
+    let skipped = 0;
+    for (;;) {
+      const rows = await this.prisma.child.findMany({
+        where: { encryptedDateOfBirth: { not: null } },
+        select: { id: true, encryptedDateOfBirth: true },
+        orderBy: { id: 'asc' },
+        take: BATCH,
+        skip: skipped,
+      });
+      if (!rows.length) break;
+      for (const { id, encryptedDateOfBirth } of rows) {
+        const date = openBirthDate(encryptedDateOfBirth);
+        const { count } = await this.prisma.child.updateMany({
+          where: { id, encryptedDateOfBirth },
+          data: {
+            ...(date ? childWithoutYear(date, now) : {}),
+            encryptedDateOfBirth: null,
+          },
+        });
+        if (count) done += 1;
+        else skipped += 1;
+      }
+    }
+    if (done)
+      this.logger.log(`Removed the year of birth from ${done} children`);
     return done;
   }
 }

@@ -3,14 +3,22 @@ import type { PrismaService } from '../database/prisma.service';
 import type { AccountInvitesService } from '../newcomers/account-invites.service';
 import { ChildInviteService } from './child-invite.service';
 import type { ChildrenService } from './children.service';
-import { sealBirthDate } from '../personal-data/birth-date';
 
 const now = new Date('2026-12-12T10:00:00Z');
 
-function setup(
-  dateOfBirth: string,
-  status: 'invited' | 'existing' = 'invited',
-) {
+const record = (ageBand: string) => ({
+  id: 'child',
+  firstName: 'Timothy',
+  lastName: 'Carter',
+  birthMonth: 12,
+  birthDay: 12,
+  ageBand,
+  ageBandSetOn: new Date('2026-12-12T00:00:00Z'),
+  birthdayShared: false,
+  guardians: [],
+});
+
+function setup(ageBand: string, status: 'invited' | 'existing' = 'invited') {
   const prisma = {
     member: {
       updateMany: vi.fn(),
@@ -21,13 +29,7 @@ function setup(
   };
   const children = {
     memberId: vi.fn().mockResolvedValue('parent'),
-    guarded: vi.fn().mockResolvedValue({
-      id: 'child',
-      firstName: 'Tolu',
-      lastName: 'Ade',
-      ...sealBirthDate(new Date(`${dateOfBirth}T00:00:00Z`)),
-      guardians: [],
-    }),
+    guarded: vi.fn().mockResolvedValue(record(ageBand)),
   };
   const invites = {
     inviteOrLink: vi.fn().mockResolvedValue({ userId: 'new-user', status }),
@@ -41,18 +43,18 @@ function setup(
 }
 
 describe('ChildInviteService', () => {
-  it('invites a child of 15, moves their birthday and links the record to their account', async () => {
-    const { service, prisma, invites } = setup('2011-12-12');
+  it('invites a child of 15–17, moves their birthday and links the record to their account', async () => {
+    const { service, prisma, invites } = setup('AGE_15_17');
     const result = await service.invite(
       'user',
       'child',
-      { email: 'Tolu@Example.test' },
+      { email: 'Timothy@Example.test' },
       now,
     );
     expect(invites.inviteOrLink).toHaveBeenCalledWith({
-      email: 'Tolu@Example.test',
-      firstName: 'Tolu',
-      lastName: 'Ade',
+      email: 'Timothy@Example.test',
+      firstName: 'Timothy',
+      lastName: 'Carter',
     });
     expect(prisma.member.updateMany).toHaveBeenCalledWith({
       where: { userId: 'new-user', birthMonth: null, ageBand: null },
@@ -68,11 +70,14 @@ describe('ChildInviteService', () => {
       where: { id: 'child' },
       data: { memberId: 'new-member' },
     });
-    expect(result).toEqual({ name: 'Tolu Ade', email: 'tolu@example.test' });
+    expect(result).toEqual({
+      name: 'Timothy Carter',
+      email: 'timothy@example.test',
+    });
   });
 
-  it('refuses children under 15', async () => {
-    const { service, invites } = setup('2011-12-13');
+  it('refuses children under 15–17', async () => {
+    const { service, invites } = setup('AGE_11_14');
     await expect(
       service.invite('user', 'child', { email: 'a@example.test' }, now),
     ).rejects.toThrow(/from age 15/);
@@ -80,7 +85,7 @@ describe('ChildInviteService', () => {
   });
 
   it('keeps the child when the email already has an account', async () => {
-    const { service, prisma } = setup('2010-01-01', 'existing');
+    const { service, prisma } = setup('AGE_15_17', 'existing');
     await expect(
       service.invite('user', 'child', { email: 'a@example.test' }, now),
     ).rejects.toThrow(/already has an account/);
@@ -88,23 +93,18 @@ describe('ChildInviteService', () => {
   });
 
   it('refuses a child who already has an account', async () => {
-    const { service, invites } = setup('2011-12-12');
+    const { service, invites } = setup('AGE_15_17');
     const children = (
       service as unknown as { children: { guarded: ReturnType<typeof vi.fn> } }
     ).children;
     children.guarded.mockResolvedValue({
-      id: 'child',
-      firstName: 'Tolu',
-      lastName: 'Ade',
-      ...sealBirthDate(new Date('2011-12-12T00:00:00Z')),
+      ...record('AGE_15_17'),
       member: {
         id: 'm',
-        firstName: 'Tolu',
-        lastName: 'Ade',
-        ...sealBirthDate(null),
+        firstName: 'Timothy',
+        lastName: 'Carter',
         user: { isActive: false },
       },
-      guardians: [],
     });
     await expect(
       service.invite('user', 'child', { email: 'a@example.test' }, now),

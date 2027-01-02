@@ -55,9 +55,9 @@ export const SCOPE_CATALOG = {
   },
   'children:read': {
     category: 'Members',
-    label: 'View children',
+    label: 'View families and children',
     description:
-      'See the children parents have added to their profiles, with their dates of birth and upcoming birthdays.',
+      'See families and the children parents have added, with their age ranges and upcoming birthdays.',
     sensitive: true,
   },
   'member:suspend': {

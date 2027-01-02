@@ -34,6 +34,7 @@ describe('BirthYearRemovalService', () => {
     });
     const prisma = {
       member: { findMany, updateMany },
+      child: { findMany: vi.fn().mockResolvedValue([]), updateMany },
     } as unknown as PrismaService;
     await expect(new BirthYearRemovalService(prisma).run(now)).resolves.toBe(1);
     expect(updateMany).toHaveBeenCalledWith({
@@ -47,5 +48,39 @@ describe('BirthYearRemovalService', () => {
       },
     });
     expect(rows.map((row) => row.id)).toEqual(['b']);
+  });
+
+  it("turns children's encrypted dates into a birthday and a range that moves on as it would have", async () => {
+    const now = new Date('2027-01-03T09:00:00Z');
+    let rows = [
+      {
+        id: 'c',
+        encryptedDateOfBirth: sealBirthDate(new Date('2014-03-04T00:00:00Z'))
+          .encryptedDateOfBirth,
+      },
+    ];
+    const updateMany = vi.fn().mockImplementation(() => {
+      rows = [];
+      return Promise.resolve({ count: 1 });
+    });
+    const prisma = {
+      member: { findMany: vi.fn().mockResolvedValue([]), updateMany },
+      child: {
+        findMany: vi.fn().mockImplementation(() => Promise.resolve(rows)),
+        updateMany,
+      },
+    } as unknown as PrismaService;
+    await expect(new BirthYearRemovalService(prisma).run(now)).resolves.toBe(1);
+    // 12 now: 11–14, which stands for 13, so dated a year ahead.
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'c', encryptedDateOfBirth: expect.any(String) },
+      data: {
+        birthMonth: 3,
+        birthDay: 4,
+        ageBand: 'AGE_11_14',
+        ageBandSetOn: new Date('2028-01-03T00:00:00Z'),
+        encryptedDateOfBirth: null,
+      },
+    });
   });
 });

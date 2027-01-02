@@ -1,13 +1,17 @@
+import type { ChildAgeBand } from '../generated/prisma/enums';
 import { nextOccurrence } from '../members/celebrations';
-import { openBirthDate } from '../personal-data/birth-date';
-import { ageOn, CHILD_MAX_AGE, MIN_ACCOUNT_AGE } from './child-age';
+import { formatBirthday, utcDay } from '../members/member-birthday';
+import { currentChildBand } from './child-age';
 
 /** What every child query selects. */
 export const childSelect = {
   id: true,
   firstName: true,
   lastName: true,
-  encryptedDateOfBirth: true,
+  birthMonth: true,
+  birthDay: true,
+  ageBand: true,
+  ageBandSetOn: true,
   birthdayShared: true,
   member: {
     select: {
@@ -29,7 +33,10 @@ export type ChildRecord = {
   id: string;
   firstName: string;
   lastName: string;
-  encryptedDateOfBirth: string | null;
+  birthMonth: number | null;
+  birthDay: number | null;
+  ageBand: ChildAgeBand | null;
+  ageBandSetOn: Date | null;
   birthdayShared: boolean;
   member?: {
     id: string;
@@ -42,40 +49,28 @@ export type ChildRecord = {
   }[];
 };
 
-function utcToday(now: Date) {
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
-  );
-}
-
-/** A child as their guardians and admins see them. */
+/** A child as their guardians and admins see them: their birthday and age range, never a year. */
 export function presentChild(record: ChildRecord, now = new Date()) {
   const account = record.member ?? null;
-  // Once they have their own account, its name wins. Their date of birth stays on this record:
-  // member profiles keep no year.
-  const dateOfBirth = openBirthDate(record.encryptedDateOfBirth);
-  if (!dateOfBirth) throw new Error(`Child ${record.id} has no date of birth`);
-  const child = account
-    ? {
-        ...record,
-        firstName: account.firstName,
-        lastName: account.lastName,
-        dateOfBirth,
-      }
-    : { ...record, dateOfBirth };
-  const month = child.dateOfBirth.getUTCMonth() + 1;
-  const day = child.dateOfBirth.getUTCDate();
-  const next = nextOccurrence(month, day, utcToday(now));
-  const age = ageOn(child.dateOfBirth, now);
+  // Once they have their own account, its name wins.
+  const firstName = account?.firstName ?? record.firstName;
+  const lastName = account?.lastName ?? record.lastName;
+  const ageBand = currentChildBand(record.ageBand, record.ageBandSetOn, now);
+  const next =
+    record.birthMonth && record.birthDay
+      ? nextOccurrence(record.birthMonth, record.birthDay, utcDay(now))
+      : null;
   return {
-    id: child.id,
-    firstName: child.firstName,
-    lastName: child.lastName,
-    name: `${child.firstName} ${child.lastName}`,
-    dateOfBirth: child.dateOfBirth.toISOString().slice(0, 10),
-    age,
-    /** Old enough for their own account and not invited yet: a guardian can invite them. */
-    canHaveAccount: !account && age >= MIN_ACCOUNT_AGE,
+    id: record.id,
+    firstName,
+    lastName,
+    name: `${firstName} ${lastName}`,
+    /** "MM-DD". */
+    birthday: formatBirthday(record),
+    /** Their age range now; null once they're past 15–17. */
+    ageBand,
+    /** Old enough for their own account (15–17) and not invited yet: a guardian can invite them. */
+    canHaveAccount: !account && ageBand === 'AGE_15_17',
     /** Their own account: `invited` until they finish signing up, then `joined`. */
     account: account
       ? {
@@ -85,19 +80,20 @@ export function presentChild(record: ChildRecord, now = new Date()) {
             : ('invited' as const),
         }
       : null,
-    /** 18 or over with no account of their own: guardians should invite them or remove them. */
-    grownUp: !account && age >= CHILD_MAX_AGE,
+    /** Past 15–17 with no account of their own: guardians should invite them or remove them. */
+    grownUp: !account && Boolean(record.ageBand) && !ageBand,
     /** Members can see their birthday (day and month only) and celebrate it. */
-    birthdayShared: child.birthdayShared,
-    nextBirthday: {
-      month,
-      day,
-      date: new Date(next.time).toISOString().slice(0, 10),
-      daysAway: next.daysAway,
-      /** The age they turn on that day. */
-      turning: age + (next.daysAway === 0 ? 0 : 1),
-    },
-    guardians: child.guardians.map(({ member }) => ({
+    birthdayShared: record.birthdayShared,
+    nextBirthday:
+      next && record.birthMonth && record.birthDay
+        ? {
+            month: record.birthMonth,
+            day: record.birthDay,
+            date: new Date(next.time).toISOString().slice(0, 10),
+            daysAway: next.daysAway,
+          }
+        : null,
+    guardians: record.guardians.map(({ member }) => ({
       memberId: member.id,
       name: `${member.firstName} ${member.lastName}`,
     })),
