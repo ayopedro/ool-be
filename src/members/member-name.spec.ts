@@ -4,25 +4,29 @@ import { coupleName } from './celebrations';
 import { UpdateOwnMemberDto } from './member.dto';
 import { memberName } from './member-name';
 
-const ade = {
-  firstName: 'Ade',
-  lastName: 'Okafor',
+const david = {
+  firstName: 'David',
+  lastName: 'Matthews',
   title: 'Deacon',
   addressByTitle: true,
 };
 
 describe('member titles', () => {
   it('shows the title only when the member chose to be addressed by it', () => {
-    expect(memberName(ade)).toBe('Deacon Ade Okafor');
-    expect(memberName({ ...ade, addressByTitle: false })).toBe('Ade Okafor');
-    expect(memberName({ ...ade, title: null })).toBe('Ade Okafor');
+    expect(memberName(david)).toBe('Deacon David Matthews');
+    expect(memberName({ ...david, addressByTitle: false })).toBe(
+      'David Matthews',
+    );
+    expect(memberName({ ...david, title: null })).toBe('David Matthews');
   });
 
   it('names a couple in full when either uses a title', () => {
-    const bisi = { firstName: 'Bisi', lastName: 'Okafor' };
-    expect(coupleName(ade, bisi)).toBe('Deacon Ade Okafor & Bisi Okafor');
-    expect(coupleName({ ...ade, addressByTitle: false }, bisi)).toBe(
-      'Ade & Bisi Okafor',
+    const bisi = { firstName: 'Sarah', lastName: 'Matthews' };
+    expect(coupleName(david, bisi)).toBe(
+      'Deacon David Matthews & Sarah Matthews',
+    );
+    expect(coupleName({ ...david, addressByTitle: false }, bisi)).toBe(
+      'David & Sarah Matthews',
     );
   });
 

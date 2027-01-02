@@ -40,7 +40,7 @@ const withRecipients = {
 type RecipientRef = { type: RecipientType; id: string };
 type Named = RecipientRef & { name: string };
 
-/** "Ade", "Ade and Bola", "Ade, Bola and Chi". */
+/** "Peter", "Peter and James", "Peter, James and John". */
 export function joinNames(names: string[]) {
   if (names.length <= 1) return names[0] ?? '';
   return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -136,7 +136,7 @@ export class RecognitionFeedbackService {
 
   /**
    * `recipient` sums everyone up: the first one's type and id, with all their names together
-   * ("Ade, Bola and the Choir"). `recipients` lists each one. Who gave it is never shown.
+   * ("Peter, James and the Choir"). `recipients` lists each one. Who gave it is never shown.
    */
   private present(
     item: {

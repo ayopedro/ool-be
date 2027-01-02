@@ -13,7 +13,7 @@ export type NamedMember = {
   addressByTitle: boolean;
 };
 
-/** "Deacon Ade Okafor" for members who chose to be addressed by their title, else "Ade Okafor". */
+/** "Deacon David Matthews" for members who chose to be addressed by their title, else "David Matthews". */
 export function memberName(member: NamedMember) {
   const name = `${member.firstName} ${member.lastName}`.trim();
   return member.addressByTitle && member.title
